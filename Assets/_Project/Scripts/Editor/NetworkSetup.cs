@@ -2,12 +2,14 @@ using System.Collections.Generic;
 using System.IO;
 using Metroidvania.Network;
 using Metroidvania.Player;
+using Metroidvania.UI;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Metroidvania.EditorTools
 {
@@ -16,12 +18,13 @@ namespace Metroidvania.EditorTools
     /// 1. Makes Player_Base networked (NetworkObject, owner-authoritative NetworkTransform, NetworkPlayer);
     ///    Forge and Spark inherit this because they are variants.
     /// 2. Copies the Movement test scene to NetworkTest, removes the offline players, and adds a
-    ///    NetworkManager with Relay transport, session handling, spawning and the spike menu.
+    ///    NetworkManager with Relay transport, session handling, spawning and the Host / Join menu.
     /// The offline Movement scene is left as it is.
+    /// Tools > Metroidvania > Add Network Menu to Open Scene upgrades an existing NetworkTest scene.
     /// </summary>
     public static class NetworkSetup
     {
-        const string SourceScene = "Assets/_Project/Scenes/Test/Movement.unity";
+        const string SourceScene = "Assets/_Project/Scenes/Test/MovementTest.unity";
         const string NetworkScene = "Assets/_Project/Scenes/Test/NetworkTest.unity";
         const string ForgePath = "Assets/_Project/Prefabs/Player/Forge.prefab";
         const string SparkPath = "Assets/_Project/Prefabs/Player/Spark.prefab";
@@ -62,7 +65,8 @@ namespace Metroidvania.EditorTools
             var scene = EditorSceneManager.OpenScene(NetworkScene, OpenSceneMode.Single);
 
             RemoveOfflinePlayers();
-            CreateNetworkManager(forge, spark, prefabList);
+            SessionService sessions = CreateNetworkManager(forge, spark, prefabList);
+            CreateNetworkMenu(sessions);
 
             EditorSceneManager.SaveScene(scene);
             AddToBuildSettings(NetworkScene);
@@ -150,7 +154,90 @@ namespace Metroidvania.EditorTools
                 Object.DestroyImmediate(player.gameObject);
         }
 
-        static void CreateNetworkManager(GameObject forge, GameObject spark, NetworkPrefabsList prefabList)
+        // ------------------------------------------------------------------ Host / Join menu
+
+        const string UiDir = "Assets/_Project/Art/UI";
+        const string ThemePath = UiDir + "/FoundryRuntimeTheme.tss";
+        const string PanelSettingsPath = UiDir + "/PanelSettings_Game.asset";
+        const string MenuLayoutPath = UiDir + "/NetworkMenu/NetworkMenu.uxml";
+        const string MenuObjectName = "NetworkMenu";
+
+        /// <summary>Adds (or refreshes) the Host / Join menu in the open scene, replacing the old spike box.</summary>
+        [MenuItem("Tools/Metroidvania/Add Network Menu to Open Scene")]
+        static void AddNetworkMenuToOpenScene()
+        {
+            var sessions = Object.FindFirstObjectByType<SessionService>();
+            if (sessions == null)
+            {
+                EditorUtility.DisplayDialog("No SessionService", "Open the NetworkTest scene first (it has the NetworkManager).", "OK");
+                return;
+            }
+
+            // The old spike menu script was deleted; drop its leftover component.
+            GameObjectUtility.RemoveMonoBehavioursWithMissingScript(sessions.gameObject);
+
+            CreateNetworkMenu(sessions);
+            EditorSceneManager.MarkSceneDirty(sessions.gameObject.scene);
+            Debug.Log("[NetworkSetup] Host / Join menu added. Save the scene.");
+        }
+
+        static void CreateNetworkMenu(SessionService sessions)
+        {
+            PanelSettings panelSettings = GetOrCreatePanelSettings();
+            var layout = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MenuLayoutPath);
+            if (layout == null)
+            {
+                Debug.LogError($"[NetworkSetup] {MenuLayoutPath} not found.");
+                return;
+            }
+
+            GameObject go = GameObject.Find(MenuObjectName);
+            if (go == null)
+            {
+                go = new GameObject(MenuObjectName);
+                Undo.RegisterCreatedObjectUndo(go, "Add Network Menu");
+            }
+
+            if (!go.TryGetComponent(out UIDocument document))
+                document = Undo.AddComponent<UIDocument>(go);
+            document.panelSettings = panelSettings;
+            document.visualTreeAsset = layout;
+
+            if (!go.TryGetComponent(out NetworkMenu menu))
+                menu = Undo.AddComponent<NetworkMenu>(go);
+            var so = new SerializedObject(menu);
+            so.FindProperty("sessions").objectReferenceValue = sessions;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>Shared runtime UI settings: Unity's default theme, scaled for 1920x1080.</summary>
+        static PanelSettings GetOrCreatePanelSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
+            if (settings != null)
+                return settings;
+
+            Directory.CreateDirectory(UiDir);
+            if (!File.Exists(ThemePath))
+            {
+                // Same content Unity writes for Create > UI Toolkit > Default Runtime Theme File.
+                File.WriteAllText(ThemePath, "@import url(\"unity-theme://default\");\nVisualElement {}\n");
+                AssetDatabase.ImportAsset(ThemePath);
+            }
+
+            settings = ScriptableObject.CreateInstance<PanelSettings>();
+            settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath);
+            settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            settings.referenceResolution = new Vector2Int(1920, 1080);
+            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.match = 0.5f;
+            AssetDatabase.CreateAsset(settings, PanelSettingsPath);
+            return settings;
+        }
+
+        // ------------------------------------------------------------------ network objects
+
+        static SessionService CreateNetworkManager(GameObject forge, GameObject spark, NetworkPrefabsList prefabList)
         {
             var go = new GameObject("NetworkManager");
             var manager = go.AddComponent<NetworkManager>();
@@ -168,8 +255,7 @@ namespace Metroidvania.EditorTools
             so.FindProperty("clientCharacter").objectReferenceValue = spark.GetComponent<NetworkObject>();
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            go.AddComponent<SessionService>();
-            go.AddComponent<NetworkSpikeMenu>();
+            return go.AddComponent<SessionService>();
         }
 
         static void AddToBuildSettings(string path)

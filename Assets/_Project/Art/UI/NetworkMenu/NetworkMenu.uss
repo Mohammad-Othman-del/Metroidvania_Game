@@ -1,0 +1,203 @@
+/* Host / Join screen. Placeholder look: the final UI skin comes with the art track. */
+
+.root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.hidden {
+    display: none;
+}
+
+/* ---------- panels ---------- */
+
+.panel {
+    width: 580px;
+    padding: 36px 40px;
+    background-color: rgba(18, 20, 26, 0.94);
+    border-radius: 12px;
+    border-width: 2px;
+    border-color: rgb(214, 112, 40);
+}
+
+.title {
+    font-size: 44px;
+    -unity-font-style: bold;
+    color: rgb(255, 170, 80);
+    -unity-text-align: middle-center;
+    margin-bottom: 2px;
+}
+
+.small-title {
+    font-size: 32px;
+    margin-bottom: 6px;
+}
+
+.subtitle {
+    font-size: 22px;
+    color: rgb(190, 198, 210);
+    -unity-text-align: middle-center;
+    margin-bottom: 28px;
+}
+
+.hint {
+    font-size: 16px;
+    color: rgb(150, 158, 170);
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.divider {
+    font-size: 18px;
+    color: rgb(150, 158, 170);
+    -unity-text-align: middle-center;
+    margin: 22px 0 8px 0;
+}
+
+.status {
+    font-size: 18px;
+    color: rgb(235, 238, 242);
+    white-space: normal;
+    margin-top: 16px;
+    min-height: 26px;
+    -unity-text-align: middle-center;
+}
+
+.status.error {
+    color: rgb(255, 115, 100);
+}
+
+.row {
+    flex-direction: row;
+    align-items: center;
+}
+
+/* ---------- buttons ---------- */
+
+.button {
+    height: 56px;
+    font-size: 22px;
+    margin: 6px 0;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: rgba(0, 0, 0, 0);
+    background-color: rgb(52, 58, 70);
+    color: rgb(235, 238, 242);
+}
+
+.button:hover {
+    background-color: rgb(70, 78, 94);
+}
+
+.button:focus {
+    border-color: rgb(255, 190, 110);
+}
+
+.button:disabled {
+    opacity: 0.45;
+}
+
+.primary {
+    background-color: rgb(214, 112, 40);
+    color: rgb(255, 255, 255);
+}
+
+.primary:hover {
+    background-color: rgb(236, 132, 58);
+}
+
+.danger {
+    background-color: rgb(150, 52, 52);
+}
+
+.danger:hover {
+    background-color: rgb(176, 64, 64);
+}
+
+.subtle {
+    height: 44px;
+    font-size: 18px;
+    margin-top: 12px;
+    background-color: rgba(0, 0, 0, 0);
+    color: rgb(160, 168, 180);
+}
+
+.join-button {
+    width: 130px;
+}
+
+/* ---------- join code field ---------- */
+
+.code-field {
+    flex-grow: 1;
+    margin: 6px 10px 6px 0;
+}
+
+.code-field .unity-base-text-field__input {
+    height: 56px;
+    font-size: 28px;
+    -unity-text-align: middle-center;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: rgb(80, 88, 104);
+    background-color: rgb(30, 34, 42);
+    color: rgb(255, 255, 255);
+}
+
+/* ---------- in-session card ---------- */
+
+.card {
+    position: absolute;
+    left: 24px;
+    top: 24px;
+    min-width: 300px;
+    padding: 14px 18px;
+    border-radius: 10px;
+    background-color: rgba(18, 20, 26, 0.85);
+}
+
+.card-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(255, 170, 80);
+    margin-bottom: 4px;
+}
+
+.code-label {
+    font-size: 26px;
+    color: rgb(255, 255, 255);
+    letter-spacing: 4px;
+}
+
+.card-line {
+    font-size: 16px;
+    color: rgb(190, 198, 210);
+    margin-top: 4px;
+}
+
+.card-notice {
+    font-size: 17px;
+    color: rgb(255, 210, 120);
+    white-space: normal;
+    max-width: 340px;
+    margin-top: 6px;
+}
+
+.card-hint {
+    font-size: 14px;
+    color: rgb(130, 138, 150);
+    margin-top: 6px;
+}
+
+.pause-code {
+    font-size: 22px;
+    color: rgb(235, 238, 242);
+    -unity-text-align: middle-center;
+    letter-spacing: 3px;
+    margin-bottom: 18px;
+}

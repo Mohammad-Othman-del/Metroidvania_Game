@@ -15,7 +15,7 @@ namespace Metroidvania.EditorTools
     /// </summary>
     public static class TestLevelBuilder
     {
-        const string ScenePath = "Assets/_Project/Scenes/Test/Movement.unity";
+        const string ScenePath = "Assets/_Project/Scenes/Test/MovementTest.unity";
         const string MaterialDir = "Assets/_Project/Art/Materials/Greybox";
         const string TextureDir = "Assets/_Project/Art/Textures";
         const string GridTexturePath = TextureDir + "/T_GreyboxGrid.png";

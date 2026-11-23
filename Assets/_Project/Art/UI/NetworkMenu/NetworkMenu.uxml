@@ -1,0 +1,43 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Style src="NetworkMenu.uss" />
+    <ui:VisualElement name="root" class="root" picking-mode="Ignore">
+
+        <!-- Shown before a session: host or join. -->
+        <ui:VisualElement name="start-panel" class="panel">
+            <ui:Label text="PROJECT FOUNDRY" class="title" />
+            <ui:Label text="Online co-op" class="subtitle" />
+
+            <ui:Button name="host-button" text="Host game" class="button primary" />
+            <ui:Label text="You play Forge. Send the join code to your partner." class="hint" />
+
+            <ui:Label text="or join a game" class="divider" />
+            <ui:VisualElement class="row">
+                <ui:TextField name="code-field" max-length="12" placeholder-text="Join code" class="code-field" />
+                <ui:Button name="join-button" text="Join" class="button join-button" />
+            </ui:VisualElement>
+            <ui:Label text="You play Spark." class="hint" />
+
+            <ui:Label name="status-label" class="status" />
+            <ui:Button name="quit-button" text="Quit" class="button subtle" />
+        </ui:VisualElement>
+
+        <!-- Small card in the corner while playing. -->
+        <ui:VisualElement name="session-card" class="card" picking-mode="Ignore">
+            <ui:Label name="session-title" class="card-title" />
+            <ui:Label name="code-label" class="code-label" />
+            <ui:Label name="ping-label" class="card-line" />
+            <ui:Label name="notice-label" class="card-notice" />
+            <ui:Label text="Esc / Start: session menu" class="card-hint" />
+        </ui:VisualElement>
+
+        <!-- Opened with Esc / Start during a session. The game keeps running: it's online. -->
+        <ui:VisualElement name="pause-panel" class="panel">
+            <ui:Label text="Session" class="title small-title" />
+            <ui:Label name="pause-code-label" class="pause-code" />
+            <ui:Button name="resume-button" text="Resume" class="button primary" />
+            <ui:Button name="copy-button" text="Copy join code" class="button" />
+            <ui:Button name="leave-button" text="Leave session" class="button danger" />
+        </ui:VisualElement>
+
+    </ui:VisualElement>
+</ui:UXML>

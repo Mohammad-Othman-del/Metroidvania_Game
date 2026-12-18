@@ -10,7 +10,7 @@ namespace Metroidvania.World
     /// (Phase 4's last task moves this state to the host so both players see the same thing.)
     /// </summary>
     [DisallowMultipleComponent]
-    public class PowerNode : MonoBehaviour
+    public class PowerNode : MonoBehaviour, ISwitch
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -40,6 +40,14 @@ namespace Metroidvania.World
 
         /// <summary>Raised with the new state when the node switches on or off.</summary>
         public event Action<bool> PoweredChanged;
+
+        bool ISwitch.IsOn => IsPowered;
+
+        event Action<bool> ISwitch.Changed
+        {
+            add => PoweredChanged += value;
+            remove => PoweredChanged -= value;
+        }
 
         void Awake()
         {

@@ -26,6 +26,10 @@ namespace Metroidvania.EditorTools
     /// Room 4, Ground Slam: a raised walkway blocked by a floor-to-ceiling wall. The only way past is down:
     /// slam through the cracked slab into a tunnel that runs under the wall. A training dummy on the
     /// walkway is there to test the shockwave. Spark can't break the slab.
+    ///
+    /// Room 5, gate gallery (built from the Prefabs/Gates prefabs): a Forge door (needs Shield Brace),
+    /// a slam plate that opens the next door, a Spark door (needs Power Surge), then a steam vent under a
+    /// low ceiling. Doors latch open, so Tab to the other character to continue.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -35,7 +39,7 @@ namespace Metroidvania.EditorTools
         const string BreakClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 184f; // right edge of the last room
+        const float RoomsEnd = 246f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -64,6 +68,7 @@ namespace Metroidvania.EditorTools
             BuildWallClingRoom(level, mats);
             BuildPowerSurgeRoom(level, mats);
             BuildGroundSlamRoom(level, mats);
+            BuildGateGallery(level, mats);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -73,7 +78,68 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246).");
+        }
+
+        // ------------------------------------------------------------------ room 5: gate gallery
+
+        const string AbilityDir = "Assets/_Project/ScriptableObjects/Abilities";
+
+        static void BuildGateGallery(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room5_Gates").transform;
+            room.SetParent(level, false);
+
+            // Forge door: opens only for a character with Shield Brace.
+            DoorInWall(room, mats, 192f, GateSetup.AbilityDoor, out GameObject forgeDoor);
+            SetRef(forgeDoor.GetComponent<Metroidvania.World.AbilityDoor>(), "requiredAbility",
+                AssetDatabase.LoadAssetAtPath<Metroidvania.Abilities.AbilityDefinition>($"{AbilityDir}/SO_Ability_ShieldBrace.asset"));
+
+            // Slam plate → powered door.
+            GameObject plate = Place(room, GateSetup.SlamPlate, new Vector3(200f, 0f, 0f));
+            DoorInWall(room, mats, 208f, GateSetup.PoweredDoor, out GameObject plateDoor);
+            var plateDoorSo = new SerializedObject(plateDoor.GetComponent<Metroidvania.World.PoweredDoor>());
+            SerializedProperty doorSources = plateDoorSo.FindProperty("sources");
+            doorSources.arraySize = 1;
+            doorSources.GetArrayElementAtIndex(0).objectReferenceValue = plate.GetComponent<Metroidvania.World.SlamPlate>();
+            plateDoorSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // Spark door: opens only for a character with Power Surge.
+            DoorInWall(room, mats, 216f, GateSetup.AbilityDoor, out GameObject sparkDoor);
+            SetRef(sparkDoor.GetComponent<Metroidvania.World.AbilityDoor>(), "requiredAbility",
+                AssetDatabase.LoadAssetAtPath<Metroidvania.Abilities.AbilityDefinition>($"{AbilityDir}/SO_Ability_PowerSurge.asset"));
+
+            // Steam vent under a low ceiling (no jumping over it): brace through, as in room 1.
+            TestLevelBuilder.Box(room, "VentCeiling", 222f, 234f, 2.6f, 4.1f, mats.Wall, Ground);
+            TestLevelBuilder.Box(room, "VentCap", 221.5f, 234.5f, 4.1f, RoomTop, mats.Wall, Ground);
+            GameObject vent = Place(room, GateSetup.SteamVent, new Vector3(233.5f, 0f, 0f));
+            var ventSo = new SerializedObject(vent.GetComponent<Metroidvania.World.SteamVent>());
+            ventSo.FindProperty("length").floatValue = 11f;
+            ventSo.FindProperty("height").floatValue = 2.5f;
+            ventSo.ApplyModifiedPropertiesWithoutUndo();
+
+            TestLevelBuilder.Box(room, "Goal", 240f, 241f, 0f, 2f, mats.OneWay, Ground);
+        }
+
+        /// <summary>Places a door prefab in a wall that reaches the ceiling, so the door is the only way through.</summary>
+        static void DoorInWall(Transform room, TestLevelBuilder.Mats mats, float x, string doorPrefab, out GameObject door)
+        {
+            TestLevelBuilder.Box(room, $"WallAbove_{doorPrefab}_{x:0}", x - 0.5f, x + 0.5f, 4f, RoomTop, mats.Wall, Ground);
+            door = Place(room, doorPrefab, new Vector3(x, 0f, 0f));
+        }
+
+        static GameObject Place(Transform parent, string gatePrefab, Vector3 position)
+        {
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(GateSetup.Get(gatePrefab), parent);
+            instance.transform.position = position;
+            return instance;
+        }
+
+        static void SetRef(Object target, string field, Object value)
+        {
+            var so = new SerializedObject(target);
+            so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // ------------------------------------------------------------------ room 4: Ground Slam
@@ -139,10 +205,15 @@ namespace Metroidvania.EditorTools
             TestLevelBuilder.Box(room, "DoorWall", doorX, doorX + 1f, doorHeight, RoomTop, mats.Wall, Ground);
             GameObject door = TestLevelBuilder.Box(room, "PoweredDoor", doorX + 0.1f, doorX + 0.9f, 0f, doorHeight, mats.OneWay, Ground,
                 depth: TestLevelBuilder.Depth - 0.4f);
+            var slider = door.AddComponent<Metroidvania.World.SlidingDoor>();
+            var sliderSo = new SerializedObject(slider);
+            sliderSo.FindProperty("openHeight").floatValue = doorHeight;
+            sliderSo.ApplyModifiedPropertiesWithoutUndo();
             var doorLogic = door.AddComponent<Metroidvania.World.PoweredDoor>();
             var doorSo = new SerializedObject(doorLogic);
-            doorSo.FindProperty("node").objectReferenceValue = power;
-            doorSo.FindProperty("openHeight").floatValue = doorHeight;
+            SerializedProperty doorSources = doorSo.FindProperty("sources");
+            doorSources.arraySize = 1;
+            doorSources.GetArrayElementAtIndex(0).objectReferenceValue = power;
             doorSo.ApplyModifiedPropertiesWithoutUndo();
 
             TestLevelBuilder.Box(room, "Goal", 136f, 137f, 0f, 2f, mats.OneWay, Ground);

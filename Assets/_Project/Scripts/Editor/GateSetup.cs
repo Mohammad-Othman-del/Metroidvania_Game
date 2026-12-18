@@ -1,0 +1,190 @@
+using System;
+using System.IO;
+using Metroidvania.Combat;
+using Metroidvania.World;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Metroidvania.EditorTools
+{
+    /// <summary>
+    /// Tools > Metroidvania > Gates > Build Gate Prefabs: the GDD's gate objects as ready-to-place prefabs
+    /// in Prefabs/Gates, for building rooms: power node, powered door, ability door, cracked floor,
+    /// steam vent, slam plate, climbable wall. Every prefab's pivot is at its bottom centre, so it sits on
+    /// the floor where it is dropped. Existing prefabs are kept (so edits to them aren't lost).
+    /// </summary>
+    public static class GateSetup
+    {
+        public const string GateDir = "Assets/_Project/Prefabs/Gates";
+        const float DoorDepth = 5.6f; // a bit less than the 6 m level geometry, so doors hide inside walls
+
+        public const string PowerNode = "Gate_PowerNode";
+        public const string PoweredDoor = "Gate_PoweredDoor";
+        public const string AbilityDoor = "Gate_AbilityDoor";
+        public const string CrackedFloor = "Gate_CrackedFloor";
+        public const string SteamVent = "Gate_SteamVent";
+        public const string SlamPlate = "Gate_SlamPlate";
+        public const string ClimbableWall = "Gate_ClimbableWall";
+
+        [MenuItem("Tools/Metroidvania/Gates/Build Gate Prefabs")]
+        static void BuildAll()
+        {
+            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall })
+                Get(name);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[GateSetup] Gate prefabs ready in {GateDir}.");
+        }
+
+        /// <summary>Loads the gate prefab, building it first if it doesn't exist yet.</summary>
+        public static GameObject Get(string name)
+        {
+            string path = $"{GateDir}/{name}.prefab";
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (existing != null)
+                return existing;
+
+            Action<GameObject> build = name switch
+            {
+                PowerNode => BuildPowerNode,
+                PoweredDoor => BuildPoweredDoor,
+                AbilityDoor => BuildAbilityDoor,
+                CrackedFloor => BuildCrackedFloor,
+                SteamVent => BuildSteamVent,
+                SlamPlate => BuildSlamPlate,
+                ClimbableWall => BuildClimbableWall,
+                _ => throw new ArgumentException($"Unknown gate '{name}'"),
+            };
+
+            var root = new GameObject(name);
+            try
+            {
+                build(root);
+                Directory.CreateDirectory(GateDir);
+                return PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        // ------------------------------------------------------------------ gates
+
+        static void BuildPowerNode(GameObject root)
+        {
+            var mats = TestLevelBuilder.CreateMaterials();
+            Cube(root, "Stand", new Vector3(0f, 0.33f, 0f), new Vector3(0.6f, 0.65f, 0.6f), mats.Wall, TestLevelBuilder.GroundLayer, Collision.Solid);
+            GameObject socket = Cube(root, "Socket", new Vector3(0f, 1.1f, 0f), new Vector3(0.6f, 0.9f, 0.6f),
+                TestPlayerSetup.GetOrCreateMaterial("M_PowerNode", Color.white), 0, Collision.Trigger);
+            var node = root.AddComponent<Metroidvania.World.PowerNode>();
+            Set(node, "indicator", socket.GetComponent<Renderer>());
+        }
+
+        static void BuildPoweredDoor(GameObject root)
+        {
+            var mats = TestLevelBuilder.CreateMaterials();
+            Cube(root, "Door", new Vector3(0f, 2f, 0f), new Vector3(0.8f, 4f, DoorDepth), mats.OneWay, TestLevelBuilder.GroundLayer, Collision.Solid);
+            root.AddComponent<SlidingDoor>();
+            root.AddComponent<Metroidvania.World.PoweredDoor>(); // assign its switches (Sources) per placement
+        }
+
+        static void BuildAbilityDoor(GameObject root)
+        {
+            GameObject door = Cube(root, "Door", new Vector3(0f, 2f, 0f), new Vector3(0.8f, 4f, DoorDepth),
+                TestPlayerSetup.GetOrCreateMaterial("M_GateDoor", Color.white), TestLevelBuilder.GroundLayer, Collision.Solid);
+
+            // Area in front of and behind the door where an approaching character is checked.
+            var sensor = root.AddComponent<BoxCollider>();
+            sensor.isTrigger = true;
+            sensor.center = new Vector3(0f, 2f, 0f);
+            sensor.size = new Vector3(3f, 4f, DoorDepth);
+
+            root.AddComponent<SlidingDoor>();
+            var gate = root.AddComponent<Metroidvania.World.AbilityDoor>(); // assign Required Ability per placement
+            Set(gate, "indicator", door.GetComponent<Renderer>());
+        }
+
+        static void BuildCrackedFloor(GameObject root)
+        {
+            Material cracked = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_Cracked", new Color(0.62f, 0.5f, 0.36f),
+                TestLevelBuilder.GetOrCreateGridTexture());
+            Cube(root, "Slab", new Vector3(0f, 0.5f, 0f), new Vector3(4f, 1f, 6f), cracked, TestLevelBuilder.GroundLayer, Collision.Solid);
+            var floor = root.AddComponent<Metroidvania.World.CrackedFloor>();
+            Set(floor, "breakClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav"));
+        }
+
+        static void BuildSteamVent(GameObject root)
+        {
+            var mats = TestLevelBuilder.CreateMaterials();
+            Cube(root, "Nozzle", new Vector3(0f, 2.1f, 0f), new Vector3(0.6f, 0.6f, 2f), mats.Wall, 0, Collision.None);
+            GameObject strip = Cube(root, "SteamStrip", Vector3.zero, Vector3.one,
+                TestPlayerSetup.GetOrCreateMaterial("M_HazardPlate", Color.white), 0, Collision.None);
+
+            var hitbox = root.AddComponent<Hitbox>();
+            var so = new SerializedObject(hitbox);
+            so.FindProperty("team").enumValueIndex = (int)Team.Neutral; // steam hurts everyone
+            so.FindProperty("damage").intValue = 1;
+            so.FindProperty("knockback").floatValue = 9f;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var periodic = root.AddComponent<PeriodicHitbox>();
+            var periodicSo = new SerializedObject(periodic);
+            periodicSo.FindProperty("restTime").floatValue = 0.35f;
+            periodicSo.FindProperty("telegraphTime").floatValue = 0.25f;
+            periodicSo.FindProperty("activeTime").floatValue = 2f;
+            periodicSo.FindProperty("indicator").objectReferenceValue = strip.GetComponent<Renderer>();
+            periodicSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var vent = root.AddComponent<Metroidvania.World.SteamVent>();
+            Set(vent, "steamStrip", strip.transform);
+        }
+
+        static void BuildSlamPlate(GameObject root)
+        {
+            GameObject plate = Cube(root, "Plate", new Vector3(0f, 0.1f, 0f), new Vector3(2f, 0.2f, 2.5f),
+                TestPlayerSetup.GetOrCreateMaterial("M_SlamPlate", Color.white), TestLevelBuilder.GroundLayer, Collision.Solid);
+            var slamPlate = root.AddComponent<Metroidvania.World.SlamPlate>();
+            var so = new SerializedObject(slamPlate);
+            so.FindProperty("plate").objectReferenceValue = plate.transform;
+            so.FindProperty("indicator").objectReferenceValue = plate.GetComponent<Renderer>();
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static void BuildClimbableWall(GameObject root)
+        {
+            Material climbable = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_Climbable", new Color(0.35f, 0.85f, 0.8f),
+                TestLevelBuilder.GetOrCreateGridTexture());
+            Cube(root, "Wall", new Vector3(0f, 3f, 0f), new Vector3(1f, 6f, 6f), climbable, TestLevelBuilder.GroundLayer, Collision.Solid);
+            root.AddComponent<ClimbableSurface>();
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        enum Collision { None, Solid, Trigger }
+
+        static GameObject Cube(GameObject parent, string name, Vector3 position, Vector3 scale, Material material, int layer, Collision collision)
+        {
+            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cube.name = name;
+            cube.layer = layer;
+            cube.transform.SetParent(parent.transform, false);
+            cube.transform.localPosition = position;
+            cube.transform.localScale = scale;
+            cube.GetComponent<MeshRenderer>().sharedMaterial = material;
+            var box = cube.GetComponent<BoxCollider>();
+            if (collision == Collision.None)
+                Object.DestroyImmediate(box);
+            else
+                box.isTrigger = collision == Collision.Trigger;
+            return cube;
+        }
+
+        static void Set(Object target, string field, Object value)
+        {
+            var so = new SerializedObject(target);
+            so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+}

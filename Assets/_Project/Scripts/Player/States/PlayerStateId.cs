@@ -11,5 +11,9 @@ namespace Metroidvania.Player.States
         Jump,
         Fall,
         Dodge,
+        Attack, // keep new states at the end: the number is what gets sent over the network
+        Hurt,
+        Dead,
+        Heal,
     }
 }

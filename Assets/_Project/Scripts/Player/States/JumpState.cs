@@ -16,6 +16,9 @@ namespace Metroidvania.Player.States
             if (Player.DodgeRequested && Player.CanDodge)
                 return PlayerStateId.Dodge;
 
+            if (Player.AttackRequested)
+                return PlayerStateId.Attack;
+
             // Reached the apex, or bumped a ceiling (the motor zeroes upward speed).
             if (Player.Velocity.y <= 0f)
                 return PlayerStateId.Fall;

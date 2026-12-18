@@ -1,0 +1,24 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Style src="PlayerHud.uss" />
+    <ui:VisualElement name="hud-root" class="hud-root" picking-mode="Ignore">
+        <!-- Revive bars above downed players; added and positioned by PlayerHud.cs. -->
+        <ui:VisualElement name="markers" class="markers" picking-mode="Ignore" />
+
+        <!-- Top left (GDD section 6): health pips, then the character name. Pips are added by PlayerHud.cs. -->
+        <ui:VisualElement name="health-row" class="health-row" picking-mode="Ignore" />
+        <!-- Charge meter: fills by hitting enemies, spent on heals. Tick marks are added per heal. -->
+        <ui:VisualElement name="charge-bar" class="charge-bar" picking-mode="Ignore">
+            <ui:VisualElement name="charge-fill" class="charge-fill" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:Label name="character-label" class="character-label" picking-mode="Ignore" />
+
+        <!-- "You're down" / "Partner down" message. -->
+        <ui:VisualElement name="center-message" class="center-message hidden" picking-mode="Ignore">
+            <ui:Label name="center-title" class="center-title" picking-mode="Ignore" />
+            <ui:Label name="center-detail" class="center-detail" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- Full-screen black, faded in before respawning and out after. -->
+        <ui:VisualElement name="fade" class="fade" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

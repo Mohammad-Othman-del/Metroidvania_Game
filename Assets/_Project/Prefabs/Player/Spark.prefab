@@ -32,6 +32,18 @@ PrefabInstance:
       propertyPath: m_LocalPosition.y
       value: 0.9
       objectReference: {fileID: 0}
+    - target: {fileID: 1138323301401926760, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: m_Height
+      value: 1.6199999
+      objectReference: {fileID: 0}
+    - target: {fileID: 1138323301401926760, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: m_Radius
+      value: 0.315
+      objectReference: {fileID: 0}
+    - target: {fileID: 1138323301401926760, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: m_Center.y
+      value: 0.9
+      objectReference: {fileID: 0}
     - target: {fileID: 3852247974519810266, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -75,6 +87,14 @@ PrefabInstance:
     - target: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: m_Name
       value: Spark
+      objectReference: {fileID: 0}
+    - target: {fileID: 5197386767164351021, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: lightAttack
+      value: 
+      objectReference: {fileID: 11400000, guid: de5013676eb0d0975957a3d462857eb8, type: 2}
+    - target: {fileID: 5581028063690996966, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: maxHealth
+      value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 6167169383637835483, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: GlobalObjectIdHash

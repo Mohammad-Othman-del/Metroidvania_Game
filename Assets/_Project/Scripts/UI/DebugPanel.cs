@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Metroidvania.Combat;
 using Metroidvania.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -196,6 +197,27 @@ namespace Metroidvania.UI
             GUILayout.Label($"State: {player.State}    Grounded: {player.IsGrounded}    Facing: {(player.Facing > 0 ? "right" : "left")}", labelStyle);
             GUILayout.Label($"Velocity: ({player.Velocity.x:0.0}, {player.Velocity.y:0.0}) m/s", labelStyle);
             GUILayout.Label($"Settings: {player.Settings.name}", labelStyle);
+
+            if (player.TryGetComponent(out Health health))
+            {
+                GUILayout.BeginHorizontal();
+                string state = health.IsDead ? "  (down)" : health.IsInvulnerable ? "  (invulnerable)" : "";
+                GUILayout.Label($"Health: {health.Current}/{health.Max}{state}", labelStyle);
+                if (GUILayout.Button("Refill health", buttonStyle, GUILayout.Width(160f)))
+                    health.RestoreFull();
+                if (GUILayout.Button("Kill", buttonStyle, GUILayout.Width(80f)))
+                    health.Kill(); // test death and respawn
+                GUILayout.EndHorizontal();
+            }
+
+            if (player.TryGetComponent(out ChargeMeter charge))
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"Charge: {charge.Current}/{charge.Max}  (heal costs {charge.HealCost})", labelStyle);
+                if (GUILayout.Button("Fill charge", buttonStyle, GUILayout.Width(160f)))
+                    charge.Fill();
+                GUILayout.EndHorizontal();
+            }
         }
 
         void DrawSettings(MovementSettings s)
@@ -232,7 +254,10 @@ namespace Metroidvania.UI
                 s.airDodges = Mathf.RoundToInt(airDodges);
                 changed = true;
             }
-            GUILayout.Label($"   dodge distance {s.dodgeSpeed * s.dodgeDuration:0.0} m", valueStyle);
+            changed |= Slider("I-frames start", ref s.dodgeInvulnerableStart, 0f, 0.3f, 0.01f, " s");
+            changed |= Slider("I-frames length", ref s.dodgeInvulnerableTime, 0f, 0.6f, 0.01f, " s");
+            GUILayout.Label($"   dodge distance {s.dodgeSpeed * s.dodgeDuration:0.0} m   " +
+                            $"invulnerable {s.dodgeInvulnerableStart:0.00}-{s.dodgeInvulnerableStart + s.dodgeInvulnerableTime:0.00} s of {s.dodgeDuration:0.00} s", valueStyle);
 
             Header("Ground");
             changed |= Slider("Max slope", ref s.maxSlopeAngle, 10f, 80f, 1f, "°");

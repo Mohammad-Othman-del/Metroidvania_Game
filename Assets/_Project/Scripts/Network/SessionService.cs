@@ -54,9 +54,14 @@ namespace Metroidvania.Network
         /// <summary>Raised when a session starts or ends.</summary>
         public event Action SessionChanged;
 
+        NetworkCombatBridge combatBridge;
+
         void Awake()
         {
             networkManager = GetComponent<NetworkManager>();
+            // Combat asks this bridge who detects and applies hits while a session runs.
+            combatBridge = new NetworkCombatBridge(networkManager);
+            Metroidvania.Combat.DamageSystem.Network = combatBridge;
             if (TryGetComponent(out UnityTransport transport))
                 transport.DisconnectTimeoutMS = Mathf.RoundToInt(disconnectTimeout * 1000f);
         }
@@ -66,6 +71,12 @@ namespace Metroidvania.Network
             networkManager.OnClientConnectedCallback += OnClientConnected;
             networkManager.OnClientDisconnectCallback += OnClientDisconnected;
             networkManager.OnClientStopped += OnNetcodeStopped;
+        }
+
+        void OnDestroy()
+        {
+            if (Metroidvania.Combat.DamageSystem.Network == combatBridge)
+                Metroidvania.Combat.DamageSystem.Network = null;
         }
 
         void OnDisable()

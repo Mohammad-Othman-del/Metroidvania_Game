@@ -18,6 +18,9 @@ namespace Metroidvania.Player.States
             if (Player.JumpBuffered && Player.CanJump)
                 return PlayerStateId.Jump;
 
+            if (Player.AttackRequested)
+                return PlayerStateId.Attack;
+
             if (Player.Motor.IsGrounded)
                 return Player.IsMovingOrTryingTo(input) ? PlayerStateId.Run : PlayerStateId.Idle;
 

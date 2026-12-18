@@ -350,7 +350,7 @@ namespace Metroidvania.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(GridTexturePath);
         }
 
-        static void EnsureLayer(int index, string layerName)
+        internal static void EnsureLayer(int index, string layerName)
         {
             var tagManager = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
             SerializedProperty layer = tagManager.FindProperty("layers").GetArrayElementAtIndex(index);

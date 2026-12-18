@@ -94,6 +94,13 @@ namespace Metroidvania.Combat
             PlaySound(settings.blockClip, settings.volume, 1f);
         }
 
+        /// <summary>Sparks at a point, e.g. where an ability's projectile hits a wall.</summary>
+        public void PlayImpact(Vector3 point, Vector2 direction, Color color, int count) =>
+            EmitSparks(point, direction, color, count);
+
+        /// <summary>A one-off sound through the same 2D audio as hits (e.g. an ability firing).</summary>
+        public void PlaySfx(AudioClip clip, float volume = 0.8f, float pitch = 1f) => PlaySound(clip, volume, pitch);
+
         /// <summary>Whoosh when an attack starts. Heavier attacks sound lower.</summary>
         public void PlaySwing(AttackDefinition attack)
         {

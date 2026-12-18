@@ -147,6 +147,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1986683696714941097}
+    - targetCorrespondingSourceObject: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1436625227734079103}
   m_SourcePrefab: {fileID: 100100000, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
 --- !u!1 &6676795208656952403 stripped
 GameObject:
@@ -169,3 +172,26 @@ MonoBehaviour:
   slideSpeed: 2
   wallJumpPush: 7
   wallJumpSteerLock: 0.15
+--- !u!114 &1436625227734079103
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6676795208656952403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a7291478f963990280ffe213cf365b3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  definition: {fileID: 11400000, guid: 80eb360d7823d7f3a82c3fb82df80d43, type: 2}
+  boltPrefab: {fileID: 6762693209823675934, guid: 2a740c31f1f7b1e18b37965c1064c7f4, type: 3}
+  boltSpeed: 22
+  boltRange: 10
+  damage: 1
+  hitLayers:
+    serializedVersion: 2
+    m_Bits: 577
+  muzzle: {x: 0.5, y: 1}
+  fireClip: {fileID: 8300000, guid: d80296ed2b364a7968ce5ec1fd59f18f, type: 3}
+  sparkColor: {r: 0.55, g: 0.95, b: 1, a: 1}

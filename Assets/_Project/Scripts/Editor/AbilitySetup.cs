@@ -138,6 +138,76 @@ namespace Metroidvania.EditorTools
             Debug.Log("[AbilitySetup] Spark has Wall Cling: push toward a teal wall in the air, Jump to wall-jump.");
         }
 
+        // ------------------------------------------------------------------ Power Surge
+
+        const string BoltPrefabPath = "Assets/_Project/Prefabs/Abilities/PowerBolt.prefab";
+        const string ZapClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_zap.wav";
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Power Surge: builds the PowerBolt prefab (if needed) and
+        /// gives Spark the Power Surge behaviour. Run Setup Ability Assets first.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Power Surge")]
+        static void SetupPowerSurge()
+        {
+            var definition = AssetDatabase.LoadAssetAtPath<AbilityDefinition>($"{AbilityDir}/SO_Ability_PowerSurge.asset");
+            if (definition == null || AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Tools > Metroidvania > Abilities > Setup Ability Assets first (and Place Forge and Spark).", "OK");
+                return;
+            }
+
+            PowerBolt boltPrefab = GetOrCreateBoltPrefab();
+
+            GameObject root = PrefabUtility.LoadPrefabContents(SparkPath);
+            try
+            {
+                if (!root.TryGetComponent(out PowerSurgeAbility ability))
+                    ability = root.AddComponent<PowerSurgeAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("boltPrefab").objectReferenceValue = boltPrefab;
+                so.FindProperty("hitLayers").intValue =
+                    (1 << 0) | (1 << TestLevelBuilder.GroundLayer) | (1 << Metroidvania.Combat.CombatLayers.Hurtbox);
+                so.FindProperty("fireClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ZapClipPath);
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, SparkPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Spark has Power Surge (locked until unlocked: use the debug panel to test). Press Q to fire.");
+        }
+
+        static PowerBolt GetOrCreateBoltPrefab()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<PowerBolt>(BoltPrefabPath);
+            if (existing != null)
+                return existing;
+
+            GameObject bolt = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            try
+            {
+                bolt.name = "PowerBolt";
+                Object.DestroyImmediate(bolt.GetComponent<Collider>()); // it sweeps its own path; no physics body
+                bolt.transform.localScale = new Vector3(0.45f, 0.3f, 0.3f);
+                var renderer = bolt.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = UnlitMaterial("M_PowerBolt", new Color(0.6f, 1f, 1f));
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                bolt.AddComponent<PowerBolt>();
+
+                Directory.CreateDirectory(Path.GetDirectoryName(BoltPrefabPath));
+                return PrefabUtility.SaveAsPrefabAsset(bolt, BoltPrefabPath).GetComponent<PowerBolt>();
+            }
+            finally
+            {
+                Object.DestroyImmediate(bolt);
+            }
+        }
+
         static Material UnlitMaterial(string name, Color color)
         {
             const string dir = "Assets/_Project/Art/Materials/Placeholder";

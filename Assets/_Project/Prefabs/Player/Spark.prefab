@@ -12,6 +12,22 @@ PrefabInstance:
       propertyPath: settings
       value: 
       objectReference: {fileID: 11400000, guid: 5d5e69b1de3db269aa232e8ec1ed4b83, type: 2}
+    - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: slot
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: abilities.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: 'abilities.Array.data[0]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 2dfe3c796d2129c289296b8dbbf0bbbb, type: 2}
+    - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: 'abilities.Array.data[1]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 80eb360d7823d7f3a82c3fb82df80d43, type: 2}
     - target: {fileID: 783720432925626800, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 

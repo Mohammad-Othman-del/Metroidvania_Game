@@ -25,5 +25,11 @@ namespace Metroidvania.Input
 
         /// <summary>Heal button is currently down (healing is a hold).</summary>
         public bool HealHeld;
+
+        /// <summary>Ability was pressed since the previous read.</summary>
+        public bool AbilityPressed;
+
+        /// <summary>Ability button is currently down (for held abilities like Shield Brace).</summary>
+        public bool AbilityHeld;
     }
 }

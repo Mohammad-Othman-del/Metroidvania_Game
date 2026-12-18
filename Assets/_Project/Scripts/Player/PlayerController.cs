@@ -1,4 +1,5 @@
 using System;
+using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Core;
 using Metroidvania.Input;
@@ -32,6 +33,7 @@ namespace Metroidvania.Player
         IInputProvider input;
         PlayerCombat combat;
         ChargeMeter charge;
+        AbilityController abilities;
         Health health;
         bool hurtPending;
         bool deathPending;
@@ -144,6 +146,7 @@ namespace Metroidvania.Player
             motor = GetComponent<CharacterMotor>();
             combat = GetComponent<PlayerCombat>();
             charge = GetComponent<ChargeMeter>();
+            abilities = GetComponent<AbilityController>();
             health = GetComponent<Health>();
             if (health != null)
             {
@@ -201,6 +204,9 @@ namespace Metroidvania.Player
                 dodgeBufferTimer = DodgeBufferTime;
             if (frame.AttackPressed)
                 attackBufferTimer = AttackBufferTime;
+
+            if (abilities != null && State != PlayerStateId.Dead)
+                abilities.Tick(frame, dt);
 
             // Getting hit overrides whatever we were doing.
             if (deathPending)

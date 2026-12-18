@@ -34,6 +34,12 @@ namespace Metroidvania.Abilities
         /// <summary>Starts the ability. Cooldown and charge have already been taken.</summary>
         public abstract void Activate(in PlayerInputFrame input);
 
+        /// <summary>
+        /// Online, on the partner's machine: show this ability being used, with no real effect.
+        /// Most abilities show through the synced movement state and need nothing here.
+        /// </summary>
+        public virtual void ActivateRemote() { }
+
         /// <summary>Called every step while the character is controlled here (for held or ongoing abilities).</summary>
         public virtual void Tick(in PlayerInputFrame input, float dt) { }
     }

@@ -1,16 +1,17 @@
 using System;
+using Metroidvania.Combat;
 using UnityEngine;
 
 namespace Metroidvania.World
 {
     /// <summary>
     /// A circuit socket that Spark's Power Surge switches on (GDD section 4: powers circuits at range).
-    /// Doors, lifts and conveyors listen to <see cref="PoweredChanged"/>. Needs a trigger collider so
-    /// the bolt can find it without blocking players.
-    /// (Phase 4's last task moves this state to the host so both players see the same thing.)
+    /// Doors, lifts and conveyors listen to it as an <see cref="ISwitch"/>. Needs a trigger collider so
+    /// the bolt can find it without blocking players. Online, the host owns its state; a client's bolt
+    /// asks the host, and timers run on the shared clock so every screen agrees.
     /// </summary>
     [DisallowMultipleComponent]
-    public class PowerNode : MonoBehaviour, ISwitch
+    public class PowerNode : MonoBehaviour, ISwitch, INetworkedGate
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -33,7 +34,7 @@ namespace Metroidvania.World
         [SerializeField] Color onColor = new(0.45f, 0.95f, 1f);
 
         MaterialPropertyBlock block;
-        float poweredUntil;
+        double poweredUntil;
         bool lastShownOn;
 
         public bool IsPowered { get; private set; }
@@ -49,6 +50,10 @@ namespace Metroidvania.World
             remove => PoweredChanged -= value;
         }
 
+        public event Action NetworkStateChanged;
+        public int NetworkState => IsPowered ? 1 : 0;
+        public double NetworkTime => poweredUntil;
+
         void Awake()
         {
             block = new MaterialPropertyBlock();
@@ -58,10 +63,13 @@ namespace Metroidvania.World
         /// <summary>Called when a Power Surge bolt hits this node.</summary>
         public void ReceivePower()
         {
+            if (GateNetwork.TryForward(this, 0))
+                return; // a client: the host applies it and syncs the result
+
             switch (mode)
             {
                 case PowerMode.Timed:
-                    poweredUntil = Time.time + poweredTime;
+                    poweredUntil = DamageSystem.SharedTime + poweredTime;
                     SetPowered(true);
                     break;
                 case PowerMode.Toggle:
@@ -71,15 +79,28 @@ namespace Metroidvania.World
                     SetPowered(true);
                     break;
             }
+            NetworkStateChanged?.Invoke(); // also covers a re-hit that only extends the timer
+        }
+
+        public void PerformNetworkAction(int action) => ReceivePower();
+
+        public void ApplyNetworkState(int state, double time)
+        {
+            poweredUntil = time;
+            SetPowered(state == 1);
         }
 
         void Update()
         {
-            if (mode == PowerMode.Timed && IsPowered && Time.time >= poweredUntil)
+            double now = DamageSystem.SharedTime;
+            if (mode == PowerMode.Timed && IsPowered && now >= poweredUntil)
+            {
                 SetPowered(false);
+                NetworkStateChanged?.Invoke();
+            }
 
-            // Flicker in the last second so players know it's about to switch off.
-            bool warning = mode == PowerMode.Timed && IsPowered && poweredUntil - Time.time < warningTime;
+            // Flicker near the end so players know it's about to switch off.
+            bool warning = mode == PowerMode.Timed && IsPowered && poweredUntil - now < warningTime;
             bool show = IsPowered && (!warning || Mathf.Repeat(Time.time * 8f, 1f) < 0.5f);
             ShowColor(show, force: false);
         }

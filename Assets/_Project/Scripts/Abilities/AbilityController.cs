@@ -42,13 +42,31 @@ namespace Metroidvania.Abilities
 
             // Starting signature abilities are unlocked from the beginning.
             foreach (AbilityDefinition ability in abilities)
+            {
+                AbilityUnlocks.Instance.Register(ability);
                 if (ability != null && ability.startsUnlocked)
                     AbilityUnlocks.Instance.Unlock(ability, announce: false);
+            }
         }
 
         // ------------------------------------------------------------------ queries
 
         public bool Has(AbilityDefinition ability) => Array.IndexOf(abilities, ability) >= 0;
+
+        public int IndexOf(AbilityDefinition ability) => Array.IndexOf(abilities, ability);
+
+        /// <summary>
+        /// Online, on machines that only display this character: show the ability the owner just used
+        /// (e.g. Spark's bolt flying), without any of its effects. The owner's machine decides those.
+        /// </summary>
+        public void PlayRemote(int index)
+        {
+            if (index < 0 || index >= abilities.Length)
+                return;
+            foreach (AbilityBehaviour behaviour in behaviours)
+                if (behaviour.Definition == abilities[index])
+                    behaviour.ActivateRemote();
+        }
 
         public bool IsUnlocked(AbilityDefinition ability) => Has(ability) && AbilityUnlocks.Instance.IsUnlocked(ability);
 

@@ -1,4 +1,5 @@
 using System;
+using Metroidvania.Combat;
 using UnityEngine;
 
 namespace Metroidvania.World
@@ -6,9 +7,10 @@ namespace Metroidvania.World
     /// <summary>
     /// A heavy floor plate that only Forge's Ground Slam can press (GDD: Ground Slam opens plates).
     /// It is a switch, so a <see cref="PoweredDoor"/> can listen to it. Latches down by default.
+    /// Online, the host owns whether it is pressed.
     /// </summary>
     [DisallowMultipleComponent]
-    public class SlamPlate : MonoBehaviour, ISlamTarget, ISwitch
+    public class SlamPlate : MonoBehaviour, ISlamTarget, ISwitch, INetworkedGate
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -24,10 +26,14 @@ namespace Metroidvania.World
 
         MaterialPropertyBlock block;
         Vector3 plateRest;
-        float releaseAt = float.PositiveInfinity;
+        double releaseAt = double.PositiveInfinity;
 
         public bool IsOn { get; private set; }
         public event Action<bool> Changed;
+
+        public event Action NetworkStateChanged;
+        public int NetworkState => IsOn ? 1 : 0;
+        public double NetworkTime => releaseAt;
 
         void Awake()
         {
@@ -39,17 +45,28 @@ namespace Metroidvania.World
 
         public void OnSlammed(GameObject slammer)
         {
-            if (!latch)
-                releaseAt = Time.time + pressedTime;
+            if (GateNetwork.TryForward(this, 0))
+                return;
+            releaseAt = latch ? double.PositiveInfinity : DamageSystem.SharedTime + pressedTime;
             SetOn(true);
+            NetworkStateChanged?.Invoke();
+        }
+
+        public void PerformNetworkAction(int action) => OnSlammed(null);
+
+        public void ApplyNetworkState(int state, double time)
+        {
+            releaseAt = time;
+            SetOn(state == 1);
         }
 
         void Update()
         {
-            if (IsOn && Time.time >= releaseAt)
+            if (IsOn && DamageSystem.IsAuthority && DamageSystem.SharedTime >= releaseAt)
             {
-                releaseAt = float.PositiveInfinity;
+                releaseAt = double.PositiveInfinity;
                 SetOn(false);
+                NetworkStateChanged?.Invoke();
             }
         }
 

@@ -1,3 +1,4 @@
+using System;
 using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Player;
@@ -9,8 +10,9 @@ namespace Metroidvania.World
     /// The ability pickup (GDD Phase 4): a pedestal with a glowing orb. Walking into it unlocks the
     /// ability for its owner character (abilities belong to the slot, so either player can collect it).
     /// The orb is orange for Forge's abilities and cyan for Spark's. Needs a trigger collider on this object.
+    /// Online, a client's touch asks the host, which unlocks the ability for everyone.
     /// </summary>
-    public class AbilityShrine : MonoBehaviour
+    public class AbilityShrine : MonoBehaviour, INetworkedGate
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -25,8 +27,13 @@ namespace Metroidvania.World
         public AbilityDefinition Ability => ability;
         public bool Taken { get; private set; }
 
+        public event Action NetworkStateChanged;
+        public int NetworkState => Taken ? 1 : 0;
+        public double NetworkTime => 0d;
+
         void Awake()
         {
+            AbilityUnlocks.Instance.Register(ability);
             if (orb == null)
                 return;
             orbRest = orb.localPosition;
@@ -58,13 +65,29 @@ namespace Metroidvania.World
         /// <summary>Unlocks the ability and empties the shrine.</summary>
         public void Take()
         {
-            if (Taken)
+            if (Taken || GateNetwork.TryForward(this, 0))
                 return;
             AbilityUnlocks.Instance.Unlock(ability);
+            PlayTakeEffects(); // before hiding the orb: the burst starts from it
             ShowTaken();
+            NetworkStateChanged?.Invoke();
+        }
 
+        public void PerformNetworkAction(int action) => Take();
+
+        public void ApplyNetworkState(int state, double time)
+        {
+            if (state == 1 && !Taken)
+            {
+                PlayTakeEffects();
+                ShowTaken();
+            }
+        }
+
+        void PlayTakeEffects()
+        {
             CombatFeedback feedback = CombatFeedback.Instance;
-            if (feedback != null && orb != null)
+            if (feedback != null && orb != null && orb.gameObject.activeSelf)
             {
                 Color color = ability.owner == CharacterSlot.Spark ? sparkColor : forgeColor;
                 feedback.PlayImpact(orb.position, Vector2.up, color, 30);

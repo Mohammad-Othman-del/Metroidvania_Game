@@ -1,4 +1,6 @@
+using System;
 using Metroidvania.Abilities;
+using Metroidvania.Player;
 using UnityEngine;
 
 namespace Metroidvania.World
@@ -6,10 +8,11 @@ namespace Metroidvania.World
     /// <summary>
     /// An ability gate (GDD section 3): opens, and stays open, when a character who has the required
     /// ability unlocked walks up to it. Anyone else gets a red "locked" flash. Needs a trigger collider
-    /// on this object (the area in front of the door where players are checked).
+    /// on this object (the area around the door where players are checked).
+    /// Online, the client asks the host, which checks the unlock itself before opening the door.
     /// </summary>
     [RequireComponent(typeof(SlidingDoor))]
-    public class AbilityDoor : MonoBehaviour
+    public class AbilityDoor : MonoBehaviour, INetworkedGate
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -27,10 +30,15 @@ namespace Metroidvania.World
 
         public AbilityDefinition RequiredAbility => requiredAbility;
 
+        public event Action NetworkStateChanged;
+        public int NetworkState => door != null && door.IsOpen ? 1 : 0;
+        public double NetworkTime => 0d;
+
         void Awake()
         {
             door = GetComponent<SlidingDoor>();
             block = new MaterialPropertyBlock();
+            AbilityUnlocks.Instance.Register(requiredAbility);
             ShowColor(false);
         }
 
@@ -39,18 +47,36 @@ namespace Metroidvania.World
             if (door.IsOpen || requiredAbility == null)
                 return;
             AbilityController abilities = other.GetComponentInParent<AbilityController>();
-            if (abilities == null)
-                return;
+            if (abilities == null || !abilities.TryGetComponent(out PlayerController player) || !player.isActiveAndEnabled)
+                return; // only the machine controlling that character checks it
 
-            if (abilities.IsUnlocked(requiredAbility))
-            {
-                door.SetOpen(true);
-            }
-            else
+            if (!abilities.IsUnlocked(requiredAbility))
             {
                 deniedUntil = Time.time + deniedFlashTime;
                 ShowColor(true);
+                return;
             }
+
+            if (!GateNetwork.TryForward(this, (int)abilities.Slot))
+                Open();
+        }
+
+        /// <summary>Host: a client's character reached the door. Opens only if that character really has the ability.</summary>
+        public void PerformNetworkAction(int action)
+        {
+            var slot = (CharacterSlot)action;
+            if (requiredAbility != null && requiredAbility.owner == slot && AbilityUnlocks.Instance.IsUnlocked(requiredAbility))
+                Open();
+        }
+
+        public void ApplyNetworkState(int state, double time) => door.SetOpen(state == 1);
+
+        void Open()
+        {
+            if (door.IsOpen)
+                return;
+            door.SetOpen(true);
+            NetworkStateChanged?.Invoke();
         }
 
         void Update()

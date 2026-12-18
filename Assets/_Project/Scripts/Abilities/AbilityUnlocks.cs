@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Metroidvania.Combat;
 using UnityEngine;
 
 namespace Metroidvania.Abilities
@@ -8,13 +9,22 @@ namespace Metroidvania.Abilities
     /// Which abilities each character slot has unlocked: the progression that gates check
     /// ("is ability X unlocked?") and that the save file will store. Kept separate from the character
     /// objects, so it survives respawning and doesn't care who is playing which character.
-    /// One per scene, created on demand. (Online syncing comes with the host task in Phase 4.)
+    /// One per scene, created on demand. Online, the host owns the unlocks: other machines mirror
+    /// them (<see cref="ApplyFromNetwork"/>) and send their unlock requests to the host.
     /// </summary>
     public class AbilityUnlocks : MonoBehaviour
     {
         static AbilityUnlocks instance;
 
         readonly Dictionary<CharacterSlot, HashSet<string>> unlocked = new();
+        readonly Dictionary<string, AbilityDefinition> known = new();
+        bool receivedFirstSync;
+
+        /// <summary>
+        /// Set by the network layer during a session. Sends (ability id, unlock?) to the host; returns true
+        /// if it was sent, meaning the change arrives later through <see cref="ApplyFromNetwork"/>.
+        /// </summary>
+        public static Func<string, bool, bool> RequestFromHost;
 
         /// <summary>Raised with the ability whenever something is unlocked or locked again.</summary>
         public event Action<AbilityDefinition> Changed;
@@ -48,6 +58,15 @@ namespace Metroidvania.Abilities
                 instance = null;
         }
 
+        /// <summary>Makes an ability findable by id (for network messages). Characters, shrines and doors register theirs.</summary>
+        public void Register(AbilityDefinition ability)
+        {
+            if (ability != null)
+                known[ability.id] = ability;
+        }
+
+        public AbilityDefinition Find(string id) => id != null && known.TryGetValue(id, out var ability) ? ability : null;
+
         public bool IsUnlocked(AbilityDefinition ability) =>
             ability != null && unlocked.TryGetValue(ability.owner, out var set) && set.Contains(ability.id);
 
@@ -58,6 +77,10 @@ namespace Metroidvania.Abilities
         public bool Unlock(AbilityDefinition ability, bool announce = true)
         {
             if (ability == null)
+                return false;
+            Register(ability);
+            // Starting abilities are the same on every machine, so they're applied locally even online.
+            if (announce && !DamageSystem.IsAuthority && RequestFromHost != null && RequestFromHost(ability.id, true))
                 return false;
             if (!unlocked.TryGetValue(ability.owner, out var set))
                 unlocked[ability.owner] = set = new HashSet<string>();
@@ -72,10 +95,69 @@ namespace Metroidvania.Abilities
         /// <summary>Locks it again (debug and testing; the real game never takes abilities away).</summary>
         public bool Lock(AbilityDefinition ability)
         {
-            if (ability == null || !unlocked.TryGetValue(ability.owner, out var set) || !set.Remove(ability.id))
+            if (ability == null)
+                return false;
+            if (!DamageSystem.IsAuthority && RequestFromHost != null && RequestFromHost(ability.id, false))
+                return false;
+            if (!unlocked.TryGetValue(ability.owner, out var set) || !set.Remove(ability.id))
                 return false;
             Changed?.Invoke(ability);
             return true;
+        }
+
+        /// <summary>Every unlocked (slot, id) pair, for syncing and saving.</summary>
+        public IEnumerable<(CharacterSlot slot, string id)> AllUnlocked()
+        {
+            foreach (var pair in unlocked)
+                foreach (string id in pair.Value)
+                    yield return (pair.Key, id);
+        }
+
+        /// <summary>
+        /// Mirrors the host's unlocks. Raises Changed for every difference, and Announced for abilities newly
+        /// unlocked after the first sync (so the client also sees the "learned" message).
+        /// </summary>
+        public void ApplyFromNetwork(IEnumerable<(CharacterSlot slot, string id)> entries)
+        {
+            var fresh = new Dictionary<CharacterSlot, HashSet<string>>();
+            foreach (var (slot, id) in entries)
+            {
+                if (!fresh.TryGetValue(slot, out var set))
+                    fresh[slot] = set = new HashSet<string>();
+                set.Add(id);
+            }
+
+            var added = new List<string>();
+            var removed = new List<string>();
+            foreach (var pair in fresh)
+                foreach (string id in pair.Value)
+                    if (!unlocked.TryGetValue(pair.Key, out var old) || !old.Contains(id))
+                        added.Add(id);
+            foreach (var pair in unlocked)
+                foreach (string id in pair.Value)
+                    if (!fresh.TryGetValue(pair.Key, out var now) || !now.Contains(id))
+                        removed.Add(id);
+
+            unlocked.Clear();
+            foreach (var pair in fresh)
+                unlocked[pair.Key] = pair.Value;
+
+            foreach (string id in added)
+            {
+                AbilityDefinition ability = Find(id);
+                if (ability == null)
+                    continue;
+                Changed?.Invoke(ability);
+                if (receivedFirstSync && !ability.startsUnlocked)
+                    Announced?.Invoke(ability);
+            }
+            foreach (string id in removed)
+            {
+                AbilityDefinition ability = Find(id);
+                if (ability != null)
+                    Changed?.Invoke(ability);
+            }
+            receivedFirstSync = true;
         }
 
         /// <summary>Unlocked ability ids for a slot (for the save file).</summary>

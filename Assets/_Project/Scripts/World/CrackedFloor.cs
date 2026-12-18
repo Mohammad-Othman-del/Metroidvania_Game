@@ -1,3 +1,4 @@
+using System;
 using Metroidvania.Combat;
 using UnityEngine;
 
@@ -5,12 +6,11 @@ namespace Metroidvania.World
 {
     /// <summary>
     /// A floor slab that shatters under Forge's Ground Slam (GDD gate: cracked floor), opening the way
-    /// down. Give it the dark tan cracked material so players learn to spot it.
-    /// Stays broken by default; test rooms can make it rebuild for repeat tries.
-    /// (Phase 4's last task moves its broken state to the host so both players agree.)
+    /// down. Give it the dark tan cracked material so players learn to spot it. Stays broken by default;
+    /// test rooms can make it rebuild for repeat tries. Online, the host owns whether it is broken.
     /// </summary>
     [DisallowMultipleComponent]
-    public class CrackedFloor : MonoBehaviour, ISlamTarget
+    public class CrackedFloor : MonoBehaviour, ISlamTarget, INetworkedGate
     {
         [Tooltip("Seconds until it rebuilds after breaking. 0 = stays broken (normal in the game).")]
         [SerializeField, Min(0f)] float rebuildAfter;
@@ -19,8 +19,13 @@ namespace Metroidvania.World
 
         Collider[] colliders;
         Renderer[] renderers;
+        double rebuildAt = double.PositiveInfinity;
 
         public bool IsBroken { get; private set; }
+
+        public event Action NetworkStateChanged;
+        public int NetworkState => IsBroken ? 1 : 0;
+        public double NetworkTime => rebuildAt;
 
         void Awake()
         {
@@ -32,11 +37,43 @@ namespace Metroidvania.World
 
         public void Break()
         {
-            if (IsBroken)
+            if (IsBroken || GateNetwork.TryForward(this, 0))
                 return;
-            IsBroken = true;
-            SetSolid(false);
+            rebuildAt = rebuildAfter > 0f ? DamageSystem.SharedTime + rebuildAfter : double.PositiveInfinity;
+            SetBroken(true);
+            NetworkStateChanged?.Invoke();
+        }
 
+        public void PerformNetworkAction(int action) => Break();
+
+        public void ApplyNetworkState(int state, double time)
+        {
+            rebuildAt = time;
+            SetBroken(state == 1);
+        }
+
+        void Update()
+        {
+            if (IsBroken && DamageSystem.IsAuthority && DamageSystem.SharedTime >= rebuildAt)
+            {
+                rebuildAt = double.PositiveInfinity;
+                SetBroken(false);
+                NetworkStateChanged?.Invoke();
+            }
+        }
+
+        void SetBroken(bool broken)
+        {
+            if (broken == IsBroken)
+                return;
+            IsBroken = broken;
+            foreach (Collider c in colliders)
+                c.enabled = !broken;
+            foreach (Renderer r in renderers)
+                r.enabled = !broken;
+
+            if (!broken)
+                return;
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null)
             {
@@ -44,23 +81,6 @@ namespace Metroidvania.World
                 feedback.PlayImpact(b.center, Vector2.down, debrisColor, 26);
                 feedback.PlaySfx(breakClip, 0.9f, 0.7f);
             }
-
-            if (rebuildAfter > 0f)
-                Invoke(nameof(Rebuild), rebuildAfter);
-        }
-
-        public void Rebuild()
-        {
-            IsBroken = false;
-            SetSolid(true);
-        }
-
-        void SetSolid(bool solid)
-        {
-            foreach (Collider c in colliders)
-                c.enabled = solid;
-            foreach (Renderer r in renderers)
-                r.enabled = solid;
         }
     }
 }

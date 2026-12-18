@@ -211,7 +211,7 @@ namespace Metroidvania.EditorTools
         }
 
         /// <summary>Shared runtime UI settings: Unity's default theme, scaled for 1920x1080.</summary>
-        static PanelSettings GetOrCreatePanelSettings()
+        internal static PanelSettings GetOrCreatePanelSettings()
         {
             var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(PanelSettingsPath);
             if (settings != null)
@@ -256,6 +256,137 @@ namespace Metroidvania.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
 
             return go.AddComponent<SessionService>();
+        }
+
+        // ------------------------------------------------------------------ networked combat
+
+        const string DummyPrefabPath = "Assets/_Project/Prefabs/Enemies/TrainingDummy.prefab";
+
+        /// <summary>
+        /// Tools > Metroidvania > Combat > Setup Networked Combat: makes health host-owned and synced.
+        /// Adds NetworkHealth to Player_Base (Forge and Spark inherit it), turns the TrainingDummy prefab
+        /// into a network object both players share, and places a dummy in the open scene if it has none.
+        /// Run it with NetworkTest open.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Combat/Setup Networked Combat")]
+        static void SetupNetworkedCombat()
+        {
+            AddComponentToPrefab<NetworkHealth>(TestPlayerSetup.PrefabPath, addNetworkObject: false);
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(TestPlayerSetup.PrefabPath).GetComponent<Metroidvania.Player.PlayerLife>() != null)
+                AddComponentToPrefab<NetworkPlayerLife>(TestPlayerSetup.PrefabPath, addNetworkObject: false);
+            else
+                Debug.LogWarning("[NetworkSetup] Player_Base has no PlayerLife yet: run Setup Player Life and HUD, then this again.");
+
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(DummyPrefabPath) == null)
+            {
+                EditorUtility.DisplayDialog("No training dummy",
+                    "Run Tools > Metroidvania > Combat > Place Training Dummy once (in any scene) first.", "OK");
+                return;
+            }
+            AddComponentToPrefab<NetworkHealth>(DummyPrefabPath, addNetworkObject: true);
+            var dummyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DummyPrefabPath);
+            Register(GetPrefabList(), dummyPrefab);
+
+            // A shared dummy in this scene. Placed in the scene, so the host spawns it when the session starts.
+            if (Object.FindFirstObjectByType<Metroidvania.Combat.TrainingDummy>() == null)
+            {
+                var dummy = (GameObject)PrefabUtility.InstantiatePrefab(dummyPrefab);
+                Undo.RegisterCreatedObjectUndo(dummy, "Place Training Dummy");
+                GameObject spawn = GameObject.Find("PlayerSpawn");
+                dummy.transform.position = (spawn != null ? spawn.transform.position : Vector3.zero) + new Vector3(7f, 0f, 0f);
+                EditorSceneManager.MarkSceneDirty(dummy.scene);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[NetworkSetup] Networked combat set up. Save the scene.");
+        }
+
+        // ------------------------------------------------------------------ networked walker
+
+        const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";
+
+        /// <summary>
+        /// Tools > Metroidvania > Combat > Setup Networked Walker: makes the Walker prefab host-run
+        /// (NetworkObject, host-authority NetworkTransform, NetworkHealth, NetworkWalker) and places one
+        /// in the open scene if it has none. Run it with NetworkTest open.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Combat/Setup Networked Walker")]
+        static void SetupNetworkedWalker()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(WalkerPrefabPath) == null)
+            {
+                EditorUtility.DisplayDialog("No walker",
+                    "Run Tools > Metroidvania > Combat > Place Walker once (in any scene) first.", "OK");
+                return;
+            }
+
+            GameObject root = PrefabUtility.LoadPrefabContents(WalkerPrefabPath);
+            try
+            {
+                if (!root.TryGetComponent(out NetworkObject _))
+                    root.AddComponent<NetworkObject>();
+
+                if (!root.TryGetComponent(out NetworkTransform transform))
+                    transform = root.AddComponent<NetworkTransform>();
+                transform.AuthorityMode = NetworkTransform.AuthorityModes.Server; // the host moves enemies
+                transform.SyncPositionX = true;
+                transform.SyncPositionY = true;
+                transform.SyncPositionZ = false;
+                transform.SyncRotAngleX = transform.SyncRotAngleY = transform.SyncRotAngleZ = false;
+                transform.SyncScaleX = transform.SyncScaleY = transform.SyncScaleZ = false; // facing is synced separately
+                transform.Interpolate = true;
+
+                if (!root.TryGetComponent(out NetworkHealth _))
+                    root.AddComponent<NetworkHealth>();
+                if (!root.TryGetComponent(out NetworkWalker _))
+                    root.AddComponent<NetworkWalker>();
+
+                PrefabUtility.SaveAsPrefabAsset(root, WalkerPrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(WalkerPrefabPath);
+            Register(GetPrefabList(), prefab);
+
+            if (Object.FindFirstObjectByType<Metroidvania.Enemies.Walker>() == null)
+            {
+                var walker = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                Undo.RegisterCreatedObjectUndo(walker, "Place Walker");
+                GameObject spawn = GameObject.Find("PlayerSpawn");
+                walker.transform.position = (spawn != null ? spawn.transform.position : Vector3.zero) + new Vector3(12f, 0.05f, 0f);
+                EditorSceneManager.MarkSceneDirty(walker.scene);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[NetworkSetup] Walker is now host-run. Save the scene.");
+        }
+
+        static void AddComponentToPrefab<T>(string path, bool addNetworkObject) where T : Component
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                bool changed = false;
+                if (addNetworkObject && !root.TryGetComponent(out NetworkObject _))
+                {
+                    root.AddComponent<NetworkObject>();
+                    changed = true;
+                }
+                if (!root.TryGetComponent(out T _))
+                {
+                    root.AddComponent<T>();
+                    changed = true;
+                }
+                if (changed)
+                    PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
 
         static void AddToBuildSettings(string path)

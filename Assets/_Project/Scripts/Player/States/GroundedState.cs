@@ -15,8 +15,14 @@ namespace Metroidvania.Player.States
             if (Player.JumpBuffered)
                 return Player.TryDropThrough(input) ? PlayerStateId.Fall : PlayerStateId.Jump;
 
+            if (Player.AttackRequested)
+                return PlayerStateId.Attack;
+
             if (!Player.Motor.IsGrounded)
                 return PlayerStateId.Fall; // walked off a ledge; Fall still allows a coyote jump
+
+            if (input.HealHeld && Player.CanHeal)
+                return PlayerStateId.Heal;
 
             return CheckGroundedTransitions(input);
         }

@@ -14,8 +14,8 @@ TagManager:
   - Ground
   - OneWayPlatform
   - Player
-  - 
-  - 
+  - Hurtbox
+  - Enemy
   - 
   - 
   - 

@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcb10d089ecdcc1f19d033384f86d432, type: 3}
+  m_Name: SO_Attack_Default_Light
+  m_EditorClassIdentifier: 
+  startup: 0.09
+  active: 0.09
+  recovery: 0.2
+  damage: 1
+  knockback: 6
+  hitboxCenter: {x: 0.95, y: 1}
+  hitboxSize: {x: 1.2, y: 1}
+  groundMoveMultiplier: 0.2
+  airMoveMultiplier: 0.8
+  dodgeCancelsRecovery: 1
+  jumpCancelsRecovery: 1

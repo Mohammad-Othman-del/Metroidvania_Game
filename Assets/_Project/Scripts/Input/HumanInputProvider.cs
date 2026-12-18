@@ -11,12 +11,12 @@ namespace Metroidvania.Input
     [DisallowMultipleComponent]
     public class HumanInputProvider : MonoBehaviour, IInputProvider
     {
-        [Tooltip("Input actions with a 'Player' map containing Move, Jump and Dodge.")]
+        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack and Heal.")]
         [SerializeField] InputActionAsset actions;
 
         InputActionAsset instance;
-        InputAction move, jump, dodge;
-        bool jumpPressed, dodgePressed;
+        InputAction move, jump, dodge, attack, heal;
+        bool jumpPressed, dodgePressed, attackPressed;
 
         void Awake()
         {
@@ -33,6 +33,8 @@ namespace Metroidvania.Input
             move = map.FindAction("Move", throwIfNotFound: true);
             jump = map.FindAction("Jump", throwIfNotFound: true);
             dodge = map.FindAction("Dodge", throwIfNotFound: true);
+            attack = map.FindAction("Attack", throwIfNotFound: true);
+            heal = map.FindAction("Heal", throwIfNotFound: true);
         }
 
         void OnEnable()
@@ -42,6 +44,7 @@ namespace Metroidvania.Input
 
             jump.performed += OnJump;
             dodge.performed += OnDodge;
+            attack.performed += OnAttack;
             instance.Enable();
         }
 
@@ -52,8 +55,9 @@ namespace Metroidvania.Input
 
             jump.performed -= OnJump;
             dodge.performed -= OnDodge;
+            attack.performed -= OnAttack;
             instance.Disable();
-            jumpPressed = dodgePressed = false;
+            jumpPressed = dodgePressed = attackPressed = false;
         }
 
         void OnDestroy()
@@ -64,6 +68,7 @@ namespace Metroidvania.Input
 
         void OnJump(InputAction.CallbackContext _) => jumpPressed = true;
         void OnDodge(InputAction.CallbackContext _) => dodgePressed = true;
+        void OnAttack(InputAction.CallbackContext _) => attackPressed = true;
 
         public PlayerInputFrame ReadInput()
         {
@@ -76,9 +81,11 @@ namespace Metroidvania.Input
                 JumpHeld = jump.IsPressed(),
                 JumpPressed = jumpPressed,
                 DodgePressed = dodgePressed,
+                AttackPressed = attackPressed,
+                HealHeld = heal.IsPressed(),
             };
 
-            jumpPressed = dodgePressed = false;
+            jumpPressed = dodgePressed = attackPressed = false;
             return frame;
         }
 

@@ -1,4 +1,5 @@
 using System;
+using Metroidvania.Combat;
 using Metroidvania.Core;
 using Metroidvania.Input;
 using Metroidvania.Player.States;
@@ -14,13 +15,14 @@ namespace Metroidvania.Player
     /// </summary>
     [RequireComponent(typeof(CharacterMotor))]
     [DisallowMultipleComponent]
-    public class PlayerController : MonoBehaviour
+    public class PlayerController : MonoBehaviour, IInvulnerabilitySource
     {
         const float MaxStep = 1f / 30f;          // a hitch never simulates more than this in one go
         const float MoveDeadzone = 0.1f;
         const float StoppedSpeed = 0.05f;        // below this horizontal speed we count as standing still
         const float DropThroughInputY = -0.5f;   // how far down the stick must be to drop through
         const float DodgeBufferTime = 0.1f;      // a dodge pressed this long before it's allowed still happens
+        const float AttackBufferTime = 0.15f;    // an attack pressed during a swing queues the next one
 
         [SerializeField] MovementSettings settings;
         [Tooltip("Child holding the visuals. It is mirrored on X to face the movement direction.")]
@@ -28,12 +30,20 @@ namespace Metroidvania.Player
 
         CharacterMotor motor;
         IInputProvider input;
+        PlayerCombat combat;
+        ChargeMeter charge;
+        Health health;
+        bool hurtPending;
+        bool deathPending;
+        float visualRestHeight = 1f;
+        DamageInfo pendingHit;
         PlayerStateMachine stateMachine;
         Vector2 velocity;
         float coyoteTimer;
         float jumpBufferTimer;
         float dodgeBufferTimer;
         float dodgeCooldownTimer;
+        float attackBufferTimer;
         int airDodgesUsed;
         bool isJumping; // rising from our own jump, so releasing the button may cut it short
 
@@ -66,8 +76,24 @@ namespace Metroidvania.Player
         public PlayerStateId State => stateMachine.CurrentId;
         public PlayerStateId PreviousState => stateMachine.PreviousId;
 
-        /// <summary>True while dodging. Combat will use this to ignore hits.</summary>
-        public bool IsInvulnerable => State == PlayerStateId.Dodge;
+        /// <summary>Out of health and waiting to respawn (or, later, to be revived).</summary>
+        public bool IsDead => stateMachine != null && State == PlayerStateId.Dead;
+
+        /// <summary>
+        /// True during the dodge's invulnerability window (settings: dodgeInvulnerableStart / Time).
+        /// Health checks this, so hits are ignored while it is true.
+        /// </summary>
+        public bool IsInvulnerable
+        {
+            get
+            {
+                if (stateMachine == null || State != PlayerStateId.Dodge)
+                    return false;
+                float t = stateMachine.Current.TimeInState;
+                return t >= settings.dodgeInvulnerableStart
+                       && t < settings.dodgeInvulnerableStart + settings.dodgeInvulnerableTime;
+            }
+        }
 
         public event Action Jumped;
         public event Action Landed;
@@ -82,8 +108,15 @@ namespace Metroidvania.Player
             transform.position = GameplayPlane.Project(position);
             velocity = Vector2.zero;
             isJumping = false;
-            coyoteTimer = jumpBufferTimer = dodgeBufferTimer = 0f;
+            coyoteTimer = jumpBufferTimer = dodgeBufferTimer = attackBufferTimer = 0f;
             if (State != PlayerStateId.Fall)
+                stateMachine.ChangeState(PlayerStateId.Fall);
+        }
+
+        /// <summary>Gets up after being revived (leaves the Dead state where it lies).</summary>
+        public void StandUp()
+        {
+            if (stateMachine != null && State == PlayerStateId.Dead)
                 stateMachine.ChangeState(PlayerStateId.Fall);
         }
 
@@ -109,6 +142,14 @@ namespace Metroidvania.Player
         void Awake()
         {
             motor = GetComponent<CharacterMotor>();
+            combat = GetComponent<PlayerCombat>();
+            charge = GetComponent<ChargeMeter>();
+            health = GetComponent<Health>();
+            if (health != null)
+            {
+                health.Damaged += OnDamaged;
+                health.Died += OnDied;
+            }
             input = GetComponent<IInputProvider>();
 
             if (settings == null)
@@ -123,6 +164,12 @@ namespace Metroidvania.Player
             stateMachine.Add(new JumpState(this));
             stateMachine.Add(new FallState(this));
             stateMachine.Add(new DodgeState(this));
+            stateMachine.Add(new AttackState(this));
+            stateMachine.Add(new HurtState(this));
+            stateMachine.Add(new DeadState(this));
+            stateMachine.Add(new HealState(this));
+            if (visual != null)
+                visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);
             stateMachine.Start(PlayerStateId.Fall); // Fall settles into Idle on the first grounded step
 
@@ -152,6 +199,21 @@ namespace Metroidvania.Player
                 jumpBufferTimer = settings.jumpBufferTime;
             if (frame.DodgePressed)
                 dodgeBufferTimer = DodgeBufferTime;
+            if (frame.AttackPressed)
+                attackBufferTimer = AttackBufferTime;
+
+            // Getting hit overrides whatever we were doing.
+            if (deathPending)
+            {
+                deathPending = hurtPending = false;
+                stateMachine.ChangeState(PlayerStateId.Dead);
+            }
+            else if (hurtPending)
+            {
+                hurtPending = false;
+                if (State != PlayerStateId.Dead) // online, the hit and the death can arrive in either order
+                    stateMachine.ChangeState(PlayerStateId.Hurt);
+            }
 
             bool wasGrounded = motor.IsGrounded;
             stateMachine.Tick(frame, dt);
@@ -169,6 +231,7 @@ namespace Metroidvania.Player
             }
             jumpBufferTimer -= dt;
             dodgeBufferTimer -= dt;
+            attackBufferTimer -= dt;
             dodgeCooldownTimer -= dt;
 
             if (!wasGrounded && motor.IsGrounded)
@@ -186,6 +249,25 @@ namespace Metroidvania.Player
 
         internal bool DodgeRequested => dodgeBufferTimer > 0f;
 
+        internal PlayerCombat Combat => combat;
+
+        internal bool AttackRequested => attackBufferTimer > 0f && combat != null && combat.CanAttack;
+
+        internal void ConsumeAttackRequest() => attackBufferTimer = 0f;
+
+        internal ChargeMeter Charge => charge;
+
+        /// <summary>Enough charge for a heal, and health to restore.</summary>
+        internal bool CanHeal =>
+            charge != null && charge.CanAffordHeal && health != null && !health.IsDead && health.Current < health.Max;
+
+        /// <summary>A heal finished: spend the charge, restore health (through the host when online).</summary>
+        internal void CompleteHeal()
+        {
+            if (charge.TrySpend(charge.HealCost))
+                health.Heal(charge.HealAmount);
+        }
+
         internal bool CanDodge =>
             dodgeCooldownTimer <= 0f && (motor.IsGrounded || airDodgesUsed < settings.airDodges);
 
@@ -197,9 +279,12 @@ namespace Metroidvania.Player
         // ------------------------------------------------------------------ actions used by states
 
         /// <summary>Run acceleration, gravity and collision for one step: what Idle, Run, Jump and Fall all do.</summary>
-        internal void StandardMovement(in PlayerInputFrame frame, float dt)
+        internal void StandardMovement(in PlayerInputFrame frame, float dt) => StandardMovement(frame, dt, 1f);
+
+        /// <summary>Like <see cref="StandardMovement(in PlayerInputFrame, float)"/>, with run input scaled by <paramref name="moveShare"/> (e.g. slower while attacking).</summary>
+        internal void StandardMovement(in PlayerInputFrame frame, float dt, float moveShare)
         {
-            ApplyRun(frame.Move.x, dt);
+            ApplyRun(frame.Move.x * moveShare, dt);
             float verticalBefore = velocity.y;
             ApplyGravity(frame.JumpHeld, dt);
             MoveMotor(dt, verticalBefore);
@@ -251,6 +336,24 @@ namespace Metroidvania.Player
             Dodged?.Invoke();
         }
 
+        /// <summary>Knockback away from the attacker. Called when the Hurt state starts.</summary>
+        internal void BeginHurt()
+        {
+            float side = Mathf.Abs(pendingHit.Direction.x) > 0.01f ? Mathf.Sign(pendingHit.Direction.x) : -Facing;
+            float push = Mathf.Max(pendingHit.Knockback, settings.hurtKnockback);
+            velocity = new Vector2(side * push, settings.hurtPopUp);
+            isJumping = false;
+            jumpBufferTimer = dodgeBufferTimer = attackBufferTimer = 0f;
+        }
+
+        /// <summary>Gravity and collisions only, no steering: being knocked back.</summary>
+        internal void UncontrolledMovement(float dt)
+        {
+            float verticalBefore = velocity.y;
+            ApplyGravity(false, dt);
+            MoveMotor(dt, verticalBefore);
+        }
+
         internal void EndDodge()
         {
             dodgeCooldownTimer = settings.dodgeCooldown;
@@ -264,6 +367,23 @@ namespace Metroidvania.Player
         }
 
         // ------------------------------------------------------------------ internals
+
+        void OnDamaged(DamageInfo info)
+        {
+            if (!isActiveAndEnabled)
+                return; // remote copies only display; their owner handles the hit
+            pendingHit = info;
+            hurtPending = true;
+        }
+
+        void OnDestroy()
+        {
+            if (health != null)
+            {
+                health.Damaged -= OnDamaged;
+                health.Died -= OnDied;
+            }
+        }
 
         void ApplyRun(float moveX, float dt)
         {
@@ -301,6 +421,22 @@ namespace Metroidvania.Player
                 gravity *= settings.jumpCutGravityMultiplier;
 
             velocity.y = Mathf.Max(velocity.y - gravity * dt, -settings.maxFallSpeed);
+        }
+
+        void OnDied(DamageInfo info)
+        {
+            if (isActiveAndEnabled)
+                deathPending = true;
+        }
+
+        /// <summary>Squashes the visuals flat while dead.</summary>
+        internal void SetCollapsed(bool collapsed)
+        {
+            if (visual == null)
+                return;
+            Vector3 scale = visual.localScale;
+            scale.y = collapsed ? visualRestHeight * 0.35f : visualRestHeight;
+            visual.localScale = scale;
         }
 
         void ApplyFacingToVisual()

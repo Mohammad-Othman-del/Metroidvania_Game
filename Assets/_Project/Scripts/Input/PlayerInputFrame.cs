@@ -19,5 +19,11 @@ namespace Metroidvania.Input
 
         /// <summary>Dodge was pressed since the previous read.</summary>
         public bool DodgePressed;
+
+        /// <summary>Attack was pressed since the previous read.</summary>
+        public bool AttackPressed;
+
+        /// <summary>Heal button is currently down (healing is a hold).</summary>
+        public bool HealHeld;
     }
 }

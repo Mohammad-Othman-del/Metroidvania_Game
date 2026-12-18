@@ -1,0 +1,203 @@
+using Unity.Cinemachine;
+using UnityEngine;
+
+namespace Metroidvania.Combat
+{
+    /// <summary>
+    /// Plays the "juice" for every hit in the scene: hit-stop, camera shake, sparks and sound.
+    /// It listens to <see cref="DamageSystem.Applied"/>, so new attacks and enemies get it for free.
+    /// One per scene (later: in the Persistent scene). Without it, hits still work, just silently.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public class CombatFeedback : MonoBehaviour
+    {
+        [SerializeField] HitFeedbackSettings settings;
+
+        public static CombatFeedback Instance { get; private set; }
+
+        CinemachineImpulseSource impulse;
+        AudioSource audioSource;
+        ParticleSystem sparks;
+
+        bool frozen;
+        float resumeAt;
+        float timeScaleBeforeFreeze = 1f;
+
+        void Awake()
+        {
+            if (settings == null)
+                settings = ScriptableObject.CreateInstance<HitFeedbackSettings>();
+
+            impulse = gameObject.AddComponent<CinemachineImpulseSource>();
+            impulse.ImpulseDefinition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
+            impulse.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Bump;
+            impulse.ImpulseDefinition.ImpulseDuration = settings.shakeDuration;
+            // Keep shaking while hit-stop has frozen the game.
+            CinemachineImpulseManager.Instance.IgnoreTimeScale = true;
+
+            audioSource = gameObject.AddComponent<AudioSource>();
+            audioSource.playOnAwake = false;
+            audioSource.spatialBlend = 0f; // 2D: the camera is far from the action, distance shouldn't mute hits
+
+            sparks = CreateSparks();
+        }
+
+        void OnEnable()
+        {
+            Instance = this;
+            DamageSystem.Applied += OnDamageApplied;
+        }
+
+        void OnDisable()
+        {
+            DamageSystem.Applied -= OnDamageApplied;
+            if (frozen)
+                Unfreeze();
+            if (Instance == this)
+                Instance = null;
+        }
+
+        void Update()
+        {
+            if (frozen && Time.unscaledTime >= resumeAt)
+                Unfreeze();
+        }
+
+        // ------------------------------------------------------------------ hits
+
+        void OnDamageApplied(Hurtbox target, DamageInfo info)
+        {
+            bool playerHurt = target.Team == Team.Players;
+            // The big "you got hurt" freeze and shake only for my own character; a partner's hit plays like a normal one.
+            bool iGotHurt = playerHurt && DamageSystem.IsLocallyControlled(target.OwnerObject);
+            int extra = Mathf.Max(0, info.Amount - 1);
+
+            Freeze(iGotHurt ? settings.hitStopPlayerHurt : settings.hitStop + extra * settings.hitStopPerExtraDamage);
+            Shake(info.Direction, iGotHurt ? settings.shakePlayerHurt : settings.shake + extra * settings.shakePerExtraDamage);
+
+            Vector3 point = HitPoint(target, info.Direction);
+            int count = settings.sparkCount + extra * settings.sparkCountPerExtraDamage;
+            EmitSparks(point, info.Direction, playerHurt ? settings.playerHurtSparkColor : settings.sparkColor, count);
+
+            AudioClip clip = playerHurt ? settings.playerHurtClip : extra > 0 ? settings.heavyHitClip : settings.hitClip;
+            PlaySound(clip, settings.volume, 1f);
+        }
+
+        /// <summary>Whoosh when an attack starts. Heavier attacks sound lower.</summary>
+        public void PlaySwing(AttackDefinition attack)
+        {
+            float pitch = attack != null && attack.damage > 1 ? 0.8f : 1.1f;
+            PlaySound(settings.swingClip, settings.swingVolume, pitch);
+        }
+
+        // ------------------------------------------------------------------ effects
+
+        /// <summary>Freezes the game for a moment. Overlapping freezes extend each other up to the max.</summary>
+        public void Freeze(float seconds)
+        {
+            seconds = Mathf.Min(seconds, settings.maxHitStop);
+            if (seconds <= 0f)
+                return;
+
+            if (!frozen)
+            {
+                timeScaleBeforeFreeze = Time.timeScale; // respects the debug panel's slow motion
+                Time.timeScale = 0f;
+                frozen = true;
+                resumeAt = Time.unscaledTime + seconds;
+            }
+            else
+            {
+                resumeAt = Mathf.Max(resumeAt, Time.unscaledTime + seconds);
+            }
+        }
+
+        void Unfreeze()
+        {
+            frozen = false;
+            Time.timeScale = timeScaleBeforeFreeze;
+        }
+
+        void Shake(Vector2 direction, float strength)
+        {
+            strength *= settings.shakeAmount;
+            if (strength <= 0f)
+                return;
+            impulse.ImpulseDefinition.ImpulseDuration = settings.shakeDuration;
+            var kick = new Vector3(direction.x, -0.5f, 0f).normalized * strength;
+            impulse.GenerateImpulseWithVelocity(kick);
+        }
+
+        /// <summary>The side of the target facing the attacker, slightly above its middle.</summary>
+        static Vector3 HitPoint(Hurtbox target, Vector2 direction)
+        {
+            Bounds b = target.TryGetComponent(out Collider col) ? col.bounds : new Bounds(target.transform.position, Vector3.one);
+            float side = direction.x >= 0f ? -1f : 1f;
+            return new Vector3(b.center.x + side * b.extents.x * 0.7f, b.center.y + b.extents.y * 0.15f, b.center.z);
+        }
+
+        void EmitSparks(Vector3 point, Vector2 direction, Color color, int count)
+        {
+            if (sparks == null || count <= 0)
+                return;
+
+            var emit = new ParticleSystem.EmitParams
+            {
+                position = point,
+                startColor = color,
+                applyShapeToPosition = false,
+            };
+            var forward = new Vector3(direction.x >= 0f ? 1f : -1f, 0f, 0f);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, 0f, Random.Range(-65f, 65f)) * forward;
+                emit.velocity = dir * Random.Range(4f, 11f) + Vector3.up * Random.Range(0.5f, 3f);
+                sparks.Emit(emit, 1);
+            }
+        }
+
+        void PlaySound(AudioClip clip, float volume, float pitch)
+        {
+            if (clip == null)
+                return;
+            audioSource.pitch = pitch * (1f + Random.Range(-settings.pitchVariation, settings.pitchVariation));
+            audioSource.PlayOneShot(clip, volume);
+        }
+
+        ParticleSystem CreateSparks()
+        {
+            if (settings.sparkMaterial == null)
+                return null;
+
+            var go = new GameObject("HitSparks");
+            go.transform.SetParent(transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.useUnscaledTime = true; // sparks fly even during hit-stop
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 300;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.3f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
+            main.gravityModifier = 1.5f;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f; // only bursts from EmitSparks
+            var shape = ps.shape;
+            shape.enabled = false;
+
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.lengthScale = 1.5f;
+            renderer.velocityScale = 0.04f;
+            renderer.sharedMaterial = settings.sparkMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            ps.Play();
+            return ps;
+        }
+    }
+}

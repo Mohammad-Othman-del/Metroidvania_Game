@@ -1,0 +1,174 @@
+/* In-game HUD. Placeholder look: the final UI skin comes with the art track. */
+
+.hud-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.health-row {
+    position: absolute;
+    left: 34px;
+    top: 30px;
+    flex-direction: row;
+}
+
+/* One health pip: a diamond, filled when you have it. */
+.pip {
+    width: 26px;
+    height: 26px;
+    margin-right: 14px;
+    rotate: 45deg;
+    border-width: 3px;
+    border-color: rgb(240, 240, 240);
+    border-radius: 3px;
+    background-color: rgba(0, 0, 0, 0.35);
+    transition-property: background-color, scale;
+    transition-duration: 0.15s;
+}
+
+.pip--full {
+    background-color: rgb(240, 240, 240);
+}
+
+/* Briefly shown on a pip that was just lost. */
+.pip--lost {
+    scale: 1.45 1.45;
+    background-color: rgb(255, 90, 70);
+    border-color: rgb(255, 90, 70);
+}
+
+/* Charge meter under the pips. */
+.charge-bar {
+    position: absolute;
+    left: 26px;
+    top: 70px;
+    width: 210px;
+    height: 14px;
+    border-width: 2px;
+    border-color: rgb(200, 205, 215);
+    border-radius: 7px;
+    background-color: rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+}
+
+.charge-fill {
+    height: 100%;
+    width: 0%;
+    background-color: rgb(90, 170, 230);
+    transition-property: width, background-color;
+    transition-duration: 0.12s;
+}
+
+/* At least one heal stored. */
+.charge-bar--ready {
+    border-color: rgb(170, 230, 255);
+}
+
+.charge-bar--ready .charge-fill {
+    background-color: rgb(150, 220, 255);
+}
+
+/* One mark per heal's worth of charge. */
+.charge-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background-color: rgba(255, 255, 255, 0.55);
+}
+
+.character-label {
+    position: absolute;
+    left: 26px;
+    top: 92px;
+    font-size: 16px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.hidden {
+    display: none;
+}
+
+/* ---------- downed / revive ---------- */
+
+.markers {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* Placed above a downed player's head (centred on its left/top by translate). */
+.revive-marker {
+    position: absolute;
+    width: 160px;
+    translate: -50% -100%;
+    align-items: center;
+}
+
+.revive-label {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(255, 210, 120);
+    -unity-text-align: middle-center;
+}
+
+.revive-bar {
+    width: 140px;
+    height: 12px;
+    margin-top: 4px;
+    border-width: 2px;
+    border-color: rgb(240, 240, 240);
+    border-radius: 6px;
+    background-color: rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+}
+
+.revive-fill {
+    height: 100%;
+    width: 0%;
+    background-color: rgb(120, 230, 140);
+}
+
+.center-message {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 22%;
+    align-items: center;
+}
+
+.center-title {
+    font-size: 40px;
+    -unity-font-style: bold;
+    letter-spacing: 4px;
+    color: rgb(255, 120, 100);
+}
+
+.center-detail {
+    font-size: 20px;
+    margin-top: 6px;
+    color: rgb(235, 238, 242);
+}
+
+.fade {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgb(0, 0, 0);
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.35s;
+}
+
+.fade--on {
+    opacity: 1;
+}

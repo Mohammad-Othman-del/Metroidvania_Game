@@ -1,3 +1,4 @@
+using Metroidvania.Combat;
 using Metroidvania.Input;
 using Metroidvania.Player;
 using Metroidvania.Player.States;
@@ -15,7 +16,7 @@ namespace Metroidvania.Network
     /// </summary>
     [RequireComponent(typeof(PlayerController))]
     [DisallowMultipleComponent]
-    public class NetworkPlayer : NetworkBehaviour
+    public class NetworkPlayer : NetworkBehaviour, IInvulnerabilitySource
     {
         // Owner writes, everyone reads. Sent only when the value changes.
         readonly NetworkVariable<sbyte> facing = new(1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
@@ -27,6 +28,12 @@ namespace Metroidvania.Network
 
         /// <summary>Movement state as seen by everyone (for animation and UI later).</summary>
         public PlayerStateId State => (PlayerStateId)state.Value;
+
+        /// <summary>
+        /// On machines that don't control this character (e.g. the host judging a client's dodge),
+        /// the synced state decides. The owner's own controller covers its machine.
+        /// </summary>
+        public bool IsInvulnerable => IsSpawned && !IsOwner && State == PlayerStateId.Dodge;
 
         void Awake()
         {
@@ -65,6 +72,7 @@ namespace Metroidvania.Network
             else
             {
                 controller.ShowFacing(facing.Value);
+                controller.SetCollapsed(State == PlayerStateId.Dead);
             }
         }
 

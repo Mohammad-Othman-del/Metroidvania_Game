@@ -58,6 +58,19 @@ namespace Metroidvania.Player
         [Min(0f)] public float dodgeCooldown = 0.35f;
         [Tooltip("Dodges allowed per jump/fall before touching the ground again.")]
         [Min(0)] public int airDodges = 1;
+        [Tooltip("Seconds into the dodge when invulnerability starts. 0 = from the first frame.")]
+        [Min(0f)] public float dodgeInvulnerableStart = 0f;
+        [Tooltip("How long the dodge's invulnerability lasts. GDD starting value: 0.2 s, the whole dash. " +
+                 "Shorter makes dodging stricter.")]
+        [Min(0f)] public float dodgeInvulnerableTime = 0.2f;
+
+        [Header("Getting hit")]
+        [Tooltip("Seconds without control after taking a hit.")]
+        [Min(0f)] public float hurtStunTime = 0.25f;
+        [Tooltip("Minimum sideways push (m/s) when hit; the attack's own knockback is used if stronger.")]
+        [Min(0f)] public float hurtKnockback = 6f;
+        [Tooltip("Upward pop (m/s) when hit, so the knockback reads clearly.")]
+        [Min(0f)] public float hurtPopUp = 6f;
 
         /// <summary>Upward gravity in m/s² (positive number).</summary>
         public float Gravity => 2f * jumpHeight / (timeToApex * timeToApex);

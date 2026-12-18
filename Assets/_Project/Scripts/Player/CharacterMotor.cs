@@ -46,6 +46,9 @@ namespace Metroidvania.Player
         /// <summary>-1 wall on the left, +1 wall on the right, 0 none. Ignores one-way platforms.</summary>
         public int WallDirection { get; private set; }
 
+        /// <summary>The wall being touched (null if none). Lets abilities check what kind of wall it is.</summary>
+        public Collider WallCollider { get; private set; }
+
         public bool HitCeilingThisMove { get; private set; }
 
         CapsuleCollider capsule;
@@ -225,11 +228,18 @@ namespace Metroidvania.Player
         void ProbeWalls(Vector3 pos)
         {
             WallDirection = 0;
+            WallCollider = null;
             float distance = skinWidth + wallProbeDistance;
             if (Cast(pos, Vector2.right, distance, false, out RaycastHit hit) && IsWall(hit.normal))
+            {
                 WallDirection = 1;
+                WallCollider = hit.collider;
+            }
             else if (Cast(pos, Vector2.left, distance, false, out hit) && IsWall(hit.normal))
+            {
                 WallDirection = -1;
+                WallCollider = hit.collider;
+            }
         }
 
         // ------------------------------------------------------------------ queries

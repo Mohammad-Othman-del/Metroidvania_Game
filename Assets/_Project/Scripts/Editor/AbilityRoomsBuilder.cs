@@ -16,6 +16,9 @@ namespace Metroidvania.EditorTools
     /// Room 1, Shield Brace: a low corridor full of steam blasting from the far end. Too low to jump,
     /// too long to dodge through: Forge braces and walks through. Past it, a walker to block (twist:
     /// its attacks only bounce off the front of the shield).
+    ///
+    /// Room 2, Wall Cling: a 10 m ledge reachable only through a shaft of marked (teal) walls.
+    /// Spark climbs it by clinging and wall-jumping; Forge can't, which sets up later co-op puzzles.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -23,6 +26,7 @@ namespace Metroidvania.EditorTools
         const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
+        const float RoomsEnd = 100f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -38,16 +42,17 @@ namespace Metroidvania.EditorTools
             var level = new GameObject("Level").transform;
 
             // Shell: floor and end walls.
-            TestLevelBuilder.Box(level, "Floor", -2f, 62f, -3f, 0f, mats.Floor, Ground);
+            TestLevelBuilder.Box(level, "Floor", -2f, RoomsEnd + 2f, -3f, 0f, mats.Floor, Ground);
             TestLevelBuilder.Box(level, "LeftWall", -2f, 0f, 0f, RoomTop, mats.Wall, Ground);
-            TestLevelBuilder.Box(level, "RightWall", 60f, 62f, 0f, RoomTop, mats.Wall, Ground);
-            TestLevelBuilder.Box(level, "BackWall", -2f, 62f, -3f, RoomTop, mats.Background, 0,
+            TestLevelBuilder.Box(level, "RightWall", RoomsEnd, RoomsEnd + 2f, 0f, RoomTop, mats.Wall, Ground);
+            TestLevelBuilder.Box(level, "BackWall", -2f, RoomsEnd + 2f, -3f, RoomTop, mats.Background, 0,
                 depth: 0.5f, zCenter: TestLevelBuilder.Depth * 0.5f + 0.25f, collider: false);
 
             var spawn = new GameObject("PlayerSpawn");
             spawn.transform.position = new Vector3(3f, 0f, 0f);
 
             BuildShieldBraceRoom(level, mats);
+            BuildWallClingRoom(level, mats);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -57,7 +62,27 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (steam corridor at x 20-32, walker at x 44).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96).");
+        }
+
+        // ------------------------------------------------------------------ room 2: Wall Cling
+
+        static void BuildWallClingRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room2_WallCling").transform;
+            room.SetParent(level, false);
+            Material climbable = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_Climbable",
+                new Color(0.35f, 0.85f, 0.8f), TestLevelBuilder.GetOrCreateGridTexture());
+
+            // Teach: a 10 m ledge (Spark jumps 3.8 m, Forge 2.8 m) with a 3 m shaft of marked walls before it.
+            // The ledge's left face is one side of the shaft; a taller marked wall is the other.
+            GameObject shaftWall = TestLevelBuilder.Box(room, "ShaftWall_Climbable", 70f, 71f, 0f, 12f, climbable, Ground);
+            GameObject ledge = TestLevelBuilder.Box(room, "Ledge_Climbable", 74f, 96f, 0f, 10f, climbable, Ground);
+            shaftWall.AddComponent<Metroidvania.World.ClimbableSurface>();
+            ledge.AddComponent<Metroidvania.World.ClimbableSurface>();
+
+            // Goal on top of the ledge.
+            TestLevelBuilder.Box(room, "Goal", 92f, 93f, 10f, 13f, mats.OneWay, Ground);
         }
 
         // ------------------------------------------------------------------ room 1: Shield Brace
@@ -118,7 +143,7 @@ namespace Metroidvania.EditorTools
             }
 
             // Goal marker at the end of the room.
-            TestLevelBuilder.Box(room, "Goal", 56f, 57f, 0f, 3f, mats.OneWay, Ground);
+            TestLevelBuilder.Box(room, "Goal", 56f, 57f, 0f, 2f, mats.OneWay, Ground); // low enough for both to hop into room 2
         }
     }
 }

@@ -181,13 +181,14 @@ namespace Metroidvania.EditorTools
             Box(parent, name, minX, maxX, top - 0.3f, top, mat, OneWayPlatformLayer);
         }
 
-        internal static void Box(Transform parent, string name, float minX, float maxX, float minY, float maxY,
+        internal static GameObject Box(Transform parent, string name, float minX, float maxX, float minY, float maxY,
             Material mat, int layer, float depth = Depth, float zCenter = 0f, bool collider = true)
         {
             var size = new Vector3(maxX - minX, maxY - minY, depth);
             ProBuilderMesh pb = ShapeGenerator.GenerateCube(PivotLocation.Center, size);
             pb.transform.position = new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, zCenter);
             Finish(pb, parent, name, mat, layer, collider);
+            return pb.gameObject;
         }
 
         /// <summary>Wedge whose base sits at y = 0. Ascending = rises toward +X.</summary>
@@ -295,7 +296,7 @@ namespace Metroidvania.EditorTools
             };
         }
 
-        static Material GetOrCreateMaterial(string name, Color tint, Texture2D grid)
+        internal static Material GetOrCreateMaterial(string name, Color tint, Texture2D grid)
         {
             string path = $"{MaterialDir}/{name}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -313,7 +314,7 @@ namespace Metroidvania.EditorTools
             return mat;
         }
 
-        static Texture2D GetOrCreateGridTexture()
+        internal static Texture2D GetOrCreateGridTexture()
         {
             var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(GridTexturePath);
             if (existing != null)

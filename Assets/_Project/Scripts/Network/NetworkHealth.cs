@@ -113,6 +113,15 @@ namespace Metroidvania.Network
             if (info.SourceTeam != Team.Neutral && info.SourceTeam == health.Team)
                 return; // no friendly fire
 
+            if (health.WouldBlock(info))
+            {
+                health.NotifyBlocked(info);
+                ShowBlockRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker);
+                if (raiseFeedbackHere && hurtbox != null)
+                    DamageSystem.RaiseBlocked(hurtbox, info);
+                return;
+            }
+
             health.TakeDamage(info); // the new value reaches clients through the network variable
             ShowHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker);
 
@@ -132,6 +141,17 @@ namespace Metroidvania.Network
             bool predictedHere = attackerObject != null && attackerObject.IsOwner;
             if (!predictedHere && hurtbox != null)
                 DamageSystem.RaiseApplied(hurtbox, info);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        void ShowBlockRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker)
+        {
+            attacker.TryGet(out NetworkObject attackerObject);
+            var info = new DamageInfo(amount, direction, knockback, team, attackerObject != null ? attackerObject.gameObject : null);
+            health.NotifyBlocked(info); // the blocker slides back on its owner's machine
+            bool predictedHere = attackerObject != null && attackerObject.IsOwner;
+            if (!predictedHere && hurtbox != null)
+                DamageSystem.RaiseBlocked(hurtbox, info);
         }
 
         static NetworkObjectReference AttackerReference(GameObject source) =>

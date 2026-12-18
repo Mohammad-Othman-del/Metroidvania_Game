@@ -72,6 +72,7 @@ namespace Metroidvania.Network
             else
             {
                 controller.ShowFacing(facing.Value);
+                controller.ShowRemoteState(State); // e.g. lets the host judge a remote Forge's Shield Brace
                 controller.SetCollapsed(State == PlayerStateId.Dead);
             }
         }

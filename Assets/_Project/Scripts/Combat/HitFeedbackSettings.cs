@@ -17,6 +17,8 @@ namespace Metroidvania.Combat
         [Min(0f)] public float hitStopPerExtraDamage = 0.02f;
         [Tooltip("When a player gets hurt.")]
         [Min(0f)] public float hitStopPlayerHurt = 0.1f;
+        [Tooltip("A blocked hit (Shield Brace): a tiny freeze so the block registers.")]
+        [Min(0f)] public float hitStopBlock = 0.03f;
         [Tooltip("Upper limit, so stacked hits never freeze the game noticeably long.")]
         [Min(0f)] public float maxHitStop = 0.15f;
 
@@ -34,12 +36,14 @@ namespace Metroidvania.Combat
         [Min(0)] public int sparkCountPerExtraDamage = 6;
         public Color sparkColor = new(1f, 0.85f, 0.45f);
         public Color playerHurtSparkColor = new(1f, 0.35f, 0.3f);
+        public Color blockSparkColor = new(0.6f, 0.85f, 1f);
 
         [Header("Sound")]
         public AudioClip hitClip;
         public AudioClip heavyHitClip;
         public AudioClip playerHurtClip;
         public AudioClip swingClip;
+        public AudioClip blockClip;
         [Range(0f, 1f)] public float volume = 0.8f;
         [Range(0f, 1f)] public float swingVolume = 0.45f;
         [Tooltip("Random pitch change per sound, so repeated hits don't sound identical.")]

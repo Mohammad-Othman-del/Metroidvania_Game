@@ -38,6 +38,85 @@ namespace Metroidvania.EditorTools
             Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam. Spark: Wall Cling, Power Surge.");
         }
 
+        // ------------------------------------------------------------------ Shield Brace
+
+        const string FeedbackSettingsPath = "Assets/_Project/ScriptableObjects/Combat/SO_HitFeedback.asset";
+        const string BlockClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_block.wav";
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Shield Brace: gives Forge the Shield Brace behaviour and a
+        /// placeholder shield, and adds the block sound to SO_HitFeedback. Run Setup Ability Assets first.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Shield Brace")]
+        static void SetupShieldBrace()
+        {
+            var definition = AssetDatabase.LoadAssetAtPath<AbilityDefinition>($"{AbilityDir}/SO_Ability_ShieldBrace.asset");
+            if (definition == null || AssetDatabase.LoadAssetAtPath<GameObject>(ForgePath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Tools > Metroidvania > Abilities > Setup Ability Assets first (and Place Forge and Spark).", "OK");
+                return;
+            }
+
+            GameObject root = PrefabUtility.LoadPrefabContents(ForgePath);
+            try
+            {
+                Transform visual = root.transform.Find("Visual");
+                Transform shield = visual != null ? visual.Find("ShieldVisual") : null;
+                if (visual != null && shield == null)
+                {
+                    // A flat slab in front of Forge, mirrored with the Visual so it faces the right way.
+                    float radius = root.GetComponent<CapsuleCollider>().radius;
+                    GameObject slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    slab.name = "ShieldVisual";
+                    Object.DestroyImmediate(slab.GetComponent<Collider>());
+                    slab.transform.SetParent(visual, false);
+                    slab.transform.localPosition = new Vector3(radius + 0.15f, 1.1f, 0f);
+                    slab.transform.localScale = new Vector3(0.14f, 1.5f, 1.3f);
+                    var renderer = slab.GetComponent<MeshRenderer>();
+                    renderer.sharedMaterial = UnlitMaterial("M_ShieldBrace", new Color(0.55f, 0.8f, 1f));
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    shield = slab.transform;
+                }
+
+                if (!root.TryGetComponent(out ShieldBraceAbility ability))
+                    ability = root.AddComponent<ShieldBraceAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("shieldVisual").objectReferenceValue = shield != null ? shield.gameObject : null;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                PrefabUtility.SaveAsPrefabAsset(root, ForgePath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            var feedback = AssetDatabase.LoadAssetAtPath<Metroidvania.Combat.HitFeedbackSettings>(FeedbackSettingsPath);
+            if (feedback != null && feedback.blockClip == null)
+            {
+                feedback.blockClip = AssetDatabase.LoadAssetAtPath<AudioClip>(BlockClipPath);
+                EditorUtility.SetDirty(feedback);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Forge has Shield Brace: hold Q (right trigger) on the ground.");
+        }
+
+        static Material UnlitMaterial(string name, Color color)
+        {
+            const string dir = "Assets/_Project/Art/Materials/Placeholder";
+            string path = $"{dir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null)
+                return mat;
+            Directory.CreateDirectory(dir);
+            mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            mat.SetColor("_BaseColor", color);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
         static AbilityDefinition GetOrCreate(string assetName, string id, string displayName, CharacterSlot owner,
             bool startsUnlocked, float cooldown, string description)
         {

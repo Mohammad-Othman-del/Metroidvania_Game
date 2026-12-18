@@ -23,6 +23,7 @@ namespace Metroidvania.Combat
         int current;
         float invulnerableUntil;
         IInvulnerabilitySource[] invulnerabilitySources;
+        IDamageFilter[] damageFilters;
         IHealthAuthority authority;
 
         public Team Team => team;
@@ -66,12 +67,35 @@ namespace Metroidvania.Combat
         {
             current = maxHealth;
             invulnerabilitySources = GetComponents<IInvulnerabilitySource>();
+            damageFilters = GetComponents<IDamageFilter>();
         }
+
+        /// <summary>A hit was blocked (e.g. by Shield Brace): no damage was taken.</summary>
+        public event Action<DamageInfo> Blocked;
+
+        /// <summary>Would this hit be blocked right now (shield raised towards the attacker...)?</summary>
+        public bool WouldBlock(in DamageInfo info)
+        {
+            if (damageFilters == null)
+                return false;
+            foreach (IDamageFilter filter in damageFilters)
+                if (filter.Blocks(info))
+                    return true;
+            return false;
+        }
+
+        /// <summary>Raises <see cref="Blocked"/>. Also used online to show a block the host decided.</summary>
+        public void NotifyBlocked(in DamageInfo info) => Blocked?.Invoke(info);
 
         public void TakeDamage(in DamageInfo info)
         {
             if (IsMirror || !CanBeDamaged || info.Amount <= 0)
                 return; // mirrors receive damage from the host instead
+            if (WouldBlock(info))
+            {
+                NotifyBlocked(info);
+                return;
+            }
 
             current = Mathf.Max(current - info.Amount, 0);
             if (invulnerableAfterHit > 0f)

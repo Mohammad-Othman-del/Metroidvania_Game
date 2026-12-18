@@ -19,6 +19,9 @@ namespace Metroidvania.EditorTools
     ///
     /// Room 2, Wall Cling: a 10 m ledge reachable only through a shaft of marked (teal) walls.
     /// Spark climbs it by clinging and wall-jumping; Forge can't, which sets up later co-op puzzles.
+    ///
+    /// Room 3, Power Surge: a power node at the entrance and a powered door 14 m further on that stays
+    /// open for 4 s. Spark shoots the node, then runs for the door; Forge alone can never open it.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -26,7 +29,7 @@ namespace Metroidvania.EditorTools
         const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 100f; // right edge of the last room
+        const float RoomsEnd = 140f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -53,6 +56,7 @@ namespace Metroidvania.EditorTools
 
             BuildShieldBraceRoom(level, mats);
             BuildWallClingRoom(level, mats);
+            BuildPowerSurgeRoom(level, mats);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -62,7 +66,45 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140).");
+        }
+
+        // ------------------------------------------------------------------ room 3: Power Surge
+
+        static void BuildPowerSurgeRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room3_PowerSurge").transform;
+            room.SetParent(level, false);
+
+            // The power node: a socket at chest height, on a trigger so it never blocks anyone.
+            GameObject node = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            node.name = "PowerNode";
+            node.transform.SetParent(room, false);
+            node.transform.position = new Vector3(106.3f, 1.1f, 0f);
+            node.transform.localScale = new Vector3(0.6f, 0.9f, 0.6f);
+            node.GetComponent<BoxCollider>().isTrigger = true;
+            var nodeRenderer = node.GetComponent<MeshRenderer>();
+            nodeRenderer.sharedMaterial = TestPlayerSetup.GetOrCreateMaterial("M_PowerNode", Color.white);
+            var power = node.AddComponent<Metroidvania.World.PowerNode>();
+            var powerSo = new SerializedObject(power);
+            powerSo.FindProperty("poweredTime").floatValue = 4f;
+            powerSo.FindProperty("indicator").objectReferenceValue = nodeRenderer;
+            powerSo.ApplyModifiedPropertiesWithoutUndo();
+            TestLevelBuilder.Box(room, "NodeStand", 106f, 106.6f, 0f, 0.65f, mats.Wall, Ground);
+
+            // The powered door, 14 m on, in a wall that reaches the ceiling (no way over it).
+            // Slightly thinner than the wall, so it disappears inside it when it slides up.
+            const float doorX = 120f, doorHeight = 4f;
+            TestLevelBuilder.Box(room, "DoorWall", doorX, doorX + 1f, doorHeight, RoomTop, mats.Wall, Ground);
+            GameObject door = TestLevelBuilder.Box(room, "PoweredDoor", doorX + 0.1f, doorX + 0.9f, 0f, doorHeight, mats.OneWay, Ground,
+                depth: TestLevelBuilder.Depth - 0.4f);
+            var doorLogic = door.AddComponent<Metroidvania.World.PoweredDoor>();
+            var doorSo = new SerializedObject(doorLogic);
+            doorSo.FindProperty("node").objectReferenceValue = power;
+            doorSo.FindProperty("openHeight").floatValue = doorHeight;
+            doorSo.ApplyModifiedPropertiesWithoutUndo();
+
+            TestLevelBuilder.Box(room, "Goal", 136f, 137f, 0f, 2f, mats.OneWay, Ground);
         }
 
         // ------------------------------------------------------------------ room 2: Wall Cling

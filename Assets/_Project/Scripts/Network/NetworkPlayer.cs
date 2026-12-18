@@ -1,3 +1,4 @@
+using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Input;
 using Metroidvania.Player;
@@ -25,6 +26,7 @@ namespace Metroidvania.Network
         PlayerController controller;
         HumanInputProvider humanInput;
         CameraFollowTarget cameraTarget;
+        AbilityController abilities;
 
         /// <summary>Movement state as seen by everyone (for animation and UI later).</summary>
         public PlayerStateId State => (PlayerStateId)state.Value;
@@ -40,6 +42,7 @@ namespace Metroidvania.Network
             controller = GetComponent<PlayerController>();
             humanInput = GetComponent<HumanInputProvider>();
             cameraTarget = GetComponent<CameraFollowTarget>();
+            abilities = GetComponent<AbilityController>();
         }
 
         public override void OnNetworkSpawn()
@@ -57,6 +60,24 @@ namespace Metroidvania.Network
 
             if (local)
                 PointCameraAtMe();
+            if (local && abilities != null)
+                abilities.Used += OnAbilityUsed;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            if (abilities != null)
+                abilities.Used -= OnAbilityUsed;
+        }
+
+        // Show the partner what ability we just used (e.g. Spark's bolt flying). Effects stay on this machine.
+        void OnAbilityUsed(AbilityDefinition ability) => AbilityUsedRpc((byte)abilities.IndexOf(ability));
+
+        [Rpc(SendTo.NotMe)]
+        void AbilityUsedRpc(byte index)
+        {
+            if (abilities != null)
+                abilities.PlayRemote(index);
         }
 
         void Update()

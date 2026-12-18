@@ -301,6 +301,83 @@ namespace Metroidvania.EditorTools
             Debug.Log("[NetworkSetup] Networked combat set up. Save the scene.");
         }
 
+        // ------------------------------------------------------------------ network ability rooms
+
+        const string AbilityRoomsScene = "Assets/_Project/Scenes/Test/AbilityRooms.unity";
+        const string NetworkAbilityRoomsScene = "Assets/_Project/Scenes/Test/NetworkAbilityRooms.unity";
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Network Ability Rooms: copies AbilityRooms to
+        /// NetworkAbilityRooms for the Phase 4 two-player test. Replaces the offline players with the
+        /// network setup (host = Forge, client = Spark), adds a WorldState object that syncs ability
+        /// unlocks, and gives every gate a NetworkObject + NetworkGate so the host owns its state.
+        /// Rebuild AbilityRooms first if you changed it; run this again afterwards.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Network Ability Rooms")]
+        static void SetupNetworkAbilityRooms()
+        {
+            if (!File.Exists(AbilityRoomsScene))
+            {
+                EditorUtility.DisplayDialog("No ability rooms", "Run Tools > Metroidvania > Abilities > Build Ability Test Rooms first.", "OK");
+                return;
+            }
+            var forge = AssetDatabase.LoadAssetAtPath<GameObject>(ForgePath);
+            var spark = AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath);
+            if (forge == null || spark == null || forge.GetComponent<NetworkObject>() == null)
+            {
+                EditorUtility.DisplayDialog("Players not networked", "Run Tools > Metroidvania > Setup Network Test Scene once first.", "OK");
+                return;
+            }
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+            if (File.Exists(NetworkAbilityRoomsScene) && !EditorUtility.DisplayDialog("Rebuild network ability rooms?",
+                    $"{NetworkAbilityRoomsScene} already exists. Rebuilding copies AbilityRooms again and replaces it.", "Rebuild", "Cancel"))
+                return;
+
+            NetworkPrefabsList prefabList = GetPrefabList();
+            foreach (string path in new[] { ForgePath, SparkPath, WalkerPrefabPath, DummyPrefabPath })
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab != null && prefab.GetComponent<NetworkObject>() != null)
+                    Register(prefabList, prefab);
+            }
+
+            if (File.Exists(NetworkAbilityRoomsScene))
+                AssetDatabase.DeleteAsset(NetworkAbilityRoomsScene);
+            AssetDatabase.CopyAsset(AbilityRoomsScene, NetworkAbilityRoomsScene);
+            var scene = EditorSceneManager.OpenScene(NetworkAbilityRoomsScene, OpenSceneMode.Single);
+
+            RemoveOfflinePlayers();
+            SessionService sessions = CreateNetworkManager(forge, spark, prefabList);
+            CreateNetworkMenu(sessions);
+
+            // Syncs ability unlocks (host-owned).
+            var world = new GameObject("WorldState");
+            world.AddComponent<NetworkObject>();
+            world.AddComponent<NetworkAbilityUnlocks>();
+
+            // Every gate gets a network identity. Moved to the scene root so no network object is nested
+            // under a plain one.
+            int gates = 0;
+            foreach (MonoBehaviour behaviour in Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (behaviour is not Metroidvania.World.INetworkedGate)
+                    continue;
+                GameObject go = behaviour.gameObject;
+                if (go.transform.parent != null)
+                    go.transform.SetParent(null, true);
+                if (!go.TryGetComponent(out NetworkObject _))
+                    go.AddComponent<NetworkObject>();
+                if (!go.TryGetComponent(out NetworkGate _))
+                    go.AddComponent<NetworkGate>();
+                gates++;
+            }
+
+            EditorSceneManager.SaveScene(scene);
+            AddToBuildSettings(NetworkAbilityRoomsScene);
+            Debug.Log($"[NetworkSetup] Built {NetworkAbilityRoomsScene} with {gates} networked gates. Host plays Forge, the client plays Spark.");
+        }
+
         // ------------------------------------------------------------------ networked walker
 
         const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";

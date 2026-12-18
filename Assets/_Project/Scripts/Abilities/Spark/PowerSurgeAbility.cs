@@ -37,13 +37,20 @@ namespace Metroidvania.Abilities
                 || state == PlayerStateId.Jump || state == PlayerStateId.Fall;
         }
 
-        public override void Activate(in PlayerInputFrame input)
+        public override void Activate(in PlayerInputFrame input) => Fire(showOnly: false);
+
+        /// <summary>The partner's machine shows the bolt flying, but only the shooter's bolt has effects.</summary>
+        public override void ActivateRemote() => Fire(showOnly: true);
+
+        void Fire(bool showOnly)
         {
+            if (boltPrefab == null)
+                return;
             int facing = Player.Facing;
             Vector3 start = transform.position + new Vector3(muzzle.x * facing, muzzle.y, 0f);
 
             PowerBolt bolt = Instantiate(boltPrefab, start, Quaternion.identity);
-            bolt.Launch(new Vector2(facing, 0f), boltSpeed, boltRange, damage, gameObject, hitLayers, sparkColor);
+            bolt.Launch(new Vector2(facing, 0f), boltSpeed, boltRange, damage, gameObject, hitLayers, sparkColor, showOnly);
 
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null)

@@ -62,6 +62,7 @@ namespace Metroidvania.Network
             // Combat asks this bridge who detects and applies hits while a session runs.
             combatBridge = new NetworkCombatBridge(networkManager);
             Metroidvania.Combat.DamageSystem.Network = combatBridge;
+            NetworkWorldBridge.Register(networkManager); // gates and ability unlocks go through the host too
             if (TryGetComponent(out UnityTransport transport))
                 transport.DisconnectTimeoutMS = Mathf.RoundToInt(disconnectTimeout * 1000f);
         }
@@ -77,6 +78,7 @@ namespace Metroidvania.Network
         {
             if (Metroidvania.Combat.DamageSystem.Network == combatBridge)
                 Metroidvania.Combat.DamageSystem.Network = null;
+            NetworkWorldBridge.Unregister(networkManager);
         }
 
         void OnDisable()

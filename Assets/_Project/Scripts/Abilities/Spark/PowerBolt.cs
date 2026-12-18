@@ -21,9 +21,13 @@ namespace Metroidvania.Abilities
         GameObject owner;
         LayerMask mask;
         Color impactColor;
+        bool visualOnly;
 
-        public void Launch(Vector2 dir, float launchSpeed, float range, int hitDamage, GameObject shooter, LayerMask hitMask, Color sparkColor)
+        /// <param name="showOnly">A copy shown on the partner's machine: it flies and sparks, but powers and damages nothing.</param>
+        public void Launch(Vector2 dir, float launchSpeed, float range, int hitDamage, GameObject shooter, LayerMask hitMask, Color sparkColor,
+            bool showOnly = false)
         {
+            visualOnly = showOnly;
             direction = new Vector3(dir.x, dir.y, 0f).normalized;
             speed = launchSpeed;
             rangeLeft = range;
@@ -87,8 +91,12 @@ namespace Metroidvania.Abilities
 
         void Impact(RaycastHit hit)
         {
-            PowerNode node = PowerNode.Find(hit.collider);
-            if (node != null)
+            PowerNode node = visualOnly ? null : PowerNode.Find(hit.collider);
+            if (visualOnly)
+            {
+                // just the sparks below
+            }
+            else if (node != null)
                 node.ReceivePower();
             else if (hit.collider.TryGetComponent(out Hurtbox hurtbox))
                 DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner));

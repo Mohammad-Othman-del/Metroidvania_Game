@@ -42,6 +42,10 @@ namespace Metroidvania.Player
         float wallJumpSteerLock = 0.15f;
         int pendingWallJump;         // set just before Jump starts from a wall
         float steerLockTimer;        // ignores steering briefly after a wall jump
+        float slamWindup = 0.12f;
+        float slamSpeed = 30f;
+        float slamRecovery = 0.3f;
+        bool slamPlunging;           // invulnerable while diving down
         Health health;
         bool hurtPending;
         bool deathPending;
@@ -97,7 +101,11 @@ namespace Metroidvania.Player
         {
             get
             {
-                if (stateMachine == null || State != PlayerStateId.Dodge)
+                if (stateMachine == null)
+                    return false;
+                if (State == PlayerStateId.Slam)
+                    return slamPlunging; // can't be hit while diving down
+                if (State != PlayerStateId.Dodge)
                     return false;
                 float t = stateMachine.Current.TimeInState;
                 return t >= settings.dodgeInvulnerableStart
@@ -166,6 +174,45 @@ namespace Metroidvania.Player
         }
 
         internal int WallClingDirection => wallClingDirection;
+
+        /// <summary>The Ground Slam just hit the ground (shockwave, breaking floors).</summary>
+        public event Action SlamImpact;
+
+        /// <summary>In the air and free to start a Ground Slam.</summary>
+        public bool CanStartSlam =>
+            stateMachine != null && !motor.IsGrounded && (State == PlayerStateId.Jump || State == PlayerStateId.Fall);
+
+        /// <summary>Starts a Ground Slam: hang for <paramref name="windup"/>, then dive at <paramref name="speed"/>.</summary>
+        public void EnterSlam(float windup, float speed, float recovery)
+        {
+            if (!CanStartSlam)
+                return;
+            slamWindup = windup;
+            slamSpeed = speed;
+            slamRecovery = recovery;
+            stateMachine.ChangeState(PlayerStateId.Slam);
+        }
+
+        internal float SlamWindup => slamWindup;
+        internal float SlamRecovery => slamRecovery;
+
+        internal void SetSlamPlunging(bool plunging) => slamPlunging = plunging;
+
+        /// <summary>Wind-up: hang in the air, no gravity.</summary>
+        internal void HoldInAir()
+        {
+            velocity = Vector2.zero;
+            isJumping = false;
+        }
+
+        /// <summary>Dive straight down.</summary>
+        internal void Plunge(float dt)
+        {
+            velocity = new Vector2(0f, -slamSpeed);
+            MoveMotor(dt, velocity.y);
+        }
+
+        internal void NotifySlamImpact() => SlamImpact?.Invoke();
 
         /// <summary>Grabbing the wall: stop rising, face away from it, and get the air dodge back.</summary>
         internal void BeginWallCling()
@@ -247,6 +294,7 @@ namespace Metroidvania.Player
             stateMachine.Add(new HealState(this));
             stateMachine.Add(new BraceState(this));
             stateMachine.Add(new WallClingState(this));
+            stateMachine.Add(new SlamState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);

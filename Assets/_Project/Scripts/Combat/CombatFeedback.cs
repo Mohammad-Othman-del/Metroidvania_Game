@@ -94,6 +94,9 @@ namespace Metroidvania.Combat
             PlaySound(settings.blockClip, settings.volume, 1f);
         }
 
+        /// <summary>A camera kick of the given strength (scaled by the shake setting), e.g. a Ground Slam landing.</summary>
+        public void ShakeCamera(float strength) => Shake(Vector2.zero, strength);
+
         /// <summary>Sparks at a point, e.g. where an ability's projectile hits a wall.</summary>
         public void PlayImpact(Vector3 point, Vector2 direction, Color color, int count) =>
             EmitSparks(point, direction, color, count);

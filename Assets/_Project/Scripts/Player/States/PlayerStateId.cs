@@ -17,5 +17,6 @@ namespace Metroidvania.Player.States
         Heal,
         Brace,
         WallCling,
+        Slam,
     }
 }

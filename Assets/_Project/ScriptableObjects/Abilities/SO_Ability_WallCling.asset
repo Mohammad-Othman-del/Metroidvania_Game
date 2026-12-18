@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9af5eb3b3352171c38e012ab5fb4ee6a, type: 3}
+  m_Name: SO_Ability_WallCling
+  m_EditorClassIdentifier: 
+  id: wall_cling
+  displayName: Wall Cling
+  description: 'Sticks to marked walls and wall-jumps. Co-op: climb up and drop a
+    rope or lift for Forge.'
+  icon: {fileID: 0}
+  owner: 2
+  startsUnlocked: 1
+  cooldown: 0
+  chargeCost: 0

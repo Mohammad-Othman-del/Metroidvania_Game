@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9af5eb3b3352171c38e012ab5fb4ee6a, type: 3}
+  m_Name: SO_Ability_PowerSurge
+  m_EditorClassIdentifier: 
+  id: power_surge
+  displayName: Power Surge
+  description: 'Electric bolt that powers circuits at range: doors, lifts, conveyors.
+    Co-op: power a machine while Forge pushes the load.'
+  icon: {fileID: 0}
+  owner: 2
+  startsUnlocked: 0
+  cooldown: 0.8
+  chargeCost: 0

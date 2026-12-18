@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using Metroidvania.Combat;
+using Metroidvania.Input;
+using Metroidvania.Player;
+using UnityEngine;
+
+namespace Metroidvania.Abilities
+{
+    /// <summary>
+    /// A character's abilities (GDD section 7): which ones it has, whether each is unlocked
+    /// (asked of <see cref="AbilityUnlocks"/>), cooldowns and charge cost. Each step it offers the
+    /// input to the character's <see cref="AbilityBehaviour"/>s and starts the one that wants it.
+    /// </summary>
+    [RequireComponent(typeof(PlayerController))]
+    [DisallowMultipleComponent]
+    public class AbilityController : MonoBehaviour
+    {
+        [Tooltip("Which character this is. Abilities belong to the slot, so unlocks follow the character.")]
+        [SerializeField] CharacterSlot slot = CharacterSlot.None;
+        [Tooltip("This character's abilities (in the slice: Forge = Shield Brace, Ground Slam; Spark = Wall Cling, Power Surge).")]
+        [SerializeField] AbilityDefinition[] abilities = Array.Empty<AbilityDefinition>();
+
+        readonly Dictionary<AbilityDefinition, float> readyAt = new();
+        AbilityBehaviour[] behaviours = Array.Empty<AbilityBehaviour>();
+        PlayerController controller;
+        ChargeMeter charge;
+        Health health;
+
+        public CharacterSlot Slot => slot;
+        public IReadOnlyList<AbilityDefinition> Abilities => abilities;
+
+        /// <summary>An ability started (sound, effects, HUD).</summary>
+        public event Action<AbilityDefinition> Used;
+
+        void Awake()
+        {
+            controller = GetComponent<PlayerController>();
+            charge = GetComponent<ChargeMeter>();
+            health = GetComponent<Health>();
+            behaviours = GetComponents<AbilityBehaviour>();
+
+            // Starting signature abilities are unlocked from the beginning.
+            foreach (AbilityDefinition ability in abilities)
+                if (ability != null && ability.startsUnlocked)
+                    AbilityUnlocks.Instance.Unlock(ability);
+        }
+
+        // ------------------------------------------------------------------ queries
+
+        public bool Has(AbilityDefinition ability) => Array.IndexOf(abilities, ability) >= 0;
+
+        public bool IsUnlocked(AbilityDefinition ability) => Has(ability) && AbilityUnlocks.Instance.IsUnlocked(ability);
+
+        /// <summary>Seconds until it can be used again (0 = ready).</summary>
+        public float CooldownLeft(AbilityDefinition ability) =>
+            readyAt.TryGetValue(ability, out float t) ? Mathf.Max(0f, t - Time.time) : 0f;
+
+        /// <summary>Unlocked, off cooldown, affordable, and the character is alive.</summary>
+        public bool CanUse(AbilityDefinition ability)
+        {
+            if (!IsUnlocked(ability) || CooldownLeft(ability) > 0f)
+                return false;
+            if (health != null && health.IsDead)
+                return false;
+            if (ability.chargeCost > 0 && (charge == null || charge.Current < ability.chargeCost))
+                return false;
+            return true;
+        }
+
+        // ------------------------------------------------------------------ use
+
+        /// <summary>
+        /// Takes the cost and starts the cooldown if the ability can be used. Behaviours call this
+        /// through <see cref="Tick"/>; the debug panel can call it directly to test.
+        /// </summary>
+        public bool TryUse(AbilityDefinition ability)
+        {
+            if (!CanUse(ability))
+                return false;
+            if (ability.chargeCost > 0 && !charge.TrySpend(ability.chargeCost))
+                return false;
+
+            readyAt[ability] = Time.time + ability.cooldown;
+            Used?.Invoke(ability);
+            return true;
+        }
+
+        /// <summary>
+        /// Called by PlayerController every step on the machine that controls this character.
+        /// Offers the input to each ability behaviour and starts the first one that wants it.
+        /// </summary>
+        public void Tick(in PlayerInputFrame input, float dt)
+        {
+            foreach (AbilityBehaviour behaviour in behaviours)
+            {
+                behaviour.Tick(input, dt);
+
+                AbilityDefinition ability = behaviour.Definition;
+                if (ability != null && behaviour.WantsActivation(input) && TryUse(ability))
+                {
+                    behaviour.Activate(input);
+                    break; // one ability per press
+                }
+            }
+        }
+    }
+}

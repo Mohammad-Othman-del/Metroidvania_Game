@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Player;
 using UnityEngine;
@@ -216,6 +217,40 @@ namespace Metroidvania.UI
                 GUILayout.Label($"Charge: {charge.Current}/{charge.Max}  (heal costs {charge.HealCost})", labelStyle);
                 if (GUILayout.Button("Fill charge", buttonStyle, GUILayout.Width(160f)))
                     charge.Fill();
+                GUILayout.EndHorizontal();
+            }
+
+            if (player.TryGetComponent(out AbilityController abilities))
+                DrawAbilities(abilities);
+        }
+
+        /// <summary>Lock / unlock and test-fire this character's abilities.</summary>
+        void DrawAbilities(AbilityController abilities)
+        {
+            Header($"Abilities ({abilities.Slot})");
+            if (abilities.Abilities.Count == 0)
+            {
+                GUILayout.Label("No abilities on this character.", labelStyle);
+                return;
+            }
+
+            AbilityUnlocks unlocks = AbilityUnlocks.Instance;
+            foreach (AbilityDefinition ability in abilities.Abilities)
+            {
+                if (ability == null)
+                    continue;
+                bool unlocked = unlocks.IsUnlocked(ability);
+                float cooldown = abilities.CooldownLeft(ability);
+                GUILayout.BeginHorizontal();
+                string state = !unlocked ? "locked" : cooldown > 0f ? $"cooldown {cooldown:0.0}s" : "ready";
+                GUILayout.Label($"{ability.displayName}: {state}", labelStyle, GUILayout.Width(250f));
+                if (GUILayout.Button(unlocked ? "Lock" : "Unlock", buttonStyle, GUILayout.Width(90f)))
+                {
+                    if (unlocked) unlocks.Lock(ability);
+                    else unlocks.Unlock(ability);
+                }
+                if (GUILayout.Button("Use", buttonStyle, GUILayout.Width(70f)))
+                    status = abilities.TryUse(ability) ? $"Used {ability.displayName}." : $"{ability.displayName} can't be used right now.";
                 GUILayout.EndHorizontal();
             }
         }

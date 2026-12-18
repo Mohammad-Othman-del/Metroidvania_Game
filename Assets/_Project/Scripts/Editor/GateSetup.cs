@@ -26,11 +26,12 @@ namespace Metroidvania.EditorTools
         public const string SteamVent = "Gate_SteamVent";
         public const string SlamPlate = "Gate_SlamPlate";
         public const string ClimbableWall = "Gate_ClimbableWall";
+        public const string AbilityShrine = "Gate_AbilityShrine";
 
         [MenuItem("Tools/Metroidvania/Gates/Build Gate Prefabs")]
         static void BuildAll()
         {
-            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall })
+            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine })
                 Get(name);
             AssetDatabase.SaveAssets();
             Debug.Log($"[GateSetup] Gate prefabs ready in {GateDir}.");
@@ -53,6 +54,7 @@ namespace Metroidvania.EditorTools
                 SteamVent => BuildSteamVent,
                 SlamPlate => BuildSlamPlate,
                 ClimbableWall => BuildClimbableWall,
+                AbilityShrine => BuildAbilityShrine,
                 _ => throw new ArgumentException($"Unknown gate '{name}'"),
             };
 
@@ -157,6 +159,43 @@ namespace Metroidvania.EditorTools
                 TestLevelBuilder.GetOrCreateGridTexture());
             Cube(root, "Wall", new Vector3(0f, 3f, 0f), new Vector3(1f, 6f, 6f), climbable, TestLevelBuilder.GroundLayer, Collision.Solid);
             root.AddComponent<ClimbableSurface>();
+        }
+
+        static void BuildAbilityShrine(GameObject root)
+        {
+            var mats = TestLevelBuilder.CreateMaterials();
+            Cube(root, "Pedestal", new Vector3(0f, 0.5f, 0f), new Vector3(1.2f, 1f, 1.2f), mats.Wall, TestLevelBuilder.GroundLayer, Collision.Solid);
+            GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            orb.name = "Orb";
+            Object.DestroyImmediate(orb.GetComponent<Collider>());
+            orb.transform.SetParent(root.transform, false);
+            orb.transform.localPosition = new Vector3(0f, 1.7f, 0f);
+            orb.transform.localScale = Vector3.one * 0.6f;
+            orb.GetComponent<MeshRenderer>().sharedMaterial = UnlitWhite("M_ShrineOrb");
+
+            // Walking into this area collects the ability.
+            var sensor = root.AddComponent<BoxCollider>();
+            sensor.isTrigger = true;
+            sensor.center = new Vector3(0f, 1.5f, 0f);
+            sensor.size = new Vector3(2f, 3f, 4f);
+
+            var shrine = root.AddComponent<Metroidvania.World.AbilityShrine>(); // assign Ability per placement
+            var so = new SerializedObject(shrine);
+            so.FindProperty("orb").objectReferenceValue = orb.transform;
+            so.FindProperty("takeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_unlock.wav");
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static Material UnlitWhite(string name)
+        {
+            string path = $"Assets/_Project/Art/Materials/Placeholder/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null)
+                return mat;
+            mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            mat.SetColor("_BaseColor", Color.white);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
         }
 
         // ------------------------------------------------------------------ helpers

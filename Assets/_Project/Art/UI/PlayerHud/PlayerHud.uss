@@ -157,6 +157,32 @@
     color: rgb(235, 238, 242);
 }
 
+/* ---------- ability unlocked ---------- */
+
+.toast {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 10%;
+    align-items: center;
+}
+
+.toast-title {
+    font-size: 34px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    color: rgb(255, 215, 130);
+}
+
+.toast-detail {
+    font-size: 19px;
+    max-width: 900px;
+    margin-top: 6px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    color: rgb(235, 238, 242);
+}
+
 .fade {
     position: absolute;
     left: 0;

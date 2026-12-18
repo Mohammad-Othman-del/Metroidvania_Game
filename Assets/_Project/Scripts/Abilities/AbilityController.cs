@@ -43,7 +43,7 @@ namespace Metroidvania.Abilities
             // Starting signature abilities are unlocked from the beginning.
             foreach (AbilityDefinition ability in abilities)
                 if (ability != null && ability.startsUnlocked)
-                    AbilityUnlocks.Instance.Unlock(ability);
+                    AbilityUnlocks.Instance.Unlock(ability, announce: false);
         }
 
         // ------------------------------------------------------------------ queries

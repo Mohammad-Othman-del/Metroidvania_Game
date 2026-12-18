@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Player;
 using UnityEngine;
@@ -18,6 +19,7 @@ namespace Metroidvania.UI
         const long LostPipFlashMs = 180;
         const float FadeSeconds = 0.35f;   // matches the .fade transition in PlayerHud.uss
         const float MarkerHeight = 2.6f;   // metres above a downed player's feet
+        const long ToastMs = 4500;         // how long "ability unlocked" stays up
 
         VisualElement root;
         VisualElement healthRow;
@@ -26,6 +28,9 @@ namespace Metroidvania.UI
         VisualElement fade;
         VisualElement markers;
         VisualElement centerMessage;
+        VisualElement toast;
+        AbilityUnlocks unlocks;
+        IVisualElementScheduledItem hideToast;
         Label characterLabel;
         Label centerTitle;
         Label centerDetail;
@@ -47,13 +52,32 @@ namespace Metroidvania.UI
             fade = root.Q("fade");
             markers = root.Q("markers");
             centerMessage = root.Q("center-message");
+            toast = root.Q("toast");
+            unlocks = AbilityUnlocks.Instance;
+            unlocks.Announced += OnAbilityAnnounced;
             characterLabel = root.Q<Label>("character-label");
             centerTitle = root.Q<Label>("center-title");
             centerDetail = root.Q<Label>("center-detail");
             Bind(null);
         }
 
-        void OnDisable() => Bind(null);
+        void OnDisable()
+        {
+            if (unlocks != null)
+                unlocks.Announced -= OnAbilityAnnounced;
+            Bind(null);
+        }
+
+        /// <summary>"SPARK LEARNED POWER SURGE" with the ability's description, for a few seconds.</summary>
+        void OnAbilityAnnounced(AbilityDefinition ability)
+        {
+            toast.Q<Label>("toast-title").text = $"{ability.owner.ToString().ToUpperInvariant()} LEARNED {ability.displayName.ToUpperInvariant()}";
+            toast.Q<Label>("toast-detail").text = ability.description;
+            toast.RemoveFromClassList("hidden");
+            hideToast?.Pause();
+            hideToast = toast.schedule.Execute(() => toast.AddToClassList("hidden"));
+            hideToast.ExecuteLater(ToastMs);
+        }
 
         void Update()
         {

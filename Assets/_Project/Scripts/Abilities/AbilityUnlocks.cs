@@ -19,6 +19,9 @@ namespace Metroidvania.Abilities
         /// <summary>Raised with the ability whenever something is unlocked or locked again.</summary>
         public event Action<AbilityDefinition> Changed;
 
+        /// <summary>A newly found ability (shrine, boss reward), for the "ability unlocked" message. Not raised for starting abilities.</summary>
+        public event Action<AbilityDefinition> Announced;
+
         public static AbilityUnlocks Instance
         {
             get
@@ -48,8 +51,11 @@ namespace Metroidvania.Abilities
         public bool IsUnlocked(AbilityDefinition ability) =>
             ability != null && unlocked.TryGetValue(ability.owner, out var set) && set.Contains(ability.id);
 
-        /// <summary>Unlocks the ability for its owner slot. Returns true if it wasn't unlocked before.</summary>
-        public bool Unlock(AbilityDefinition ability)
+        /// <summary>
+        /// Unlocks the ability for its owner slot. Returns true if it wasn't unlocked before.
+        /// <paramref name="announce"/>: show the "ability unlocked" message (off for starting abilities).
+        /// </summary>
+        public bool Unlock(AbilityDefinition ability, bool announce = true)
         {
             if (ability == null)
                 return false;
@@ -58,6 +64,8 @@ namespace Metroidvania.Abilities
             if (!set.Add(ability.id))
                 return false;
             Changed?.Invoke(ability);
+            if (announce)
+                Announced?.Invoke(ability);
             return true;
         }
 

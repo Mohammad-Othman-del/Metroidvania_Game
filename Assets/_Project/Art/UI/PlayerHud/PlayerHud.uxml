@@ -12,6 +12,12 @@
         </ui:VisualElement>
         <ui:Label name="character-label" class="character-label" picking-mode="Ignore" />
 
+        <!-- "Ability unlocked" message, shown for a few seconds. -->
+        <ui:VisualElement name="toast" class="toast hidden" picking-mode="Ignore">
+            <ui:Label name="toast-title" class="toast-title" picking-mode="Ignore" />
+            <ui:Label name="toast-detail" class="toast-detail" picking-mode="Ignore" />
+        </ui:VisualElement>
+
         <!-- "You're down" / "Partner down" message. -->
         <ui:VisualElement name="center-message" class="center-message hidden" picking-mode="Ignore">
             <ui:Label name="center-title" class="center-title" picking-mode="Ignore" />

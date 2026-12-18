@@ -70,6 +70,10 @@ namespace Metroidvania.EditorTools
             BuildGroundSlamRoom(level, mats);
             BuildGateGallery(level, mats);
 
+            // Shrines for the two unlockable abilities, just before the rooms that teach them.
+            PlaceShrine(level, "SO_Ability_PowerSurge", 98f);
+            PlaceShrine(level, "SO_Ability_GroundSlam", 139f);
+
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Place Forge and Spark");
@@ -126,6 +130,13 @@ namespace Metroidvania.EditorTools
         {
             TestLevelBuilder.Box(room, $"WallAbove_{doorPrefab}_{x:0}", x - 0.5f, x + 0.5f, 4f, RoomTop, mats.Wall, Ground);
             door = Place(room, doorPrefab, new Vector3(x, 0f, 0f));
+        }
+
+        static void PlaceShrine(Transform parent, string abilityAsset, float x)
+        {
+            GameObject shrine = Place(parent, GateSetup.AbilityShrine, new Vector3(x, 0f, 0f));
+            SetRef(shrine.GetComponent<Metroidvania.World.AbilityShrine>(), "ability",
+                AssetDatabase.LoadAssetAtPath<Metroidvania.Abilities.AbilityDefinition>($"{AbilityDir}/{abilityAsset}.asset"));
         }
 
         static GameObject Place(Transform parent, string gatePrefab, Vector3 position)

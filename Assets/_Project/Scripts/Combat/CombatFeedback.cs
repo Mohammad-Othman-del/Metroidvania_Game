@@ -46,11 +46,13 @@ namespace Metroidvania.Combat
         {
             Instance = this;
             DamageSystem.Applied += OnDamageApplied;
+            DamageSystem.BlockedHit += OnHitBlocked;
         }
 
         void OnDisable()
         {
             DamageSystem.Applied -= OnDamageApplied;
+            DamageSystem.BlockedHit -= OnHitBlocked;
             if (frozen)
                 Unfreeze();
             if (Instance == this)
@@ -81,6 +83,15 @@ namespace Metroidvania.Combat
 
             AudioClip clip = playerHurt ? settings.playerHurtClip : extra > 0 ? settings.heavyHitClip : settings.hitClip;
             PlaySound(clip, settings.volume, 1f);
+        }
+
+        /// <summary>A blocked hit: clang, blue-white sparks, a tiny freeze and a light kick.</summary>
+        void OnHitBlocked(Hurtbox target, DamageInfo info)
+        {
+            Freeze(settings.hitStopBlock);
+            Shake(info.Direction, settings.shake * 0.5f);
+            EmitSparks(HitPoint(target, info.Direction), -info.Direction, settings.blockSparkColor, settings.sparkCount);
+            PlaySound(settings.blockClip, settings.volume, 1f);
         }
 
         /// <summary>Whoosh when an attack starts. Heavier attacks sound lower.</summary>

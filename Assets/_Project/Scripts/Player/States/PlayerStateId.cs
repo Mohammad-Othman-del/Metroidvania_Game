@@ -15,5 +15,6 @@ namespace Metroidvania.Player.States
         Hurt,
         Dead,
         Heal,
+        Brace,
     }
 }

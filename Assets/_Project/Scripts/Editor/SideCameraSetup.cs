@@ -176,6 +176,9 @@ namespace Metroidvania.EditorTools
             confiner.BoundingShape2D = box;
             confiner.Damping = 0f;
             confiner.SlowingDistance = BoundsSlowingDistance;
+            // Rooms can be smaller than the view (short corridors, small test rooms). Without this the
+            // confiner pins the camera to the room's centre; with it the camera can still follow.
+            confiner.OversizeWindow = new CinemachineConfiner2D.OversizeWindowSettings { Enabled = true };
             confiner.InvalidateBoundingShapeCache();
         }
 

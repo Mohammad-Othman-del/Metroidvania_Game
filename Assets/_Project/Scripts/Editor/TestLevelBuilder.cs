@@ -25,11 +25,11 @@ namespace Metroidvania.EditorTools
         public const int OneWayPlatformLayer = 7;
         public const int PlayerLayer = 8;
 
-        const float Depth = 6f;          // z-thickness of level geometry
+        internal const float Depth = 6f;          // z-thickness of level geometry
         const float FloorBottom = -4f;   // underside of the main floor
         const float LevelTop = 20f;      // height of the boundary walls
 
-        struct Mats
+        internal struct Mats
         {
             public Material Floor, Wall, OneWay, Background;
         }
@@ -181,7 +181,7 @@ namespace Metroidvania.EditorTools
             Box(parent, name, minX, maxX, top - 0.3f, top, mat, OneWayPlatformLayer);
         }
 
-        static void Box(Transform parent, string name, float minX, float maxX, float minY, float maxY,
+        internal static void Box(Transform parent, string name, float minX, float maxX, float minY, float maxY,
             Material mat, int layer, float depth = Depth, float zCenter = 0f, bool collider = true)
         {
             var size = new Vector3(maxX - minX, maxY - minY, depth);
@@ -282,7 +282,7 @@ namespace Metroidvania.EditorTools
 
         // ------------------------------------------------------------------ assets & settings
 
-        static Mats CreateMaterials()
+        internal static Mats CreateMaterials()
         {
             Directory.CreateDirectory(MaterialDir);
             Texture2D grid = GetOrCreateGridTexture();

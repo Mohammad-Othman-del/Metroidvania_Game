@@ -21,6 +21,9 @@ namespace Metroidvania.Combat
         /// </summary>
         public static event Action<Hurtbox, DamageInfo> Applied;
 
+        /// <summary>Raised when a hit is blocked instead of landing (feedback: clang, sparks).</summary>
+        public static event Action<Hurtbox, DamageInfo> BlockedHit;
+
         /// <summary>A clock that matches across machines online (Time.time offline).</summary>
         public static double SharedTime => Network != null ? Network.SharedTime : Time.time;
 
@@ -40,12 +43,24 @@ namespace Metroidvania.Combat
             if (damageable == null || !damageable.CanBeDamaged)
                 return false;
 
+            // Blocked (e.g. Shield Brace): no damage. Online the host makes the final call.
+            if (damageable is Health health && health.WouldBlock(info))
+            {
+                if (Network == null || !Network.TryRoute(target, info))
+                    health.NotifyBlocked(info);
+                BlockedHit?.Invoke(target, info);
+                return true;
+            }
+
             if (Network == null || !Network.TryRoute(target, info))
                 damageable.TakeDamage(info);
 
             Applied?.Invoke(target, info);
             return true;
         }
+
+        /// <summary>Plays block feedback for a block decided by the host that this machine didn't predict.</summary>
+        public static void RaiseBlocked(Hurtbox target, in DamageInfo info) => BlockedHit?.Invoke(target, info);
 
         /// <summary>Plays hit feedback for a hit confirmed by the host that this machine didn't predict.</summary>
         public static void RaiseApplied(Hurtbox target, in DamageInfo info) => Applied?.Invoke(target, info);

@@ -1,0 +1,124 @@
+using System.IO;
+using Metroidvania.Combat;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Metroidvania.EditorTools
+{
+    /// <summary>
+    /// Tools > Metroidvania > Abilities > Build Ability Test Rooms: builds Scenes/Test/AbilityRooms, one
+    /// grey-box room per ability (GDD Phase 4: "give each its own test room"), following the ability
+    /// teaching recipe: Teach (the ability is the only way forward) → Test → Twist.
+    /// Rooms are added here as each ability is built. Rebuilding replaces the scene.
+    ///
+    /// Room 1, Shield Brace: a low corridor full of steam blasting from the far end. Too low to jump,
+    /// too long to dodge through: Forge braces and walks through. Past it, a walker to block (twist:
+    /// its attacks only bounce off the front of the shield).
+    /// </summary>
+    public static class AbilityRoomsBuilder
+    {
+        const string ScenePath = "Assets/_Project/Scenes/Test/AbilityRooms.unity";
+        const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";
+        const int Ground = TestLevelBuilder.GroundLayer;
+        const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
+
+        [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
+        static void Build()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+            if (File.Exists(ScenePath) && !EditorUtility.DisplayDialog("Rebuild ability rooms?",
+                    $"{ScenePath} already exists. Rebuilding replaces it, including hand edits.", "Rebuild", "Cancel"))
+                return;
+
+            TestLevelBuilder.Mats mats = TestLevelBuilder.CreateMaterials();
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            var level = new GameObject("Level").transform;
+
+            // Shell: floor and end walls.
+            TestLevelBuilder.Box(level, "Floor", -2f, 62f, -3f, 0f, mats.Floor, Ground);
+            TestLevelBuilder.Box(level, "LeftWall", -2f, 0f, 0f, RoomTop, mats.Wall, Ground);
+            TestLevelBuilder.Box(level, "RightWall", 60f, 62f, 0f, RoomTop, mats.Wall, Ground);
+            TestLevelBuilder.Box(level, "BackWall", -2f, 62f, -3f, RoomTop, mats.Background, 0,
+                depth: 0.5f, zCenter: TestLevelBuilder.Depth * 0.5f + 0.25f, collider: false);
+
+            var spawn = new GameObject("PlayerSpawn");
+            spawn.transform.position = new Vector3(3f, 0f, 0f);
+
+            BuildShieldBraceRoom(level, mats);
+
+            // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
+            EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
+            EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Place Forge and Spark");
+            EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Combat/Setup Hit Feedback");
+            EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Combat/Setup Player Life and HUD");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (steam corridor at x 20-32, walker at x 44).");
+        }
+
+        // ------------------------------------------------------------------ room 1: Shield Brace
+
+        static void BuildShieldBraceRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room1_ShieldBrace").transform;
+            room.SetParent(level, false);
+
+            // Teach: a low corridor (2.6 m clearance), so the steam can't be jumped over.
+            const float corridorStart = 20f, corridorEnd = 32f, clearance = 2.6f;
+            TestLevelBuilder.Box(room, "CorridorCeiling", corridorStart, corridorEnd, clearance, clearance + 1.5f, mats.Wall, Ground);
+            TestLevelBuilder.Box(room, "CorridorCap", corridorStart - 0.5f, corridorEnd + 0.5f, clearance + 1.5f, RoomTop, mats.Wall, Ground);
+
+            // The steam: blasts from the far end back along the corridor, almost without pause.
+            // Its hitbox sits at the far end, so every hit comes from the front for a player walking in.
+            var steam = new GameObject("SteamJet");
+            steam.transform.SetParent(room, false);
+            steam.transform.position = new Vector3(corridorEnd - 0.5f, 0f, 0f);
+
+            GameObject strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            strip.name = "SteamGlow";
+            Object.DestroyImmediate(strip.GetComponent<Collider>());
+            strip.transform.SetParent(steam.transform, false);
+            float length = corridorEnd - corridorStart - 1f;
+            strip.transform.localPosition = new Vector3(-length * 0.5f, clearance - 0.12f, 0f);
+            strip.transform.localScale = new Vector3(length, 0.2f, 2f);
+            var stripRenderer = strip.GetComponent<MeshRenderer>();
+            stripRenderer.sharedMaterial = TestPlayerSetup.GetOrCreateMaterial("M_HazardPlate", Color.white);
+
+            var hitbox = steam.AddComponent<Hitbox>();
+            var hitboxSo = new SerializedObject(hitbox);
+            hitboxSo.FindProperty("team").enumValueIndex = (int)Team.Neutral;
+            hitboxSo.FindProperty("center").vector3Value = new Vector3(-length * 0.5f, clearance * 0.5f, 0f);
+            hitboxSo.FindProperty("size").vector3Value = new Vector3(length, clearance, 2f);
+            hitboxSo.FindProperty("damage").intValue = 1;
+            hitboxSo.FindProperty("knockback").floatValue = 9f;
+            hitboxSo.ApplyModifiedPropertiesWithoutUndo();
+
+            var periodic = steam.AddComponent<PeriodicHitbox>();
+            var periodicSo = new SerializedObject(periodic);
+            periodicSo.FindProperty("restTime").floatValue = 0.35f;
+            periodicSo.FindProperty("telegraphTime").floatValue = 0.25f;
+            periodicSo.FindProperty("activeTime").floatValue = 2f;
+            periodicSo.FindProperty("indicator").objectReferenceValue = stripRenderer;
+            periodicSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // A low curb after the corridor: players hop it, the walker turns around at it instead of
+            // wandering into the steam (hazards hurt enemies too).
+            TestLevelBuilder.Box(room, "Curb", corridorEnd + 2f, corridorEnd + 2.5f, 0f, 0.7f, mats.Wall, Ground);
+
+            // Twist: a walker past the corridor. Block its attacks with the shield facing it.
+            var walkerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(WalkerPrefabPath);
+            if (walkerPrefab != null)
+            {
+                var walker = (GameObject)PrefabUtility.InstantiatePrefab(walkerPrefab);
+                walker.transform.position = new Vector3(44f, 0.05f, 0f);
+            }
+
+            // Goal marker at the end of the room.
+            TestLevelBuilder.Box(room, "Goal", 56f, 57f, 0f, 3f, mats.OneWay, Ground);
+        }
+    }
+}

@@ -19,4 +19,13 @@ namespace Metroidvania.Combat
     {
         bool IsInvulnerable { get; }
     }
+
+    /// <summary>
+    /// Something that can block a hit outright, such as Forge's Shield Brace blocking frontal hits.
+    /// <see cref="Health"/> asks every one of these on its GameObject before taking damage.
+    /// </summary>
+    public interface IDamageFilter
+    {
+        bool Blocks(in DamageInfo info);
+    }
 }

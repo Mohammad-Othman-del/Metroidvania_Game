@@ -15,6 +15,7 @@ MonoBehaviour:
   hitStop: 0.05
   hitStopPerExtraDamage: 0.02
   hitStopPlayerHurt: 0.1
+  hitStopBlock: 0.03
   maxHitStop: 0.15
   shake: 0.12
   shakePerExtraDamage: 0.06
@@ -26,10 +27,12 @@ MonoBehaviour:
   sparkCountPerExtraDamage: 6
   sparkColor: {r: 1, g: 0.85, b: 0.45, a: 1}
   playerHurtSparkColor: {r: 1, g: 0.35, b: 0.3, a: 1}
+  blockSparkColor: {r: 0.6, g: 0.85, b: 1, a: 1}
   hitClip: {fileID: 8300000, guid: 0127988a1612310d28ab974dd5cee72c, type: 3}
   heavyHitClip: {fileID: 8300000, guid: 0ff1481288a25d86ab627617f003e444, type: 3}
   playerHurtClip: {fileID: 8300000, guid: 9ecd4354daf34748fad886cc5621399f, type: 3}
   swingClip: {fileID: 8300000, guid: a2a43aa14879f0f3fb06287b09c43e6d, type: 3}
+  blockClip: {fileID: 8300000, guid: a718cd2c01bb9da5b947d4ea94c5f43e, type: 3}
   volume: 0.8
   swingVolume: 0.45
   pitchVariation: 0.06

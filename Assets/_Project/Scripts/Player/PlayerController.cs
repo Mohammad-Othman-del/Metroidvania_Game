@@ -34,6 +34,8 @@ namespace Metroidvania.Player
         PlayerCombat combat;
         ChargeMeter charge;
         AbilityController abilities;
+        PlayerStateId remoteState;
+        float braceMoveShare = 0.3f;
         Health health;
         bool hurtPending;
         bool deathPending;
@@ -115,6 +117,33 @@ namespace Metroidvania.Player
                 stateMachine.ChangeState(PlayerStateId.Fall);
         }
 
+        /// <summary>
+        /// The state as seen on this machine: the real one where this character is controlled, and the
+        /// synced one (see <see cref="ShowRemoteState"/>) on machines that only display it.
+        /// </summary>
+        public PlayerStateId ObservedState => isActiveAndEnabled ? State : remoteState;
+
+        /// <summary>For remote copies: the owner's current state, as received over the network.</summary>
+        public void ShowRemoteState(PlayerStateId state) => remoteState = state;
+
+        /// <summary>Standing on the ground and free to raise a shield.</summary>
+        public bool CanStartBrace =>
+            stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+
+        /// <summary>Starts bracing (Shield Brace), moving at <paramref name="moveShare"/> of run speed.</summary>
+        public void EnterBrace(float moveShare)
+        {
+            if (!CanStartBrace)
+                return;
+            braceMoveShare = Mathf.Clamp01(moveShare);
+            stateMachine.ChangeState(PlayerStateId.Brace);
+        }
+
+        internal float BraceMoveShare => braceMoveShare;
+
+        /// <summary>Sets horizontal speed, e.g. sliding back after a blocked hit.</summary>
+        public void Push(float horizontalSpeed) => velocity.x = horizontalSpeed;
+
         /// <summary>Gets up after being revived (leaves the Dead state where it lies).</summary>
         public void StandUp()
         {
@@ -171,6 +200,7 @@ namespace Metroidvania.Player
             stateMachine.Add(new HurtState(this));
             stateMachine.Add(new DeadState(this));
             stateMachine.Add(new HealState(this));
+            stateMachine.Add(new BraceState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);

@@ -22,14 +22,20 @@ namespace Metroidvania.EditorTools
     ///
     /// Room 3, Power Surge: a power node at the entrance and a powered door 14 m further on that stays
     /// open for 4 s. Spark shoots the node, then runs for the door; Forge alone can never open it.
+    ///
+    /// Room 4, Ground Slam: a raised walkway blocked by a floor-to-ceiling wall. The only way past is down:
+    /// slam through the cracked slab into a tunnel that runs under the wall. A training dummy on the
+    /// walkway is there to test the shockwave. Spark can't break the slab.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
         const string ScenePath = "Assets/_Project/Scenes/Test/AbilityRooms.unity";
         const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";
+        const string DummyPrefabPath = "Assets/_Project/Prefabs/Enemies/TrainingDummy.prefab";
+        const string BreakClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 140f; // right edge of the last room
+        const float RoomsEnd = 184f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -57,6 +63,7 @@ namespace Metroidvania.EditorTools
             BuildShieldBraceRoom(level, mats);
             BuildWallClingRoom(level, mats);
             BuildPowerSurgeRoom(level, mats);
+            BuildGroundSlamRoom(level, mats);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -66,7 +73,41 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184).");
+        }
+
+        // ------------------------------------------------------------------ room 4: Ground Slam
+
+        static void BuildGroundSlamRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room4_GroundSlam").transform;
+            room.SetParent(level, false);
+            Material cracked = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_Cracked",
+                new Color(0.62f, 0.5f, 0.36f), TestLevelBuilder.GetOrCreateGridTexture());
+
+            // Two steps up to a raised walkway (2 m each, so Forge can climb them too).
+            TestLevelBuilder.Box(room, "Step", 142f, 146f, 0f, 2f, mats.Wall, Ground);
+            TestLevelBuilder.Box(room, "WalkwayLeft", 146f, 156f, 0f, 4f, mats.Floor, Ground);
+
+            // The cracked slab; under it a tunnel (3 m clearance) runs right, under the wall, out to the goal.
+            GameObject slab = TestLevelBuilder.Box(room, "CrackedSlab", 156f, 160f, 3f, 4f, cracked, Ground);
+            var crackedFloor = slab.AddComponent<Metroidvania.World.CrackedFloor>();
+            var crackedSo = new SerializedObject(crackedFloor);
+            crackedSo.FindProperty("rebuildAfter").floatValue = 6f; // test room only: rebuild for another try
+            crackedSo.FindProperty("breakClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(BreakClipPath);
+            crackedSo.ApplyModifiedPropertiesWithoutUndo();
+            TestLevelBuilder.Box(room, "TunnelRoof", 160f, 178f, 3f, 4f, mats.Floor, Ground);
+            TestLevelBuilder.Box(room, "BlockingWall", 166f, 167f, 4f, RoomTop, mats.Wall, Ground);
+
+            // Something to hit with the shockwave.
+            var dummyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DummyPrefabPath);
+            if (dummyPrefab != null)
+            {
+                var dummy = (GameObject)PrefabUtility.InstantiatePrefab(dummyPrefab);
+                dummy.transform.position = new Vector3(151f, 4f, 0f);
+            }
+
+            TestLevelBuilder.Box(room, "Goal", 180f, 181f, 0f, 2f, mats.OneWay, Ground);
         }
 
         // ------------------------------------------------------------------ room 3: Power Surge

@@ -208,6 +208,79 @@ namespace Metroidvania.EditorTools
             }
         }
 
+        // ------------------------------------------------------------------ Ground Slam
+
+        const string HeavyHitClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Ground Slam: gives Forge the Ground Slam behaviour and a
+        /// shockwave hitbox around his feet (with a placeholder flash). Run Setup Ability Assets first.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Ground Slam")]
+        static void SetupGroundSlam()
+        {
+            var definition = AssetDatabase.LoadAssetAtPath<AbilityDefinition>($"{AbilityDir}/SO_Ability_GroundSlam.asset");
+            if (definition == null || AssetDatabase.LoadAssetAtPath<GameObject>(ForgePath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Tools > Metroidvania > Abilities > Setup Ability Assets first (and Place Forge and Spark).", "OK");
+                return;
+            }
+
+            GameObject root = PrefabUtility.LoadPrefabContents(ForgePath);
+            try
+            {
+                // Shockwave: a wide, low box centred on the feet, so it hits both sides at once.
+                Transform wave = root.transform.Find("SlamShockwave");
+                if (wave == null)
+                {
+                    wave = new GameObject("SlamShockwave").transform;
+                    wave.SetParent(root.transform, false);
+                }
+                if (!wave.TryGetComponent(out Metroidvania.Combat.Hitbox hitbox))
+                    hitbox = wave.gameObject.AddComponent<Metroidvania.Combat.Hitbox>();
+                var hitboxSo = new SerializedObject(hitbox);
+                hitboxSo.FindProperty("team").enumValueIndex = (int)Metroidvania.Combat.Team.Players;
+                hitboxSo.FindProperty("center").vector3Value = new Vector3(0f, 0.6f, 0f);
+                hitboxSo.FindProperty("size").vector3Value = new Vector3(4.4f, 1.2f, 2f);
+                hitboxSo.ApplyModifiedPropertiesWithoutUndo();
+
+                if (wave.Find("Flash") == null)
+                {
+                    GameObject flash = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    flash.name = "Flash";
+                    Object.DestroyImmediate(flash.GetComponent<Collider>());
+                    flash.transform.SetParent(wave, false);
+                    var flashRenderer = flash.GetComponent<MeshRenderer>();
+                    flashRenderer.sharedMaterial = UnlitMaterial("M_SlamShockwave", new Color(1f, 0.85f, 0.55f));
+                    flashRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    flashRenderer.enabled = false;
+                }
+                if (!wave.TryGetComponent(out Metroidvania.Combat.HitboxVisual visual))
+                    visual = wave.gameObject.AddComponent<Metroidvania.Combat.HitboxVisual>();
+                var visualSo = new SerializedObject(visual);
+                visualSo.FindProperty("slash").objectReferenceValue = wave.Find("Flash").GetComponent<Renderer>();
+                visualSo.ApplyModifiedPropertiesWithoutUndo();
+
+                if (!root.TryGetComponent(out GroundSlamAbility ability))
+                    ability = root.AddComponent<GroundSlamAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("shockwave").objectReferenceValue = hitbox;
+                so.FindProperty("targetLayers").intValue = (1 << 0) | (1 << TestLevelBuilder.GroundLayer);
+                so.FindProperty("impactClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(HeavyHitClipPath);
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                PrefabUtility.SaveAsPrefabAsset(root, ForgePath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Forge has Ground Slam (locked until unlocked: use the debug panel). Press Q in the air.");
+        }
+
         static Material UnlitMaterial(string name, Color color)
         {
             const string dir = "Assets/_Project/Art/Materials/Placeholder";

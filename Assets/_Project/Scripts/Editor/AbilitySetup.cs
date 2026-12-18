@@ -103,6 +103,41 @@ namespace Metroidvania.EditorTools
             Debug.Log("[AbilitySetup] Forge has Shield Brace: hold Q (right trigger) on the ground.");
         }
 
+        // ------------------------------------------------------------------ Wall Cling
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Wall Cling: gives Spark the Wall Cling behaviour.
+        /// Run Setup Ability Assets first.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Wall Cling")]
+        static void SetupWallCling()
+        {
+            var definition = AssetDatabase.LoadAssetAtPath<AbilityDefinition>($"{AbilityDir}/SO_Ability_WallCling.asset");
+            if (definition == null || AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Tools > Metroidvania > Abilities > Setup Ability Assets first (and Place Forge and Spark).", "OK");
+                return;
+            }
+
+            GameObject root = PrefabUtility.LoadPrefabContents(SparkPath);
+            try
+            {
+                if (!root.TryGetComponent(out WallClingAbility ability))
+                    ability = root.AddComponent<WallClingAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, SparkPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Spark has Wall Cling: push toward a teal wall in the air, Jump to wall-jump.");
+        }
+
         static Material UnlitMaterial(string name, Color color)
         {
             const string dir = "Assets/_Project/Art/Materials/Placeholder";

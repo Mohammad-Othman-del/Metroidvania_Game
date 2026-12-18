@@ -36,6 +36,12 @@ namespace Metroidvania.Player
         AbilityController abilities;
         PlayerStateId remoteState;
         float braceMoveShare = 0.3f;
+        int wallClingDirection;      // +1 wall on the right, -1 on the left
+        float wallSlideSpeed = 2f;
+        float wallJumpPush = 7f;
+        float wallJumpSteerLock = 0.15f;
+        int pendingWallJump;         // set just before Jump starts from a wall
+        float steerLockTimer;        // ignores steering briefly after a wall jump
         Health health;
         bool hurtPending;
         bool deathPending;
@@ -141,6 +147,45 @@ namespace Metroidvania.Player
 
         internal float BraceMoveShare => braceMoveShare;
 
+        /// <summary>In the air, touching a wall on that side, and not just pushed off a wall.</summary>
+        public bool CanStartWallCling(int wallDirection) =>
+            stateMachine != null && !motor.IsGrounded && steerLockTimer <= 0f && wallDirection != 0
+            && motor.WallDirection == wallDirection
+            && (State == PlayerStateId.Fall || State == PlayerStateId.Jump);
+
+        /// <summary>Starts clinging to the wall on <paramref name="wallDirection"/> (Wall Cling).</summary>
+        public void EnterWallCling(int wallDirection, float slideSpeed, float jumpPush, float jumpSteerLock)
+        {
+            if (!CanStartWallCling(wallDirection))
+                return;
+            wallClingDirection = wallDirection;
+            wallSlideSpeed = slideSpeed;
+            wallJumpPush = jumpPush;
+            wallJumpSteerLock = jumpSteerLock;
+            stateMachine.ChangeState(PlayerStateId.WallCling);
+        }
+
+        internal int WallClingDirection => wallClingDirection;
+
+        /// <summary>Grabbing the wall: stop rising, face away from it, and get the air dodge back.</summary>
+        internal void BeginWallCling()
+        {
+            velocity = Vector2.zero;
+            isJumping = false;
+            Facing = -wallClingDirection;
+            airDodgesUsed = 0;
+        }
+
+        /// <summary>Slides slowly down the wall, pressed against it so contact isn't lost.</summary>
+        internal void WallSlide(float dt)
+        {
+            velocity = new Vector2(wallClingDirection, -wallSlideSpeed);
+            MoveMotor(dt, velocity.y);
+        }
+
+        /// <summary>The next Jump starts as a wall jump away from the current wall.</summary>
+        internal void PrepareWallJump() => pendingWallJump = wallClingDirection;
+
         /// <summary>Sets horizontal speed, e.g. sliding back after a blocked hit.</summary>
         public void Push(float horizontalSpeed) => velocity.x = horizontalSpeed;
 
@@ -201,6 +246,7 @@ namespace Metroidvania.Player
             stateMachine.Add(new DeadState(this));
             stateMachine.Add(new HealState(this));
             stateMachine.Add(new BraceState(this));
+            stateMachine.Add(new WallClingState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);
@@ -269,6 +315,7 @@ namespace Metroidvania.Player
             dodgeBufferTimer -= dt;
             attackBufferTimer -= dt;
             dodgeCooldownTimer -= dt;
+            steerLockTimer -= dt;
 
             if (!wasGrounded && motor.IsGrounded)
                 Landed?.Invoke();
@@ -320,7 +367,8 @@ namespace Metroidvania.Player
         /// <summary>Like <see cref="StandardMovement(in PlayerInputFrame, float)"/>, with run input scaled by <paramref name="moveShare"/> (e.g. slower while attacking).</summary>
         internal void StandardMovement(in PlayerInputFrame frame, float dt, float moveShare)
         {
-            ApplyRun(frame.Move.x * moveShare, dt);
+            if (steerLockTimer <= 0f)
+                ApplyRun(frame.Move.x * moveShare, dt);
             float verticalBefore = velocity.y;
             ApplyGravity(frame.JumpHeld, dt);
             MoveMotor(dt, verticalBefore);
@@ -343,6 +391,14 @@ namespace Metroidvania.Player
         internal void StartJump()
         {
             velocity.y = settings.JumpVelocity;
+            if (pendingWallJump != 0)
+            {
+                // Wall jump: pushed away from the wall, with steering ignored for a moment so the push carries.
+                velocity.x = -pendingWallJump * wallJumpPush;
+                Facing = -pendingWallJump;
+                steerLockTimer = wallJumpSteerLock;
+                pendingWallJump = 0;
+            }
             isJumping = true;
             coyoteTimer = 0f;
             jumpBufferTimer = 0f;

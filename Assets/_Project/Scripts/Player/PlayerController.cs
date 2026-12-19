@@ -46,6 +46,10 @@ namespace Metroidvania.Player
         float slamSpeed = 30f;
         float slamRecovery = 0.3f;
         bool slamPlunging;           // invulnerable while diving down
+        bool airDashAvailable = true; // one Air Dash per airtime; refreshed on landing or grabbing a wall
+        int airDashDirection = 1;
+        float airDashSpeed = 24f;
+        float airDashDuration = 0.3f;
         Health health;
         bool hurtPending;
         bool deathPending;
@@ -214,6 +218,39 @@ namespace Metroidvania.Player
 
         internal void NotifySlamImpact() => SlamImpact?.Invoke();
 
+        /// <summary>In the air (or on a wall) with this airtime's Air Dash still unused.</summary>
+        public bool CanStartAirDash =>
+            stateMachine != null && !motor.IsGrounded && airDashAvailable
+            && (State == PlayerStateId.Jump || State == PlayerStateId.Fall || State == PlayerStateId.WallCling);
+
+        /// <summary>Starts an Air Dash. It replaces this airtime's air dodge, and uses up the dodge press.</summary>
+        public void EnterAirDash(int direction, float speed, float duration)
+        {
+            if (!CanStartAirDash)
+                return;
+            airDashAvailable = false;
+            airDodgesUsed = settings.airDodges;
+            dodgeBufferTimer = 0f;
+            isJumping = false;
+            airDashDirection = direction >= 0 ? 1 : -1;
+            airDashSpeed = speed;
+            airDashDuration = duration;
+            Facing = airDashDirection;
+            stateMachine.ChangeState(PlayerStateId.AirDash);
+        }
+
+        internal float AirDashDuration => airDashDuration;
+
+        /// <summary>Level, fast, no gravity.</summary>
+        internal void AirDashMove(float dt)
+        {
+            velocity = new Vector2(airDashDirection * airDashSpeed, 0f);
+            MoveMotor(dt, 0f);
+        }
+
+        /// <summary>After an Air Dash, keep only normal run speed so it doesn't fling the character on.</summary>
+        internal void EndAirDash() => velocity.x = Mathf.Clamp(velocity.x, -settings.maxRunSpeed, settings.maxRunSpeed);
+
         /// <summary>Grabbing the wall: stop rising, face away from it, and get the air dodge back.</summary>
         internal void BeginWallCling()
         {
@@ -221,6 +258,7 @@ namespace Metroidvania.Player
             isJumping = false;
             Facing = -wallClingDirection;
             airDodgesUsed = 0;
+            airDashAvailable = true;
         }
 
         /// <summary>Slides slowly down the wall, pressed against it so contact isn't lost.</summary>
@@ -295,6 +333,7 @@ namespace Metroidvania.Player
             stateMachine.Add(new BraceState(this));
             stateMachine.Add(new WallClingState(this));
             stateMachine.Add(new SlamState(this));
+            stateMachine.Add(new AirDashState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);
@@ -354,6 +393,7 @@ namespace Metroidvania.Player
             {
                 coyoteTimer = settings.coyoteTime;
                 airDodgesUsed = 0;
+                airDashAvailable = true;
             }
             else
             {

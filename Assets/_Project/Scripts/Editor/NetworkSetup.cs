@@ -370,12 +370,30 @@ namespace Metroidvania.EditorTools
                     go.AddComponent<NetworkObject>();
                 if (!go.TryGetComponent(out NetworkGate _))
                     go.AddComponent<NetworkGate>();
+                if (behaviour is Metroidvania.World.ThrowableCrate)
+                    MakeCrateNetworked(go);
                 gates++;
             }
 
             EditorSceneManager.SaveScene(scene);
             AddToBuildSettings(NetworkAbilityRoomsScene);
             Debug.Log($"[NetworkSetup] Built {NetworkAbilityRoomsScene} with {gates} networked gates. Host plays Forge, the client plays Spark.");
+        }
+
+        /// <summary>Crates move: the host runs their physics and a NetworkTransform shows it to clients.</summary>
+        static void MakeCrateNetworked(GameObject crate)
+        {
+            if (!crate.TryGetComponent(out NetworkTransform transform))
+                transform = crate.AddComponent<NetworkTransform>();
+            transform.AuthorityMode = NetworkTransform.AuthorityModes.Server;
+            transform.SyncPositionX = true;
+            transform.SyncPositionY = true;
+            transform.SyncPositionZ = false;
+            transform.SyncRotAngleX = transform.SyncRotAngleY = transform.SyncRotAngleZ = false;
+            transform.SyncScaleX = transform.SyncScaleY = transform.SyncScaleZ = false;
+            transform.Interpolate = true;
+            if (!crate.TryGetComponent(out NetworkRigidbody _))
+                crate.AddComponent<NetworkRigidbody>(); // clients keep the body kinematic and just follow
         }
 
         // ------------------------------------------------------------------ networked walker

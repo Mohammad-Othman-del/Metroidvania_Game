@@ -33,6 +33,10 @@ namespace Metroidvania.EditorTools
     ///
     /// Room 6, Air Dash: a 13 m gap between two raised platforms. A full jump plus the short air dodge
     /// falls short; a jump plus the Air Dash makes it. Falling in only costs a short climb back.
+    ///
+    /// Room 7, Heavy Throw: a 3.4 m wall Forge can't jump (2.8 m), with a crate in front of it: lift it (E),
+    /// set it down by the wall (Down + E), stand on it and jump. Past the wall, a 6.5 m ledge that only a
+    /// launched partner reaches (online: Forge presses E next to Spark).
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -42,7 +46,7 @@ namespace Metroidvania.EditorTools
         const string BreakClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 300f; // right edge of the last room
+        const float RoomsEnd = 340f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -73,11 +77,13 @@ namespace Metroidvania.EditorTools
             BuildGroundSlamRoom(level, mats);
             BuildGateGallery(level, mats);
             BuildAirDashRoom(level, mats);
+            BuildHeavyThrowRoom(level, mats);
 
-            // Shrines for the two unlockable abilities, just before the rooms that teach them.
+            // Shrines for the unlockable abilities, just before the rooms that teach them.
             PlaceShrine(level, "SO_Ability_PowerSurge", 98f);
             PlaceShrine(level, "SO_Ability_GroundSlam", 139f);
             PlaceShrine(level, "SO_Ability_AirDash", 247.5f);
+            PlaceShrine(level, "SO_Ability_HeavyThrow", 297f);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -87,7 +93,24 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300). Room 7: Heavy Throw (x 300-340).");
+        }
+
+        // ------------------------------------------------------------------ room 7: Heavy Throw
+
+        static void BuildHeavyThrowRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room7_HeavyThrow").transform;
+            room.SetParent(level, false);
+
+            // Teach: Forge jumps 2.8 m, the wall is 3.4 m. On the 1.1 m crate he clears it with room to spare.
+            Place(room, GateSetup.ThrowableCrate, new Vector3(306f, 0f, 0f));
+            TestLevelBuilder.Box(room, "CrateWall", 314f, 320f, 0f, 3.4f, mats.Wall, Ground);
+            TestLevelBuilder.Box(room, "StepBack", 320f, 321.5f, 0f, 1.2f, mats.Wall, Ground); // a way back over, from this side only
+
+            // Co-op: Spark jumps 3.8 m and has no wall to cling to here; a 7 m launch clears the 6.5 m ledge.
+            TestLevelBuilder.Box(room, "LaunchLedge", 330f, RoomsEnd, 0f, 6.5f, mats.Floor, Ground);
+            TestLevelBuilder.Box(room, "Goal", 336f, 337f, 6.5f, 8.5f, mats.OneWay, Ground);
         }
 
         // ------------------------------------------------------------------ room 6: Air Dash

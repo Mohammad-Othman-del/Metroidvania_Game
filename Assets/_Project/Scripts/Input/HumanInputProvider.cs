@@ -11,12 +11,12 @@ namespace Metroidvania.Input
     [DisallowMultipleComponent]
     public class HumanInputProvider : MonoBehaviour, IInputProvider
     {
-        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heal and Ability.")]
+        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heal, Ability and Interact.")]
         [SerializeField] InputActionAsset actions;
 
         InputActionAsset instance;
-        InputAction move, jump, dodge, attack, heal, ability;
-        bool jumpPressed, dodgePressed, attackPressed, abilityPressed;
+        InputAction move, jump, dodge, attack, heal, ability, interact;
+        bool jumpPressed, dodgePressed, attackPressed, abilityPressed, interactPressed;
 
         void Awake()
         {
@@ -36,6 +36,7 @@ namespace Metroidvania.Input
             attack = map.FindAction("Attack", throwIfNotFound: true);
             heal = map.FindAction("Heal", throwIfNotFound: true);
             ability = map.FindAction("Ability", throwIfNotFound: true);
+            interact = map.FindAction("Interact", throwIfNotFound: true);
         }
 
         void OnEnable()
@@ -47,6 +48,7 @@ namespace Metroidvania.Input
             dodge.performed += OnDodge;
             attack.performed += OnAttack;
             ability.performed += OnAbility;
+            interact.performed += OnInteract;
             instance.Enable();
         }
 
@@ -59,8 +61,9 @@ namespace Metroidvania.Input
             dodge.performed -= OnDodge;
             attack.performed -= OnAttack;
             ability.performed -= OnAbility;
+            interact.performed -= OnInteract;
             instance.Disable();
-            jumpPressed = dodgePressed = attackPressed = abilityPressed = false;
+            jumpPressed = dodgePressed = attackPressed = abilityPressed = interactPressed = false;
         }
 
         void OnDestroy()
@@ -73,6 +76,7 @@ namespace Metroidvania.Input
         void OnDodge(InputAction.CallbackContext _) => dodgePressed = true;
         void OnAttack(InputAction.CallbackContext _) => attackPressed = true;
         void OnAbility(InputAction.CallbackContext _) => abilityPressed = true;
+        void OnInteract(InputAction.CallbackContext _) => interactPressed = true;
 
         public PlayerInputFrame ReadInput()
         {
@@ -89,9 +93,10 @@ namespace Metroidvania.Input
                 HealHeld = heal.IsPressed(),
                 AbilityPressed = abilityPressed,
                 AbilityHeld = ability.IsPressed(),
+                InteractPressed = interactPressed,
             };
 
-            jumpPressed = dodgePressed = attackPressed = abilityPressed = false;
+            jumpPressed = dodgePressed = attackPressed = abilityPressed = interactPressed = false;
             return frame;
         }
 

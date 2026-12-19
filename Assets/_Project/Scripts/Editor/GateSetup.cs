@@ -11,7 +11,7 @@ namespace Metroidvania.EditorTools
     /// <summary>
     /// Tools > Metroidvania > Gates > Build Gate Prefabs: the GDD's gate objects as ready-to-place prefabs
     /// in Prefabs/Gates, for building rooms: power node, powered door, ability door, cracked floor,
-    /// steam vent, slam plate, climbable wall. Every prefab's pivot is at its bottom centre, so it sits on
+    /// steam vent, slam plate, climbable wall, ability shrine, throwable crate. Every prefab's pivot is at its bottom centre, so it sits on
     /// the floor where it is dropped. Existing prefabs are kept (so edits to them aren't lost).
     /// </summary>
     public static class GateSetup
@@ -27,11 +27,12 @@ namespace Metroidvania.EditorTools
         public const string SlamPlate = "Gate_SlamPlate";
         public const string ClimbableWall = "Gate_ClimbableWall";
         public const string AbilityShrine = "Gate_AbilityShrine";
+        public const string ThrowableCrate = "Gate_ThrowableCrate";
 
         [MenuItem("Tools/Metroidvania/Gates/Build Gate Prefabs")]
         static void BuildAll()
         {
-            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine })
+            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine, ThrowableCrate })
                 Get(name);
             AssetDatabase.SaveAssets();
             Debug.Log($"[GateSetup] Gate prefabs ready in {GateDir}.");
@@ -55,6 +56,7 @@ namespace Metroidvania.EditorTools
                 SlamPlate => BuildSlamPlate,
                 ClimbableWall => BuildClimbableWall,
                 AbilityShrine => BuildAbilityShrine,
+                ThrowableCrate => BuildThrowableCrate,
                 _ => throw new ArgumentException($"Unknown gate '{name}'"),
             };
 
@@ -184,6 +186,52 @@ namespace Metroidvania.EditorTools
             so.FindProperty("orb").objectReferenceValue = orb.transform;
             so.FindProperty("takeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_unlock.wav");
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>A crate for Forge's Heavy Throw: a physics box players can stand on (Ground layer).</summary>
+        static void BuildThrowableCrate(GameObject root)
+        {
+            var size = new Vector3(1.1f, 1.1f, 1.4f);
+            root.layer = TestLevelBuilder.GroundLayer;
+
+            var body = root.AddComponent<Rigidbody>();
+            body.mass = 20f;
+            body.useGravity = false; // the crate applies its own, stronger gravity
+            body.constraints = RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotation;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+            var box = root.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, size.y * 0.5f, 0f);
+            box.size = size;
+            var grip = new PhysicsMaterial("PM_Crate") { dynamicFriction = 0.9f, staticFriction = 0.9f, bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Maximum, bounceCombine = PhysicsMaterialCombine.Minimum };
+            box.sharedMaterial = GetOrCreateAsset(grip, "Assets/_Project/Art/Materials/Placeholder/PM_Crate.physicMaterial");
+
+            Material wood = TestLevelBuilder.GetOrCreateMaterial("M_Crate", new Color(0.72f, 0.5f, 0.28f), TestLevelBuilder.GetOrCreateGridTexture());
+            Cube(root, "Box", box.center, size, wood, TestLevelBuilder.GroundLayer, Collision.None);
+
+            var audio = root.AddComponent<AudioSource>();
+            audio.playOnAwake = false;
+
+            var crate = root.AddComponent<Metroidvania.World.ThrowableCrate>();
+            var so = new SerializedObject(crate);
+            so.FindProperty("throwClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_swing.wav");
+            so.FindProperty("landClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav");
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        static T GetOrCreateAsset<T>(T fresh, string path) where T : Object
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (existing != null)
+            {
+                Object.DestroyImmediate(fresh);
+                return existing;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            AssetDatabase.CreateAsset(fresh, path);
+            return fresh;
         }
 
         static Material UnlitWhite(string name)

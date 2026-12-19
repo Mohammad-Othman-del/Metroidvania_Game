@@ -31,5 +31,8 @@ namespace Metroidvania.Input
 
         /// <summary>Ability button is currently down (for held abilities like Shield Brace).</summary>
         public bool AbilityHeld;
+
+        /// <summary>Interact was pressed since the previous read (pick up and throw, later benches and levers).</summary>
+        public bool InteractPressed;
     }
 }

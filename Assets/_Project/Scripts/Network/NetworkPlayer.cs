@@ -62,13 +62,22 @@ namespace Metroidvania.Network
                 PointCameraAtMe();
             if (local && abilities != null)
                 abilities.Used += OnAbilityUsed;
+            if (!local)
+                controller.LaunchRequested += OnLaunchRequested;
         }
 
         public override void OnNetworkDespawn()
         {
             if (abilities != null)
                 abilities.Used -= OnAbilityUsed;
+            controller.LaunchRequested -= OnLaunchRequested;
         }
+
+        // Forge launched this character on a machine that only displays it: the owner applies the launch.
+        void OnLaunchRequested(float height) => LaunchRpc(height);
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
+        void LaunchRpc(float height) => controller.Launch(height);
 
         // Show the partner what ability we just used (e.g. Spark's bolt flying). Effects stay on this machine.
         void OnAbilityUsed(AbilityDefinition ability) => AbilityUsedRpc((byte)abilities.IndexOf(ability));

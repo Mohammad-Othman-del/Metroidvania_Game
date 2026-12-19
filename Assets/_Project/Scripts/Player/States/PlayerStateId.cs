@@ -18,5 +18,6 @@ namespace Metroidvania.Player.States
         Brace,
         WallCling,
         Slam,
+        AirDash,
     }
 }

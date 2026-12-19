@@ -30,6 +30,9 @@ namespace Metroidvania.EditorTools
     /// Room 5, gate gallery (built from the Prefabs/Gates prefabs): a Forge door (needs Shield Brace),
     /// a slam plate that opens the next door, a Spark door (needs Power Surge), then a steam vent under a
     /// low ceiling. Doors latch open, so Tab to the other character to continue.
+    ///
+    /// Room 6, Air Dash: a 13 m gap between two raised platforms. A full jump plus the short air dodge
+    /// falls short; a jump plus the Air Dash makes it. Falling in only costs a short climb back.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -39,7 +42,7 @@ namespace Metroidvania.EditorTools
         const string BreakClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 246f; // right edge of the last room
+        const float RoomsEnd = 300f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -69,10 +72,12 @@ namespace Metroidvania.EditorTools
             BuildPowerSurgeRoom(level, mats);
             BuildGroundSlamRoom(level, mats);
             BuildGateGallery(level, mats);
+            BuildAirDashRoom(level, mats);
 
             // Shrines for the two unlockable abilities, just before the rooms that teach them.
             PlaceShrine(level, "SO_Ability_PowerSurge", 98f);
             PlaceShrine(level, "SO_Ability_GroundSlam", 139f);
+            PlaceShrine(level, "SO_Ability_AirDash", 247.5f);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -82,7 +87,22 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300).");
+        }
+
+        // ------------------------------------------------------------------ room 6: Air Dash
+
+        static void BuildAirDashRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room6_AirDash").transform;
+            room.SetParent(level, false);
+
+            // Spark's full jump carries about 7.6 m and the air dodge about 4 m more: not enough for 13 m.
+            // The Air Dash adds about 7.2 m, which is. The 3 m platforms let a fall be climbed back from.
+            const float platformTop = 3f, gapStart = 254f, gapEnd = 267f;
+            TestLevelBuilder.Box(room, "TakeOffPlatform", 250f, gapStart, 0f, platformTop, mats.Floor, Ground);
+            TestLevelBuilder.Box(room, "LandingPlatform", gapEnd, 294f, 0f, platformTop, mats.Floor, Ground);
+            TestLevelBuilder.Box(room, "Goal", 290f, 291f, platformTop, platformTop + 2f, mats.OneWay, Ground);
         }
 
         // ------------------------------------------------------------------ room 5: gate gallery

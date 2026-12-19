@@ -30,9 +30,12 @@ namespace Metroidvania.EditorTools
             AbilityDefinition powerSurge = GetOrCreate("PowerSurge", "power_surge", "Power Surge", CharacterSlot.Spark, false, 0.8f,
                 "Electric bolt that powers circuits at range: doors, lifts, conveyors. Co-op: power a machine while Forge pushes the load.");
 
+            AbilityDefinition airDash = AirDashDefinition();
+            AbilityDefinition heavyThrow = HeavyThrowDefinition();
+
             ConfigureCharacter(TestPlayerSetup.PrefabPath, CharacterSlot.None);
-            ConfigureCharacter(ForgePath, CharacterSlot.Forge, shieldBrace, groundSlam);
-            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge);
+            ConfigureCharacter(ForgePath, CharacterSlot.Forge, shieldBrace, groundSlam, heavyThrow);
+            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash);
 
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam. Spark: Wall Cling, Power Surge.");
@@ -291,6 +294,99 @@ namespace Metroidvania.EditorTools
             Directory.CreateDirectory(dir);
             mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             mat.SetColor("_BaseColor", color);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        // The two abilities beyond the slice (GDD Phase 11, built early).
+        static AbilityDefinition AirDashDefinition() => GetOrCreate("AirDash", "air_dash", "Air Dash", CharacterSlot.Spark, false, 0f,
+            "One long dash through the air per jump (press Dodge in the air). Crosses wide gaps. Co-op: Spark crosses first and opens a switch for Forge.");
+
+        static AbilityDefinition HeavyThrowDefinition() => GetOrCreate("HeavyThrow", "heavy_throw", "Heavy Throw", CharacterSlot.Forge, false, 0.3f,
+            "Lift and throw crates, or launch Spark high into the air (Interact). Reaches high ledges. Co-op: launch Spark to a ledge, Spark opens the way back.");
+
+        /// <summary>Adds an ability to a character's list if it isn't there yet.</summary>
+        static void AddAbilityToCharacter(GameObject root, AbilityDefinition ability)
+        {
+            var controller = root.GetComponent<AbilityController>();
+            if (controller == null || controller.Has(ability))
+                return;
+            var so = new SerializedObject(controller);
+            SerializedProperty list = so.FindProperty("abilities");
+            list.arraySize++;
+            list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = ability;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ------------------------------------------------------------------ Air Dash
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Air Dash: creates the Air Dash asset and gives Spark the
+        /// ability and an afterimage trail. Press Dodge in the air once it's unlocked.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Air Dash")]
+        static void SetupAirDash()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Place Forge and Spark and Setup Ability Assets first.", "OK");
+                return;
+            }
+            AbilityDefinition definition = AirDashDefinition();
+
+            GameObject root = PrefabUtility.LoadPrefabContents(SparkPath);
+            try
+            {
+                AddAbilityToCharacter(root, definition);
+
+                Transform trailTransform = root.transform.Find("DashTrail");
+                if (trailTransform == null)
+                {
+                    trailTransform = new GameObject("DashTrail").transform;
+                    trailTransform.SetParent(root.transform, false);
+                    trailTransform.localPosition = new Vector3(0f, 0.9f, 0f);
+                }
+                if (!trailTransform.TryGetComponent(out TrailRenderer trail))
+                    trail = trailTransform.gameObject.AddComponent<TrailRenderer>();
+                trail.time = 0.22f;
+                trail.startWidth = 0.9f;
+                trail.endWidth = 0f;
+                trail.minVertexDistance = 0.05f;
+                trail.emitting = false;
+                trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                trail.startColor = new Color(0.4f, 0.95f, 1f, 0.8f);
+                trail.endColor = new Color(0.4f, 0.95f, 1f, 0f);
+                trail.sharedMaterial = ParticleMaterial("M_DashTrail");
+
+                if (!root.TryGetComponent(out AirDashAbility ability))
+                    ability = root.AddComponent<AirDashAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("trail").objectReferenceValue = trail;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                PrefabUtility.SaveAsPrefabAsset(root, SparkPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Spark has Air Dash (locked until its shrine): press Dodge in the air.");
+        }
+
+        /// <summary>A material that shows vertex colours (for trails and similar effects).</summary>
+        static Material ParticleMaterial(string name)
+        {
+            const string dir = "Assets/_Project/Art/Materials/Placeholder";
+            string path = $"{dir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null)
+                return mat;
+            Directory.CreateDirectory(dir);
+            mat = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+            mat.SetColor("_BaseColor", Color.white);
             AssetDatabase.CreateAsset(mat, path);
             return mat;
         }

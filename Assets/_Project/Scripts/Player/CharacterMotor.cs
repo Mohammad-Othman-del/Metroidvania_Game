@@ -74,6 +74,13 @@ namespace Metroidvania.Player
             transform.position = GameplayPlane.Project(transform.position);
         }
 
+        /// <summary>Counts as airborne right away (e.g. launched upward), until the next ground probe finds ground.</summary>
+        public void Unground()
+        {
+            IsGrounded = false;
+            IsOnOneWayPlatform = false;
+        }
+
         /// <summary>Ignore one-way platforms for a moment so the character falls through.</summary>
         public void DropThrough(float duration)
         {

@@ -38,7 +38,7 @@ namespace Metroidvania.EditorTools
             ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash);
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam. Spark: Wall Cling, Power Surge.");
+            Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam, Heavy Throw. Spark: Wall Cling, Power Surge, Air Dash.");
         }
 
         // ------------------------------------------------------------------ Shield Brace
@@ -374,6 +374,64 @@ namespace Metroidvania.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Spark has Air Dash (locked until its shrine): press Dodge in the air.");
+        }
+
+        // ------------------------------------------------------------------ Heavy Throw
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Heavy Throw: creates the Heavy Throw asset and gives Forge the
+        /// ability and the crate shown over his head while carrying. Press Interact (E) once it's unlocked.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Heavy Throw")]
+        static void SetupHeavyThrow()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(ForgePath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Place Forge and Spark and Setup Ability Assets first.", "OK");
+                return;
+            }
+            AbilityDefinition definition = HeavyThrowDefinition();
+
+            GameObject root = PrefabUtility.LoadPrefabContents(ForgePath);
+            try
+            {
+                AddAbilityToCharacter(root, definition);
+
+                // The carried crate: a plain box over his head (not mirrored, so it sits on the Forge root).
+                float height = root.GetComponent<CapsuleCollider>().height;
+                var size = new Vector3(1.1f, 1.1f, 1.4f);
+                Transform held = root.transform.Find("HeldCrate");
+                if (held == null)
+                {
+                    GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    box.name = "HeldCrate";
+                    Object.DestroyImmediate(box.GetComponent<Collider>());
+                    box.transform.SetParent(root.transform, false);
+                    box.GetComponent<MeshRenderer>().sharedMaterial = TestLevelBuilder.GetOrCreateMaterial("M_Crate",
+                        new Color(0.72f, 0.5f, 0.28f), TestLevelBuilder.GetOrCreateGridTexture());
+                    held = box.transform;
+                }
+                held.localPosition = new Vector3(0f, height + 0.1f + size.y * 0.5f, 0f);
+                held.localScale = size;
+                held.gameObject.SetActive(false);
+
+                if (!root.TryGetComponent(out HeavyThrowAbility ability))
+                    ability = root.AddComponent<HeavyThrowAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("heldVisual").objectReferenceValue = held.gameObject;
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                PrefabUtility.SaveAsPrefabAsset(root, ForgePath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            GateSetup.Get(GateSetup.ThrowableCrate);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Forge has Heavy Throw (locked until its shrine): press E next to a crate, or next to Spark online.");
         }
 
         /// <summary>A material that shows vertex colours (for trails and similar effects).</summary>

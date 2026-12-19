@@ -146,7 +146,7 @@ namespace Metroidvania.Player
 
         /// <summary>Standing on the ground and free to raise a shield.</summary>
         public bool CanStartBrace =>
-            stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+            stateMachine != null && !HandsBusy && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
 
         /// <summary>Starts bracing (Shield Brace), moving at <paramref name="moveShare"/> of run speed.</summary>
         public void EnterBrace(float moveShare)
@@ -184,7 +184,7 @@ namespace Metroidvania.Player
 
         /// <summary>In the air and free to start a Ground Slam.</summary>
         public bool CanStartSlam =>
-            stateMachine != null && !motor.IsGrounded && (State == PlayerStateId.Jump || State == PlayerStateId.Fall);
+            stateMachine != null && !HandsBusy && !motor.IsGrounded && (State == PlayerStateId.Jump || State == PlayerStateId.Fall);
 
         /// <summary>Starts a Ground Slam: hang for <paramref name="windup"/>, then dive at <paramref name="speed"/>.</summary>
         public void EnterSlam(float windup, float speed, float recovery)
@@ -422,7 +422,41 @@ namespace Metroidvania.Player
 
         internal PlayerCombat Combat => combat;
 
-        internal bool AttackRequested => attackBufferTimer > 0f && combat != null && combat.CanAttack;
+        internal bool AttackRequested => attackBufferTimer > 0f && combat != null && combat.CanAttack && !HandsBusy;
+
+        /// <summary>Carrying something (Heavy Throw): no attacking, bracing or slamming.</summary>
+        public bool HandsBusy { get; set; }
+
+        /// <summary>Scales run speed, e.g. slower while carrying a crate. 1 = normal.</summary>
+        public float MoveMultiplier { get; set; } = 1f;
+
+        /// <summary>
+        /// Raised on a copy that isn't controlled here when someone launches it, with the height in metres.
+        /// Online, NetworkPlayer sends it to the machine that controls the character.
+        /// </summary>
+        public event Action<float> LaunchRequested;
+
+        /// <summary>Throws this character straight up (Forge's Heavy Throw on Spark). Works on remote copies too.</summary>
+        public void RequestLaunch(float height)
+        {
+            if (isActiveAndEnabled)
+                Launch(height);
+            else
+                LaunchRequested?.Invoke(height);
+        }
+
+        /// <summary>Launches this character so its feet rise about <paramref name="height"/> metres. Controlling machine only.</summary>
+        public void Launch(float height)
+        {
+            if (stateMachine == null || State == PlayerStateId.Dead || height <= 0f)
+                return;
+            velocity = new Vector2(0f, Mathf.Sqrt(2f * settings.Gravity * height));
+            isJumping = false; // full height: letting go of Jump doesn't cut a launch short
+            coyoteTimer = 0f;
+            motor.Unground(); // so Fall doesn't count the launch as a landing on the first step
+            if (State != PlayerStateId.Fall)
+                stateMachine.ChangeState(PlayerStateId.Fall);
+        }
 
         internal void ConsumeAttackRequest() => attackBufferTimer = 0f;
 
@@ -567,7 +601,7 @@ namespace Metroidvania.Player
 
         void ApplyRun(float moveX, float dt)
         {
-            float target = Mathf.Abs(moveX) > MoveDeadzone ? moveX * settings.maxRunSpeed : 0f;
+            float target = Mathf.Abs(moveX) > MoveDeadzone ? moveX * settings.maxRunSpeed * MoveMultiplier : 0f;
             bool grounded = motor.IsGrounded;
 
             float rate;

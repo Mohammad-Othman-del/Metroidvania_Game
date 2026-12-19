@@ -17,7 +17,8 @@ namespace Metroidvania.EditorTools
     /// too long to dodge through: Forge braces and walks through. Past it, a walker to block (twist:
     /// its attacks only bounce off the front of the shield).
     ///
-    /// Room 2, Wall Cling: a 10 m ledge reachable only through a shaft of marked (teal) walls.
+    /// Room 2, Wall Cling: a 10 m ledge reachable only through a shaft of marked (teal) walls. A tunnel runs
+    /// under both walls so Forge can continue (online he can't Tab past).
     /// Spark climbs it by clinging and wall-jumping; Forge can't, which sets up later co-op puzzles.
     ///
     /// Room 3, Power Surge: a power node at the entrance and a powered door 14 m further on that stays
@@ -32,7 +33,8 @@ namespace Metroidvania.EditorTools
     /// low ceiling. Doors latch open, so Tab to the other character to continue.
     ///
     /// Room 6, Air Dash: a 13 m gap between two raised platforms. A full jump plus the short air dodge
-    /// falls short; a jump plus the Air Dash makes it. Falling in only costs a short climb back.
+    /// falls short; a jump plus the Air Dash makes it. Falling in only costs a short climb back, which Forge
+    /// uses to cross.
     ///
     /// Room 7, Heavy Throw: a 3.4 m wall Forge can't jump (2.8 m), with a crate in front of it: lift it (E),
     /// set it down by the wall (Down + E), stand on it and jump. Past the wall, a 6.5 m ledge that only a
@@ -121,8 +123,9 @@ namespace Metroidvania.EditorTools
             room.SetParent(level, false);
 
             // Spark's full jump carries about 7.6 m and the air dodge about 4 m more: not enough for 13 m.
-            // The Air Dash adds about 7.2 m, which is. The 3 m platforms let a fall be climbed back from.
-            const float platformTop = 3f, gapStart = 254f, gapEnd = 267f;
+            // The Air Dash adds about 7.2 m, which is. The platforms are low enough (2.4 m) for Forge (2.8 m
+            // jump) to climb, so he can walk through the gap and on to the next room.
+            const float platformTop = 2.4f, gapStart = 254f, gapEnd = 267f;
             TestLevelBuilder.Box(room, "TakeOffPlatform", 250f, gapStart, 0f, platformTop, mats.Floor, Ground);
             TestLevelBuilder.Box(room, "LandingPlatform", gapEnd, 294f, 0f, platformTop, mats.Floor, Ground);
             TestLevelBuilder.Box(room, "Goal", 290f, 291f, platformTop, platformTop + 2f, mats.OneWay, Ground);
@@ -284,8 +287,11 @@ namespace Metroidvania.EditorTools
 
             // Teach: a 10 m ledge (Spark jumps 3.8 m, Forge 2.8 m) with a 3 m shaft of marked walls before it.
             // The ledge's left face is one side of the shaft; a taller marked wall is the other.
-            GameObject shaftWall = TestLevelBuilder.Box(room, "ShaftWall_Climbable", 70f, 71f, 0f, 12f, climbable, Ground);
-            GameObject ledge = TestLevelBuilder.Box(room, "Ledge_Climbable", 74f, 96f, 0f, 10f, climbable, Ground);
+            // Both start 3 m up, leaving a tunnel along the floor so Forge can walk on underneath (online
+            // there is no Tab to skip him past). Spark can still jump up into the shaft or onto either wall.
+            const float tunnel = 3f;
+            GameObject shaftWall = TestLevelBuilder.Box(room, "ShaftWall_Climbable", 70f, 71f, tunnel, 12f, climbable, Ground);
+            GameObject ledge = TestLevelBuilder.Box(room, "Ledge_Climbable", 74f, 96f, tunnel, 10f, climbable, Ground);
             shaftWall.AddComponent<Metroidvania.World.ClimbableSurface>();
             ledge.AddComponent<Metroidvania.World.ClimbableSurface>();
 

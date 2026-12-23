@@ -28,6 +28,8 @@ namespace Metroidvania.Player
         [SerializeField] MovementSettings settings;
         [Tooltip("Child holding the visuals. It is mirrored on X to face the movement direction.")]
         [SerializeField] Transform visual;
+        [Tooltip("For 3D character models: turn the visuals around (180° on Y) instead of mirroring them, so the model's left and right hands stay the same.")]
+        [SerializeField] bool turnToFace;
 
         CharacterMotor motor;
         IInputProvider input;
@@ -658,7 +660,13 @@ namespace Metroidvania.Player
             if (visual == null)
                 return;
             Vector3 scale = visual.localScale;
-            scale.x = Mathf.Abs(scale.x) * Facing;
+            if (turnToFace)
+            {
+                scale.x = Mathf.Abs(scale.x);
+                visual.localRotation = Quaternion.Euler(0f, Facing > 0 ? 0f : 180f, 0f);
+            }
+            else
+                scale.x = Mathf.Abs(scale.x) * Facing;
             visual.localScale = scale;
         }
 

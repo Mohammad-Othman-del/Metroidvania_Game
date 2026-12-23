@@ -240,9 +240,7 @@ namespace Metroidvania.EditorTools
                 }
 
                 SyncHurtbox(root);
-                AddHitFlash(root, true,
-                    root.transform.Find("Visual/Body")?.GetComponent<Renderer>(),
-                    root.transform.Find("Visual/FacingIndicator")?.GetComponent<Renderer>());
+                AddHitFlash(root, true, CharacterRenderers(root));
 
                 PrefabUtility.SaveAsPrefabAsset(root, path);
                 return added;
@@ -281,7 +279,7 @@ namespace Metroidvania.EditorTools
         }
 
         /// <summary>Creates or resizes the Hurtbox child to match the character's movement capsule.</summary>
-        static void SyncHurtbox(GameObject root)
+        internal static void SyncHurtbox(GameObject root)
         {
             var body = root.GetComponent<CapsuleCollider>();
             Transform hurtboxTransform = root.transform.Find("Hurtbox");
@@ -307,7 +305,23 @@ namespace Metroidvania.EditorTools
         /// Adds (or updates) HitFlash. Also removes the old InvulnerabilityBlink, whose script was
         /// replaced by HitFlash and now shows up as a missing script.
         /// </summary>
-        static void AddHitFlash(GameObject root, bool blinkWhileInvulnerable, params Renderer[] renderers)
+        /// <summary>
+        /// The renderers that show a character's body: everything visible under Visual (the placeholder
+        /// capsule, or a 3D model once one replaces it). The electric arc effect is left out.
+        /// </summary>
+        internal static Renderer[] CharacterRenderers(GameObject root)
+        {
+            Transform visual = root.transform.Find("Visual");
+            if (visual == null)
+                return new Renderer[0];
+            var list = new System.Collections.Generic.List<Renderer>();
+            foreach (Renderer r in visual.GetComponentsInChildren<Renderer>(false))
+                if (r.gameObject.name != "Arc_Mesh")
+                    list.Add(r);
+            return list.ToArray();
+        }
+
+        internal static void AddHitFlash(GameObject root, bool blinkWhileInvulnerable, params Renderer[] renderers)
         {
             GameObjectUtility.RemoveMonoBehavioursWithMissingScript(root);
 
@@ -409,8 +423,7 @@ namespace Metroidvania.EditorTools
                     return;
                 }
                 AddHitFlash(root, true,
-                    root.transform.Find("Visual/Body")?.GetComponent<Renderer>(),
-                    root.transform.Find("Visual/FacingIndicator")?.GetComponent<Renderer>());
+                    CharacterRenderers(root));
                 PrefabUtility.SaveAsPrefabAsset(root, path);
             }
             finally

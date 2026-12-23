@@ -62,7 +62,7 @@ namespace Metroidvania.EditorTools
         {
             Name = "Spark",
             Radius = 0.35f,
-            Height = 1.8f,
+            Height = 1.9f, // matches the 3D model (Art/Characters/Spark)
             Color = new Color(0.3f, 0.9f, 1f),
             Tune = s =>
             {

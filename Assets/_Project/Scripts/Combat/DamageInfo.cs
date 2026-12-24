@@ -23,13 +23,21 @@ namespace Metroidvania.Combat
         /// <summary>Root object of the attacker (may be null for hazards).</summary>
         public readonly GameObject Source;
 
-        public DamageInfo(int amount, Vector2 direction, float knockback, Team sourceTeam, GameObject source)
+        /// <summary>
+        /// The player attack that caused it, for its own hit-stop, shake and sound (null for enemies, hazards
+        /// and, for now, hits shown from the network).
+        /// </summary>
+        public readonly AttackDefinition Attack;
+
+        public DamageInfo(int amount, Vector2 direction, float knockback, Team sourceTeam, GameObject source,
+            AttackDefinition attack = null)
         {
             Amount = amount;
             Direction = direction;
             Knockback = knockback;
             SourceTeam = sourceTeam;
             Source = source;
+            Attack = attack;
         }
 
         public override string ToString() =>

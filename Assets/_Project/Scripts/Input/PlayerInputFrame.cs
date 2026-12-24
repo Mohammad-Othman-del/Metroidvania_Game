@@ -20,8 +20,17 @@ namespace Metroidvania.Input
         /// <summary>Dodge was pressed since the previous read.</summary>
         public bool DodgePressed;
 
-        /// <summary>Attack was pressed since the previous read.</summary>
+        /// <summary>Light attack was pressed since the previous read (the Attack button).</summary>
         public bool AttackPressed;
+
+        /// <summary>Heavy attack was pressed since the previous read.</summary>
+        public bool HeavyPressed;
+
+        /// <summary>
+        /// Up is held (W, up arrow, stick or D-pad up), now or at the moment Heavy was pressed, so a quick
+        /// W+H is never missed. Up + Heavy on the ground is the launcher.
+        /// </summary>
+        public bool UpHeld;
 
         /// <summary>Heal button is currently down (healing is a hold).</summary>
         public bool HealHeld;

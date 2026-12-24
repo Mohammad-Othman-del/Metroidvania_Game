@@ -74,14 +74,20 @@ namespace Metroidvania.Combat
             bool iGotHurt = playerHurt && DamageSystem.IsLocallyControlled(target.OwnerObject);
             int extra = Mathf.Max(0, info.Amount - 1);
 
-            Freeze(iGotHurt ? settings.hitStopPlayerHurt : settings.hitStop + extra * settings.hitStopPerExtraDamage);
-            Shake(info.Direction, iGotHurt ? settings.shakePlayerHurt : settings.shake + extra * settings.shakePerExtraDamage);
+            // A player attack can set its own hit-stop and shake (heavies, finishers, the slam); -1 = the shared values.
+            AttackDefinition attack = info.Attack;
+            float hitStop = attack != null && attack.hitStop >= 0f ? attack.hitStop : settings.hitStop + extra * settings.hitStopPerExtraDamage;
+            float shake = attack != null && attack.cameraShake >= 0f ? attack.cameraShake : settings.shake + extra * settings.shakePerExtraDamage;
+            Freeze(iGotHurt ? settings.hitStopPlayerHurt : hitStop);
+            Shake(info.Direction, iGotHurt ? settings.shakePlayerHurt : shake);
 
             Vector3 point = HitPoint(target, info.Direction);
             int count = settings.sparkCount + extra * settings.sparkCountPerExtraDamage;
             EmitSparks(point, info.Direction, playerHurt ? settings.playerHurtSparkColor : settings.sparkColor, count);
 
-            AudioClip clip = playerHurt ? settings.playerHurtClip : extra > 0 ? settings.heavyHitClip : settings.hitClip;
+            AudioClip clip = playerHurt ? settings.playerHurtClip
+                : attack != null && attack.hitClip != null ? attack.hitClip
+                : extra > 0 ? settings.heavyHitClip : settings.hitClip;
             PlaySound(clip, settings.volume, 1f);
         }
 
@@ -94,6 +100,24 @@ namespace Metroidvania.Combat
             PlaySound(settings.blockClip, settings.volume, 1f);
         }
 
+        /// <summary>
+        /// The air slam hitting the floor: strong hit-stop and shake (the attack's own, or the strongest shared
+        /// values), dust both ways along the floor and a heavy thud. Plays even if it hit nothing.
+        /// </summary>
+        public void PlaySlamLanding(Vector3 feet, AttackDefinition attack, bool freeze)
+        {
+            float shake = attack != null && attack.cameraShake >= 0f ? attack.cameraShake : settings.shakePlayerHurt;
+            if (freeze) // the attacker's own slam; a partner's slam only shakes a little
+                Freeze(attack != null && attack.hitStop >= 0f ? attack.hitStop : settings.maxHitStop);
+            Shake(Vector2.zero, freeze ? shake : shake * 0.4f);
+            var dust = new Color(0.75f, 0.7f, 0.62f);
+            Vector3 point = feet + Vector3.up * 0.1f;
+            EmitSparks(point, Vector2.right, dust, settings.sparkCount);
+            EmitSparks(point, Vector2.left, dust, settings.sparkCount);
+            AudioClip clip = attack != null && attack.hitClip != null ? attack.hitClip : settings.heavyHitClip;
+            PlaySound(clip, settings.volume, 0.75f);
+        }
+
         /// <summary>A camera kick of the given strength (scaled by the shake setting), e.g. a Ground Slam landing.</summary>
         public void ShakeCamera(float strength) => Shake(Vector2.zero, strength);
 
@@ -104,11 +128,16 @@ namespace Metroidvania.Combat
         /// <summary>A one-off sound through the same 2D audio as hits (e.g. an ability firing).</summary>
         public void PlaySfx(AudioClip clip, float volume = 0.8f, float pitch = 1f) => PlaySound(clip, volume, pitch);
 
-        /// <summary>Whoosh when an attack starts. Heavier attacks sound lower.</summary>
+        /// <summary>
+        /// Whoosh when an attack starts: the attack's own sound if it has one. Longer wind-ups (heavies,
+        /// finishers) sound lower, quick lights higher.
+        /// </summary>
         public void PlaySwing(AttackDefinition attack)
         {
-            float pitch = attack != null && attack.damage > 1 ? 0.8f : 1.1f;
-            PlaySound(settings.swingClip, settings.swingVolume, pitch);
+            float windUp = attack != null ? attack.startup : 0.1f;
+            float pitch = Mathf.Lerp(1.15f, 0.72f, Mathf.InverseLerp(0.06f, 0.35f, windUp));
+            AudioClip clip = attack != null && attack.swingClip != null ? attack.swingClip : settings.swingClip;
+            PlaySound(clip, settings.swingVolume, pitch);
         }
 
         // ------------------------------------------------------------------ effects

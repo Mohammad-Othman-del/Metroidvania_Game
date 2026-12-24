@@ -6,6 +6,7 @@ namespace Metroidvania.Combat
     /// One attack's data (GDD section 7: attack data lives in ScriptableObjects).
     /// Timings follow the startup / active / recovery model from the GDD timing table:
     /// startup = wind-up before it can hit, active = the hitbox is on, recovery = the opening after.
+    /// Combos (<see cref="ComboDefinition"/>) chain these; several combo steps can share one attack.
     /// </summary>
     [CreateAssetMenu(menuName = "Metroidvania/Attack Definition", fileName = "SO_Attack_New")]
     public class AttackDefinition : ScriptableObject
@@ -37,6 +38,43 @@ namespace Metroidvania.Combat
         public bool dodgeCancelsRecovery = true;
         public bool jumpCancelsRecovery = true;
 
+        [Header("Combo behaviour")]
+        [Tooltip("What the attack does beyond hitting: Normal, Launcher (W+H), AirHold (air lights keep both up), "
+                 + "AirKnockAway (air finisher), AirSlam (H in the air).")]
+        public AttackKind kind = AttackKind.Normal;
+        [Tooltip("Metres the attacker steps forward during the wind-up (stops at walls, ledges and enemies). 0 = planted.")]
+        [Min(0f)] public float forwardStep;
+        [Tooltip("Upward push in m/s added to the knockback (air finisher, for example). Launches and holds ignore it.")]
+        [Min(0f)] public float knockbackUp;
+
+        [Header("Feel (-1 = use the shared SO_HitFeedback values)")]
+        [Tooltip("Seconds the game freezes when this attack lands.")]
+        public float hitStop = -1f;
+        [Tooltip("Camera shake strength when this attack lands.")]
+        public float cameraShake = -1f;
+        [Tooltip("Played when the swing starts. Empty = the shared swing sound.")]
+        public AudioClip swingClip;
+        [Tooltip("Played when it lands. Empty = the shared hit sound.")]
+        public AudioClip hitClip;
+
+        [Header("Animation")]
+        [Tooltip("Clip played for this attack. Its speed is fitted to the timings above; gameplay never waits on it. "
+                 + "Air Slam uses <name>_Start, <name>_Loop and <name>_Land.")]
+        public string animationClip = "";
+
         public float TotalTime => startup + active + recovery;
+
+        /// <summary>Hits that stay in the air with the target (air lights, launcher rise).</summary>
+        public bool IsAirHold => kind == AttackKind.AirHold;
+    }
+
+    /// <summary>What an attack does beyond dealing damage. Kept small on purpose; behaviour lives in code, numbers in assets.</summary>
+    public enum AttackKind : byte
+    {
+        Normal,
+        Launcher,     // ground W+H: throws a launchable enemy up and rises with it
+        AirHold,      // air light: on a hit, attacker and target stop falling for the combo window
+        AirKnockAway, // air finisher: knocks the target away, then both fall
+        AirSlam,      // air H: drives straight down to the ground, carrying hit enemies
     }
 }

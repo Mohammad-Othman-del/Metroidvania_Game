@@ -220,8 +220,26 @@ namespace Metroidvania.UI
                 GUILayout.EndHorizontal();
             }
 
+            if (player.ComboRunner != null)
+                DrawCombo(player.ComboRunner);
+
             if (player.TryGetComponent(out AbilityController abilities))
                 DrawAbilities(abilities);
+        }
+
+        /// <summary>What the combo system is doing right now (read-only; tuning sliders come with the full combo panel).</summary>
+        void DrawCombo(ComboRunner combo)
+        {
+            Header("Combo");
+            string current = combo.Current != null
+                ? $"{combo.Current.id}  ({combo.Current.attack.name}, {combo.Phase}, {combo.AttackTime:0.00}s)"
+                : "none";
+            GUILayout.Label($"Playing: {current}", labelStyle);
+            GUILayout.Label($"Combo so far: {(combo.ComboString.Length > 0 ? combo.ComboString : "-")}    " +
+                            $"Stored press: {(combo.StoredPress.HasValue ? combo.StoredPress.Value.ToString() : "-")}", labelStyle);
+            GUILayout.Label($"Window left: {combo.WindowLeft:0.00}s    Last completed: {(combo.LastCompleted.Length > 0 ? combo.LastCompleted : "-")}", labelStyle);
+            GUILayout.Label($"Air floats left: {combo.FloatsLeft}/{combo.Tuning.maxAirFloats}" +
+                            $"{(combo.IsHolding ? "   (holding)" : "")}{(combo.AirAttacksLocked ? "   (no air attacks until landing)" : "")}", labelStyle);
         }
 
         /// <summary>Lock / unlock and test-fire this character's abilities.</summary>

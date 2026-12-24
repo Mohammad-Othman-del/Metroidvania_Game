@@ -7,16 +7,20 @@ namespace Metroidvania.Input
     /// Reads keyboard and gamepad through the Input System's PlayerControls asset.
     /// Button presses are latched by callbacks, so a press is never lost even if the controller
     /// reads input less often than once per frame (for example from FixedUpdate).
+    /// Whether up was held is also captured at the moment Heavy is pressed (for the launcher, W+H).
     /// </summary>
     [DisallowMultipleComponent]
     public class HumanInputProvider : MonoBehaviour, IInputProvider
     {
-        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heal, Ability and Interact.")]
+        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heavy, Heal, Ability and Interact.")]
         [SerializeField] InputActionAsset actions;
 
         InputActionAsset instance;
-        InputAction move, jump, dodge, attack, heal, ability, interact;
-        bool jumpPressed, dodgePressed, attackPressed, abilityPressed, interactPressed;
+        const float UpThreshold = 0.5f; // how far up the stick must be for "up held"
+
+        InputAction move, jump, dodge, attack, heavy, heal, ability, interact;
+        bool jumpPressed, dodgePressed, attackPressed, heavyPressed, abilityPressed, interactPressed;
+        bool upAtHeavyPress;
 
         void Awake()
         {
@@ -34,6 +38,7 @@ namespace Metroidvania.Input
             jump = map.FindAction("Jump", throwIfNotFound: true);
             dodge = map.FindAction("Dodge", throwIfNotFound: true);
             attack = map.FindAction("Attack", throwIfNotFound: true);
+            heavy = map.FindAction("Heavy", throwIfNotFound: true);
             heal = map.FindAction("Heal", throwIfNotFound: true);
             ability = map.FindAction("Ability", throwIfNotFound: true);
             interact = map.FindAction("Interact", throwIfNotFound: true);
@@ -47,6 +52,7 @@ namespace Metroidvania.Input
             jump.performed += OnJump;
             dodge.performed += OnDodge;
             attack.performed += OnAttack;
+            heavy.performed += OnHeavy;
             ability.performed += OnAbility;
             interact.performed += OnInteract;
             instance.Enable();
@@ -60,10 +66,12 @@ namespace Metroidvania.Input
             jump.performed -= OnJump;
             dodge.performed -= OnDodge;
             attack.performed -= OnAttack;
+            heavy.performed -= OnHeavy;
             ability.performed -= OnAbility;
             interact.performed -= OnInteract;
             instance.Disable();
-            jumpPressed = dodgePressed = attackPressed = abilityPressed = interactPressed = false;
+            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = interactPressed = false;
+            upAtHeavyPress = false;
         }
 
         void OnDestroy()
@@ -75,6 +83,13 @@ namespace Metroidvania.Input
         void OnJump(InputAction.CallbackContext _) => jumpPressed = true;
         void OnDodge(InputAction.CallbackContext _) => dodgePressed = true;
         void OnAttack(InputAction.CallbackContext _) => attackPressed = true;
+
+        void OnHeavy(InputAction.CallbackContext _)
+        {
+            heavyPressed = true;
+            upAtHeavyPress = move.ReadValue<Vector2>().y > UpThreshold;
+        }
+
         void OnAbility(InputAction.CallbackContext _) => abilityPressed = true;
         void OnInteract(InputAction.CallbackContext _) => interactPressed = true;
 
@@ -83,20 +98,24 @@ namespace Metroidvania.Input
             if (!isActiveAndEnabled)
                 return default;
 
+            Vector2 moveValue = move.ReadValue<Vector2>();
             var frame = new PlayerInputFrame
             {
-                Move = move.ReadValue<Vector2>(),
+                Move = moveValue,
                 JumpHeld = jump.IsPressed(),
                 JumpPressed = jumpPressed,
                 DodgePressed = dodgePressed,
                 AttackPressed = attackPressed,
+                HeavyPressed = heavyPressed,
+                UpHeld = moveValue.y > UpThreshold || (heavyPressed && upAtHeavyPress),
                 HealHeld = heal.IsPressed(),
                 AbilityPressed = abilityPressed,
                 AbilityHeld = ability.IsPressed(),
                 InteractPressed = interactPressed,
             };
 
-            jumpPressed = dodgePressed = attackPressed = abilityPressed = interactPressed = false;
+            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = interactPressed = false;
+            upAtHeavyPress = false;
             return frame;
         }
 

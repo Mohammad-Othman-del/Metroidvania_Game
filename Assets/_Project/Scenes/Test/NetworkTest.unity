@@ -18004,6 +18004,22 @@ PrefabInstance:
       propertyPath: m_Name
       value: Walker
       objectReference: {fileID: 0}
+    - target: {fileID: 7804888113809403622, guid: 653ad15c6b9c842b5bc64ed5e5ac2ee8, type: 3}
+      propertyPath: m_InScenePlaced
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7804888113809403622, guid: 653ad15c6b9c842b5bc64ed5e5ac2ee8, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 441052089
+      objectReference: {fileID: 0}
+    - target: {fileID: 7804888113809403622, guid: 653ad15c6b9c842b5bc64ed5e5ac2ee8, type: 3}
+      propertyPath: SceneMigrationSynchronization
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7804888113809403622, guid: 653ad15c6b9c842b5bc64ed5e5ac2ee8, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 1708517756
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

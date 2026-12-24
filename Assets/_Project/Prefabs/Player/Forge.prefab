@@ -437,6 +437,14 @@ PrefabInstance:
       value: Forge
       objectReference: {fileID: 0}
     - target: {fileID: 5197386767164351021, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: combo
+      value: 
+      objectReference: {fileID: 11400000, guid: d5c7dff5d1da2daa3b90c33f2c889d3c, type: 2}
+    - target: {fileID: 5197386767164351021, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: tuning
+      value: 
+      objectReference: {fileID: 11400000, guid: d3f5fa09a3868ab7aaae311c816acd12, type: 2}
+    - target: {fileID: 5197386767164351021, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: lightAttack
       value: 
       objectReference: {fileID: 11400000, guid: 52a92fc060e2fe460aa628c2fb7f8b5b, type: 2}

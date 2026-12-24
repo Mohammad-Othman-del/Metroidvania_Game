@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Metroidvania.Combat;
+using Metroidvania.Player;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -26,6 +27,7 @@ namespace Metroidvania.Network
         readonly NetworkVariable<int> max = new(1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         readonly Dictionary<ulong, float> lastHitFromClient = new();
+        readonly Dictionary<ulong, byte> lastComboSwingFromClient = new(); // one hit per swing per target
         Health health;
         Hurtbox hurtbox;
 
@@ -74,21 +76,51 @@ namespace Metroidvania.Network
         internal void SubmitHit(in DamageInfo info)
         {
             NetworkObjectReference attacker = AttackerReference(info.Source);
+            short step = ComboStepOf(info, out byte serial);
             if (IsServer)
-                ServerApply(info, attacker, raiseFeedbackHere: false); // DamageSystem already raised it
+                ServerApply(info, attacker, raiseFeedbackHere: false, step); // DamageSystem already raised it
             else
-                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker);
+                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, serial);
+        }
+
+        /// <summary>The attacker's current combo step (network id) and its counter, or -1 for hits that aren't combo attacks.</summary>
+        static short ComboStepOf(in DamageInfo info, out byte serial)
+        {
+            serial = 0;
+            if (info.Attack == null || info.Source == null || !info.Source.TryGetComponent(out PlayerCombat combat))
+                return -1;
+            if (info.Source.TryGetComponent(out NetworkPlayer networkPlayer))
+                serial = networkPlayer.CurrentStepSerial;
+            return (short)combat.CurrentStepIndex;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void RequestHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker,
-            RpcParams rpcParams = default)
+            short step, byte serial, RpcParams rpcParams = default)
         {
             ulong sender = rpcParams.Receive.SenderClientId;
 
             // A client may only hit with its own character...
             if (!attacker.TryGet(out NetworkObject attackerObject) || attackerObject.OwnerClientId != sender)
                 return;
+
+            // Combo attacks: the step must have been announced and could follow the one before, the hit must fit
+            // its timing and reach, and each swing hits a target once. Damage and knockback are the host's own.
+            if (step >= 0)
+            {
+                if (!attackerObject.TryGetComponent(out NetworkPlayer networkPlayer)
+                    || !networkPlayer.CheckComboHit(step, serial, transform.position, out AttackDefinition attack))
+                    return;
+                if (lastComboSwingFromClient.TryGetValue(sender, out byte lastSwing) && lastSwing == serial)
+                    return; // this swing already hit this target
+                lastComboSwingFromClient[sender] = serial;
+
+                var comboInfo = new DamageInfo(attack.damage,
+                    direction.sqrMagnitude > 0f ? direction.normalized : Vector2.zero,
+                    attack.knockback, team, attackerObject.gameObject, attack);
+                ServerApply(comboInfo, attacker, raiseFeedbackHere: true, step);
+                return;
+            }
             // ...that is close enough to have reached...
             if (Vector2.Distance(attackerObject.transform.position, transform.position) > MaxHitReach)
                 return;
@@ -103,10 +135,10 @@ namespace Metroidvania.Network
                 Mathf.Clamp(knockback, 0f, MaxKnockback),
                 team,
                 attackerObject.gameObject);
-            ServerApply(info, attacker, raiseFeedbackHere: true);
+            ServerApply(info, attacker, raiseFeedbackHere: true, -1);
         }
 
-        void ServerApply(DamageInfo info, NetworkObjectReference attacker, bool raiseFeedbackHere)
+        void ServerApply(DamageInfo info, NetworkObjectReference attacker, bool raiseFeedbackHere, short step)
         {
             if (!health.CanBeDamaged)
                 return; // e.g. the target dodged on its owner's machine
@@ -123,17 +155,21 @@ namespace Metroidvania.Network
             }
 
             health.TakeDamage(info); // the new value reaches clients through the network variable
-            ShowHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker);
+            ShowHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step);
 
             if (raiseFeedbackHere && hurtbox != null)
                 DamageSystem.RaiseApplied(hurtbox, info); // a client's hit: the host didn't predict it
         }
 
         [Rpc(SendTo.NotServer)]
-        void ShowHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker)
+        void ShowHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker, short step)
         {
             attacker.TryGet(out NetworkObject attackerObject);
-            var info = new DamageInfo(amount, direction, knockback, team, attackerObject != null ? attackerObject.gameObject : null);
+            // A combo attack plays with its own feel (hit-stop, shake, sound) on every screen.
+            AttackDefinition attack = null;
+            if (step >= 0 && attackerObject != null && attackerObject.TryGetComponent(out PlayerCombat combat) && combat.Combo != null)
+                attack = combat.Combo.At(step)?.attack;
+            var info = new DamageInfo(amount, direction, knockback, team, attackerObject != null ? attackerObject.gameObject : null, attack);
 
             health.ShowDamageFromNetwork(info); // flash here, and knockback if this is our own character
 

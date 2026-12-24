@@ -29,8 +29,12 @@ namespace Metroidvania.Combat
         float activeUntil = float.NegativeInfinity;
         int swingDamage;
         float swingKnockback;
+        AttackDefinition swingAttack;
 
         public bool IsActive => Time.time < activeUntil;
+
+        /// <summary>The attack this hitbox is currently swinging (null for plain activations, e.g. enemies).</summary>
+        public AttackDefinition CurrentAttack => swingAttack;
         public Team Team => team;
         public Vector3 Center => center;
         public Vector3 Size => size;
@@ -55,8 +59,15 @@ namespace Metroidvania.Combat
         public void Activate(float duration) => Activate(duration, damage, knockback);
 
         /// <summary>Same as <see cref="Activate(float)"/> but with different damage and knockback for this swing only.</summary>
-        public void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed)
+        public void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed) =>
+            Activate(duration, swingDamageAmount, swingKnockbackSpeed, null);
+
+        /// <summary>A player attack: its active time, damage and knockback, and hits remember which attack it was.</summary>
+        public void Activate(AttackDefinition attack) => Activate(attack.active, attack.damage, attack.knockback, attack);
+
+        void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed, AttackDefinition attack)
         {
+            swingAttack = attack;
             swingDamage = Mathf.Max(1, swingDamageAmount);
             swingKnockback = Mathf.Max(0f, swingKnockbackSpeed);
             alreadyHit.Clear();
@@ -104,7 +115,7 @@ namespace Metroidvania.Combat
 
                 Vector2 toTarget = hurtbox.transform.position - owner.transform.position;
                 Vector2 direction = new Vector2(toTarget.x >= 0f ? 1f : -1f, 0f);
-                var info = new DamageInfo(swingDamage, direction, swingKnockback, team, owner);
+                var info = new DamageInfo(swingDamage, direction, swingKnockback, team, owner, swingAttack);
 
                 // A target that is dodging isn't marked as hit, so the swing can still connect
                 // if its invulnerability ends while the hitbox is active.

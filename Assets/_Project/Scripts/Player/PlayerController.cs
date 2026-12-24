@@ -16,7 +16,7 @@ namespace Metroidvania.Player
     /// </summary>
     [RequireComponent(typeof(CharacterMotor))]
     [DisallowMultipleComponent]
-    public class PlayerController : MonoBehaviour, IInvulnerabilitySource
+    public class PlayerController : MonoBehaviour, IInvulnerabilitySource, IAirHolder
     {
         const float MaxStep = 1f / 30f;          // a hitch never simulates more than this in one go
         const float MoveDeadzone = 0.1f;
@@ -30,6 +30,8 @@ namespace Metroidvania.Player
         [SerializeField] Transform visual;
         [Tooltip("For 3D character models: turn the visuals around (180° on Y) instead of mirroring them, so the model's left and right hands stay the same.")]
         [SerializeField] bool turnToFace;
+        [Tooltip("The model turns itself (e.g. SparkAnimator): leave the visuals' facing alone.")]
+        [SerializeField] bool modelTurnsItself;
 
         CharacterMotor motor;
         IInputProvider input;
@@ -66,6 +68,7 @@ namespace Metroidvania.Player
         float attackBufferTimer;
         int airDodgesUsed;
         bool isJumping; // rising from our own jump, so releasing the button may cut it short
+        ComboRunner comboRunner;
 
         // ------------------------------------------------------------------ public API
 
@@ -133,6 +136,7 @@ namespace Metroidvania.Player
             velocity = Vector2.zero;
             isJumping = false;
             coyoteTimer = jumpBufferTimer = dodgeBufferTimer = attackBufferTimer = 0f;
+            comboRunner?.Reset(); // respawn or room change: the combo ends
             if (State != PlayerStateId.Fall)
                 stateMachine.ChangeState(PlayerStateId.Fall);
         }
@@ -315,6 +319,11 @@ namespace Metroidvania.Player
                 health.Died += OnDied;
             }
             input = GetComponent<IInputProvider>();
+            if (combat != null && combat.HasCombos)
+            {
+                comboRunner = new ComboRunner(combat.Combo, combat.Tuning);
+                comboRunner.SlamLanded += step => combat.OnAirSlamLanded(step.attack);
+            }
 
             if (settings == null)
             {
@@ -339,6 +348,13 @@ namespace Metroidvania.Player
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);
+            stateMachine.StateChanged += (from, to) =>
+            {
+                // Dodging, air dashing, abilities, healing, getting hit: the combo (and any air hold) ends.
+                if (comboRunner != null && to is not (PlayerStateId.Idle or PlayerStateId.Run or PlayerStateId.Jump
+                        or PlayerStateId.Fall or PlayerStateId.Attack))
+                    comboRunner.Reset();
+            };
             stateMachine.Start(PlayerStateId.Fall); // Fall settles into Idle on the first grounded step
 
             if (input == null)
@@ -370,10 +386,25 @@ namespace Metroidvania.Player
             if (frame.AttackPressed)
                 attackBufferTimer = AttackBufferTime;
 
+            if (comboRunner != null)
+            {
+                // Carrying (Heavy Throw) or downed: attack presses don't count.
+                if (!HandsBusy && State != PlayerStateId.Dead)
+                {
+                    if (frame.AttackPressed)
+                        comboRunner.Press(ComboButton.Light, frame.UpHeld);
+                    if (frame.HeavyPressed)
+                        comboRunner.Press(ComboButton.Heavy, frame.UpHeld);
+                }
+                comboRunner.Tick(dt, motor.IsGrounded);
+            }
+
             if (abilities != null && State != PlayerStateId.Dead)
                 abilities.Tick(frame, dt);
 
-            // Getting hit overrides whatever we were doing.
+            // Getting hit overrides whatever we were doing (and ends the combo).
+            if (deathPending || hurtPending)
+                comboRunner?.Reset();
             if (deathPending)
             {
                 deathPending = hurtPending = false;
@@ -408,7 +439,10 @@ namespace Metroidvania.Player
             steerLockTimer -= dt;
 
             if (!wasGrounded && motor.IsGrounded)
+            {
+                comboRunner?.OnLanded();
                 Landed?.Invoke();
+            }
 
             ApplyFacingToVisual();
         }
@@ -424,7 +458,12 @@ namespace Metroidvania.Player
 
         internal PlayerCombat Combat => combat;
 
-        internal bool AttackRequested => attackBufferTimer > 0f && combat != null && combat.CanAttack && !HandsBusy;
+        internal bool AttackRequested => comboRunner != null
+            ? !HandsBusy && comboRunner.HasStartablePress(motor.IsGrounded)
+            : attackBufferTimer > 0f && combat != null && combat.CanAttack && !HandsBusy;
+
+        /// <summary>The character's combos (null if it has none, e.g. the test capsule): which step plays, timing, floats.</summary>
+        public ComboRunner ComboRunner => comboRunner;
 
         /// <summary>Carrying something (Heavy Throw): no attacking, bracing or slamming.</summary>
         public bool HandsBusy { get; set; }
@@ -491,6 +530,11 @@ namespace Metroidvania.Player
         /// <summary>Like <see cref="StandardMovement(in PlayerInputFrame, float)"/>, with run input scaled by <paramref name="moveShare"/> (e.g. slower while attacking).</summary>
         internal void StandardMovement(in PlayerInputFrame frame, float dt, float moveShare)
         {
+            if (IsComboHolding)
+            {
+                HoldMovement(dt);
+                return;
+            }
             if (steerLockTimer <= 0f)
                 ApplyRun(frame.Move.x * moveShare, dt);
             float verticalBefore = velocity.y;
@@ -502,6 +546,129 @@ namespace Metroidvania.Player
         /// Moves the motor by the current velocity. Vertically it uses the average of
         /// <paramref name="verticalBefore"/> and the current speed, so jump height doesn't depend on frame rate.
         /// </summary>
+        /// <summary>
+        /// Movement while attacking. During the wind-up, on the ground, the attack steps forward by its
+        /// <see cref="AttackDefinition.forwardStep"/> (stopping at walls, ledges and enemies); otherwise the stick
+        /// steers at <paramref name="moveShare"/> of run speed (0 = planted). Gravity and collisions as usual.
+        /// </summary>
+        internal void AttackMovement(in PlayerInputFrame frame, float dt, AttackDefinition attack, float attackTime, float moveShare)
+        {
+            if (IsComboHolding)
+            {
+                HoldMovement(dt);
+                return;
+            }
+            float stepSpeed = 0f;
+            if (attack.forwardStep > 0f && motor.IsGrounded && attackTime < attack.startup)
+            {
+                stepSpeed = attack.forwardStep / Mathf.Max(attack.startup, 0.05f);
+                if (StepBlocked(stepSpeed * dt))
+                    stepSpeed = 0f;
+            }
+
+            if (stepSpeed > 0f)
+                velocity.x = Facing * stepSpeed;
+            else if (steerLockTimer <= 0f)
+                ApplyRun(frame.Move.x * moveShare, dt);
+
+            float verticalBefore = velocity.y;
+            ApplyGravity(frame.JumpHeld, dt);
+            MoveMotor(dt, verticalBefore);
+        }
+
+        /// <summary>
+        /// Would stepping <paramref name="distance"/> forward walk off a ledge or into an enemy? (Walls are left
+        /// to the motor, which simply stops there.)
+        /// </summary>
+        bool StepBlocked(float distance)
+        {
+            var capsule = motor.GetComponent<CapsuleCollider>();
+            float radius = capsule != null ? capsule.radius : 0.4f;
+            float height = capsule != null ? capsule.height : 2f;
+            Vector3 position = transform.position;
+
+            // Ledge: no floor just past the front of the feet.
+            Vector3 probe = position + new Vector3(Facing * (radius + distance + 0.05f), 0.3f, 0f);
+            if (!Physics.Raycast(probe, Vector3.down, 0.6f, motor.FloorLayers, QueryTriggerInteraction.Ignore))
+                return true;
+
+            // Enemy: a hurtbox of another team right in front.
+            Team ownTeam = health != null ? health.Team : Team.Players;
+            Vector3 center = position + new Vector3(Facing * (radius + distance * 0.5f + 0.1f), height * 0.5f, 0f);
+            var halfExtents = new Vector3(distance * 0.5f + 0.1f, height * 0.4f, 1f);
+            int count = Physics.OverlapBoxNonAlloc(center, halfExtents, stepOverlaps, Quaternion.identity,
+                CombatLayers.HurtboxMask, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < count; i++)
+                if (stepOverlaps[i].TryGetComponent(out Hurtbox hurtbox) && hurtbox.OwnerObject != gameObject
+                    && hurtbox.Team != ownTeam && hurtbox.Team != Team.Neutral)
+                    return true;
+            return false;
+        }
+
+        readonly Collider[] stepOverlaps = new Collider[8];
+
+        // ------------------------------------------------------------------ air combos
+
+        const float HoldFollowSpeed = 8f; // m/s while sliding to hitting distance during a hold
+
+        float launchRiseSpeed;
+        float holdFollowX;
+        bool holdFollowing;
+
+        /// <summary>An air hit is holding this character up: no falling and no steering (see <see cref="ComboRunner.IsHolding"/>).</summary>
+        internal bool IsComboHolding => comboRunner != null && comboRunner.IsHolding && !motor.IsGrounded;
+
+        // An enemy hit by this character's launcher or air lights stays up exactly as long as this character does.
+        bool IAirHolder.ControlsHoldHere => isActiveAndEnabled;
+        bool IAirHolder.IsHoldingInAir => isActiveAndEnabled && IsComboHolding;
+        void IAirHolder.OnHoldRejected() => comboRunner?.EndHold(); // the host said no: fall normally
+
+        /// <summary>The launcher hit: rise <paramref name="height"/> metres over <paramref name="time"/> seconds.</summary>
+        internal void BeginLauncherRise(float height, float time)
+        {
+            launchRiseSpeed = height / Mathf.Max(time, 0.05f);
+            isJumping = false;
+            holdFollowing = false;
+            motor.Unground();
+        }
+
+        /// <summary>Rising after a launcher hit: straight up through the motor (a ceiling stops it), no gravity.</summary>
+        internal void LauncherRiseMovement(float dt)
+        {
+            velocity = new Vector2(0f, launchRiseSpeed);
+            MoveMotor(dt, velocity.y);
+        }
+
+        /// <summary>
+        /// An air hit landed: slide towards hitting distance from the target (<paramref name="hitDistance"/> in front
+        /// of it), moving at most <paramref name="maxMove"/> metres. Walls stop it (it goes through the motor).
+        /// </summary>
+        internal void FollowHeldTarget(float targetX, float hitDistance, float maxMove)
+        {
+            float x = transform.position.x;
+            float desired = targetX - Facing * hitDistance;
+            holdFollowX = x + Mathf.Clamp(desired - x, -maxMove, maxMove);
+            holdFollowing = true;
+        }
+
+        void HoldMovement(float dt)
+        {
+            float x = transform.position.x;
+            velocity.x = holdFollowing ? Mathf.Clamp((holdFollowX - x) / dt, -HoldFollowSpeed, HoldFollowSpeed) : 0f;
+            velocity.y = 0f;
+            MoveMotor(dt, 0f);
+            if (!holdFollowing || Mathf.Abs(holdFollowX - transform.position.x) < 0.02f || Mathf.Abs(velocity.x) < 0.01f)
+                holdFollowing = false;
+        }
+
+        /// <summary>The air slam: hangs during the wind-up, then drives straight down at <paramref name="speed"/>.</summary>
+        internal void AirSlamMovement(float dt, bool diving, float speed)
+        {
+            velocity = diving ? new Vector2(0f, -speed) : Vector2.zero;
+            isJumping = false;
+            MoveMotor(dt, velocity.y);
+        }
+
         internal void MoveMotor(float dt, float verticalBefore)
         {
             var stepVelocity = new Vector2(velocity.x, 0.5f * (verticalBefore + velocity.y));
@@ -549,6 +716,7 @@ namespace Metroidvania.Player
             dodgeBufferTimer = 0f;
             isJumping = false;
             velocity = new Vector2(direction * settings.dodgeSpeed, 0f);
+            comboRunner?.Reset(); // dodging ends the combo, on the ground and in the air
             Dodged?.Invoke();
         }
 
@@ -624,6 +792,11 @@ namespace Metroidvania.Player
 
         void ApplyGravity(bool jumpHeld, float dt)
         {
+            if (IsComboHolding)
+            {
+                velocity.y = 0f; // held up by an air hit
+                return;
+            }
             if (motor.IsGrounded && velocity.y <= 0f)
             {
                 velocity.y = 0f;
@@ -659,6 +832,18 @@ namespace Metroidvania.Player
         {
             if (visual == null)
                 return;
+            if (modelTurnsItself)
+            {
+                // The model turns itself, so Visual isn't mirrored any more; the attack hitbox under it still must be.
+                Transform hitboxTransform = combat != null && combat.Hitbox != null ? combat.Hitbox.transform : null;
+                if (hitboxTransform != null)
+                {
+                    Vector3 hitboxScale = hitboxTransform.localScale;
+                    hitboxScale.x = Mathf.Abs(hitboxScale.x) * Facing;
+                    hitboxTransform.localScale = hitboxScale;
+                }
+                return;
+            }
             Vector3 scale = visual.localScale;
             if (turnToFace)
             {

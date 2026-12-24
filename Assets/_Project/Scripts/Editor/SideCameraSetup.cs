@@ -19,7 +19,9 @@ namespace Metroidvania.EditorTools
 
         // Lens. A low field of view keeps the view near-orthographic but still shows some depth.
         const float FieldOfView = 25f;       // vertical FOV in degrees; lower = flatter look
-        const float VisibleHeight = 14f;     // world metres visible top to bottom at the gameplay plane
+        // World metres visible top to bottom at the gameplay plane. Spark (1.9 m) is about a quarter of the screen.
+        // Smaller = closer camera. Was 14 m with the capsules, then 9 m.
+        const float VisibleHeight = 7f;
         const float NearClip = 1f;
         const float FarClip = 150f;
 
@@ -87,6 +89,14 @@ namespace Metroidvania.EditorTools
             lens.NearClipPlane = NearClip;
             lens.FarClipPlane = FarClip;
             vcam.Lens = lens;
+
+            // Keep an existing follow at the right distance too (network scenes have no player to follow
+            // until one spawns, so ConfigureFollow doesn't run there).
+            if (vcam.TryGetComponent(out CinemachinePositionComposer existingComposer))
+            {
+                Undo.RecordObject(existingComposer, "Setup Side Camera");
+                existingComposer.CameraDistance = Distance;
+            }
 
             // Frame the spawn point until something is followed.
             Vector3 focus = Vector3.zero;

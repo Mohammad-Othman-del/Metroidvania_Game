@@ -14,7 +14,7 @@ namespace Metroidvania.Input
         PlayerController controller;
         IInputProvider provider;
         PlayerInputFrame last;
-        int jumpPresses, dodgePresses;
+        int jumpPresses, dodgePresses, lightPresses, heavyPresses, launcherPresses;
         GUIStyle style;
 
         void Awake()
@@ -34,6 +34,9 @@ namespace Metroidvania.Input
             last = controller != null ? controller.LastInput : provider.ReadInput();
             if (last.JumpPressed) jumpPresses++;
             if (last.DodgePressed) dodgePresses++;
+            if (last.AttackPressed) lightPresses++;
+            if (last.HeavyPressed) heavyPresses++;
+            if (last.HeavyPressed && last.UpHeld) launcherPresses++;
         }
 
         void OnGUI()
@@ -43,13 +46,14 @@ namespace Metroidvania.Input
             string text =
                 $"Move: ({last.Move.x:+0.00;-0.00}, {last.Move.y:+0.00;-0.00})\n" +
                 $"Jump held: {last.JumpHeld}   presses: {jumpPresses}\n" +
-                $"Dodge presses: {dodgePresses}";
+                $"Dodge presses: {dodgePresses}\n" +
+                $"Light: {lightPresses}   Heavy: {heavyPresses}   Up+Heavy: {launcherPresses}   Up held: {last.UpHeld}";
 
             if (controller != null)
                 text += $"\nState: {controller.State}   Grounded: {controller.IsGrounded}\n" +
                         $"Velocity: ({controller.Velocity.x:0.0}, {controller.Velocity.y:0.0})";
 
-            GUI.Box(new Rect(10, 10, 380, controller != null ? 170 : 110), text, style);
+            GUI.Box(new Rect(10, 10, 520, controller != null ? 195 : 135), text, style);
         }
     }
 }

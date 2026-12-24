@@ -74,6 +74,9 @@ namespace Metroidvania.Player
             transform.position = GameplayPlane.Project(transform.position);
         }
 
+        /// <summary>Everything that counts as floor: solid ground and one-way platforms.</summary>
+        public LayerMask FloorLayers => solidLayers | oneWayLayers;
+
         /// <summary>Counts as airborne right away (e.g. launched upward), until the next ground probe finds ground.</summary>
         public void Unground()
         {

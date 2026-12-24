@@ -396,6 +396,96 @@ namespace Metroidvania.EditorTools
                 crate.AddComponent<NetworkRigidbody>(); // clients keep the body kinematic and just follow
         }
 
+        // ------------------------------------------------------------------ networked combos
+
+        /// <summary>
+        /// Tools > Metroidvania > Combat > Setup Networked Combos: makes the walker and the training dummy host-run
+        /// for combos online. Both get a host-authority NetworkTransform (position) and NetworkAirborneBody (launch,
+        /// hold and slam state, and clients' requests); the walker also gets NetworkObject, NetworkHealth and
+        /// NetworkWalker. Then NetworkAbilityRooms and NetworkTest are re-saved so the enemies placed in them get
+        /// their network ids. Run Combat > Setup Launchable Enemies first. Safe to run again.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Combat/Setup Networked Combos")]
+        static void SetupNetworkedCombos()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            bool walker = NetworkEnemy(WalkerPrefabPath, root =>
+            {
+                if (!root.TryGetComponent(out NetworkHealth _))
+                    root.AddComponent<NetworkHealth>();
+                if (!root.TryGetComponent(out NetworkWalker _))
+                    root.AddComponent<NetworkWalker>();
+            });
+            bool dummy = NetworkEnemy(DummyPrefabPath, root =>
+            {
+                if (!root.TryGetComponent(out NetworkHealth _))
+                    root.AddComponent<NetworkHealth>();
+            });
+            AssetDatabase.SaveAssets();
+            if (!walker && !dummy)
+                return;
+
+            // Enemies placed in the network scenes need their network ids: open and save each scene once.
+            string original = EditorSceneManager.GetActiveScene().path;
+            foreach (string path in new[] { NetworkAbilityRoomsScene, NetworkScene })
+            {
+                if (!File.Exists(path))
+                    continue;
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            if (!string.IsNullOrEmpty(original) && File.Exists(original))
+                EditorSceneManager.OpenScene(original, OpenSceneMode.Single);
+
+            Debug.Log("[NetworkSetup] Walker and training dummy are host-run for online combos (position, health, air state). " +
+                      "NetworkAbilityRooms and NetworkTest re-saved.");
+        }
+
+        /// <summary>Adds the network parts every combo-able enemy needs, plus <paramref name="extra"/>. False if it isn't launchable yet.</summary>
+        static bool NetworkEnemy(string prefabPath, System.Action<GameObject> extra)
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) == null)
+            {
+                Debug.LogWarning($"[NetworkSetup] {prefabPath} not found; skipped.");
+                return false;
+            }
+            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                if (!root.TryGetComponent(out Metroidvania.Combat.AirborneBody _))
+                {
+                    Debug.LogWarning($"[NetworkSetup] {prefabPath} has no AirborneBody: run Combat > Setup Launchable Enemies first.");
+                    return false;
+                }
+                if (!root.TryGetComponent(out NetworkObject _))
+                    root.AddComponent<NetworkObject>();
+
+                if (!root.TryGetComponent(out NetworkTransform transform))
+                    transform = root.AddComponent<NetworkTransform>();
+                transform.AuthorityMode = NetworkTransform.AuthorityModes.Server; // the host moves enemies
+                transform.SyncPositionX = true;
+                transform.SyncPositionY = true;
+                transform.SyncPositionZ = false;
+                transform.SyncRotAngleX = transform.SyncRotAngleY = transform.SyncRotAngleZ = false;
+                transform.SyncScaleX = transform.SyncScaleY = transform.SyncScaleZ = false;
+                transform.Interpolate = true;
+
+                extra(root);
+                if (!root.TryGetComponent(out NetworkAirborneBody _))
+                    root.AddComponent<NetworkAirborneBody>();
+
+                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+                return true;
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
         // ------------------------------------------------------------------ networked walker
 
         const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";

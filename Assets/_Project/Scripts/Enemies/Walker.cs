@@ -17,7 +17,7 @@ namespace Metroidvania.Enemies
     public class Walker : MonoBehaviour
     {
         // Keep new states at the end: the number is what gets sent over the network.
-        public enum State : byte { Patrol, TurnPause, Notice, Chase, Telegraph, Attack, Recover, Stagger, Dead }
+        public enum State : byte { Patrol, TurnPause, Notice, Chase, Telegraph, Attack, Recover, Stagger, Dead, Airborne }
 
         const float MaxStep = 1f / 30f;
         const float TargetSearchInterval = 0.25f;
@@ -74,6 +74,7 @@ namespace Metroidvania.Enemies
         CharacterMotor motor;
         Health health;
         CapsuleCollider capsule;
+        AirborneBody airborne;
         Vector2 velocity;
         int facing = 1;
         State state;
@@ -93,6 +94,7 @@ namespace Metroidvania.Enemies
             motor = GetComponent<CharacterMotor>();
             health = GetComponent<Health>();
             capsule = GetComponent<CapsuleCollider>();
+            airborne = GetComponent<AirborneBody>();
             spawnPosition = transform.position;
             if (body != null)
                 bodyRestScale = body.localScale;
@@ -119,6 +121,17 @@ namespace Metroidvania.Enemies
             float dt = Mathf.Min(Time.deltaTime, MaxStep);
             if (dt <= 0f || state == State.Dead)
                 return;
+
+            // A combo has it (launched, held, slammed, getting up): its body moves it, its attack is cancelled.
+            if (airborne != null && airborne.IsBusy)
+            {
+                if (state != State.Airborne)
+                    Enter(State.Airborne);
+                velocity = Vector2.zero;
+                return;
+            }
+            if (state == State.Airborne)
+                Enter(CanSee(target) ? State.Chase : State.Patrol); // back on its feet
 
             stateTime += dt;
             if (Time.time >= nextTargetSearch)
@@ -290,6 +303,8 @@ namespace Metroidvania.Enemies
         {
             if (state == State.Dead)
                 return;
+            if (airborne != null && airborne.IsBusy)
+                return; // in the air or getting up: the combo moves it, not knockback
 
             float side = Mathf.Abs(info.Direction.x) > 0.01f ? Mathf.Sign(info.Direction.x) : -facing;
             velocity = new Vector2(side * info.Knockback, info.Knockback > 0f ? hitPopUp : 0f);

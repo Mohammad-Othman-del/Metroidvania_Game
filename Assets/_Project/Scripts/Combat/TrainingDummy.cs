@@ -1,3 +1,4 @@
+using Metroidvania.Player;
 using UnityEngine;
 
 namespace Metroidvania.Combat
@@ -6,6 +7,8 @@ namespace Metroidvania.Combat
     /// A target for testing attacks: recoils when hit, shows its health and combo count,
     /// and never stays dead. It refills after "dying" or after a few seconds without being hit.
     /// The white hit flash comes from <see cref="HitFlash"/> on the same object.
+    /// With a <see cref="CharacterMotor"/> and <see cref="AirborneBody"/> (Combat > Setup Launchable Enemies) it can
+    /// be launched, held and slammed like a light enemy; afterwards it walks back to where it was placed.
     /// </summary>
     [RequireComponent(typeof(Health))]
     public class TrainingDummy : MonoBehaviour
@@ -19,8 +22,17 @@ namespace Metroidvania.Combat
         [SerializeField, Min(0f)] float refillAfterDeath = 1f;
         [Tooltip("Seconds without being hit before refilling and resetting the combo count.")]
         [SerializeField, Min(0.5f)] float refillWhenIdle = 3f;
+        [Tooltip("Walking speed back to its spot after being launched (needs a CharacterMotor).")]
+        [SerializeField, Min(0f)] float returnSpeed = 2.5f;
+        [Tooltip("Seconds without being hit before it walks back.")]
+        [SerializeField, Min(0f)] float returnDelay = 1f;
+        [SerializeField, Min(0f)] float gravity = 35f;
 
         Health health;
+        CharacterMotor motor;
+        AirborneBody airborne;
+        Vector3 home;
+        Vector2 velocity;
         Vector3 visualRest;
         float recoil;
         float lastHitTime = float.NegativeInfinity;
@@ -31,6 +43,9 @@ namespace Metroidvania.Combat
         void Awake()
         {
             health = GetComponent<Health>();
+            motor = GetComponent<CharacterMotor>();
+            airborne = GetComponent<AirborneBody>();
+            home = transform.position;
             if (visual != null)
                 visualRest = visual.localPosition;
         }
@@ -69,6 +84,24 @@ namespace Metroidvania.Combat
             bool idle = Time.time - lastHitTime > refillWhenIdle;
             if (Time.time >= refillAt || (idle && (comboHits > 0 || health.Current < health.Max)))
                 Refill();
+
+            StandOrWalkHome();
+        }
+
+        /// <summary>Not in a combo's hands: stays on the floor and, after a quiet moment, walks back to its spot.</summary>
+        void StandOrWalkHome()
+        {
+            if (motor == null || (airborne != null && airborne.IsBusy) || !DamageSystem.IsAuthority)
+                return;
+            float dt = Mathf.Min(Time.deltaTime, 1f / 30f);
+            if (dt <= 0f)
+                return;
+
+            float dx = home.x - transform.position.x;
+            bool walk = Time.time - lastHitTime > returnDelay && Mathf.Abs(dx) > 0.05f;
+            velocity.x = walk ? Mathf.Sign(dx) * Mathf.Min(returnSpeed, Mathf.Abs(dx) / dt) : 0f;
+            velocity.y = motor.IsGrounded && velocity.y <= 0f ? 0f : Mathf.Max(velocity.y - gravity * dt, -25f);
+            velocity = motor.Move(velocity, dt);
         }
 
         void Refill()

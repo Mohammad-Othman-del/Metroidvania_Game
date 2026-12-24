@@ -1,4 +1,5 @@
 using Metroidvania.Abilities;
+using Metroidvania.Combat;
 using Metroidvania.World;
 using Unity.Netcode;
 using UnityEngine;
@@ -7,7 +8,8 @@ namespace Metroidvania.Network
 {
     /// <summary>
     /// While a session runs, sends clients' world and ability requests to the host: gate actions
-    /// (<see cref="GateNetwork"/>) and ability unlocks (<see cref="AbilityUnlocks.RequestFromHost"/>).
+    /// (<see cref="GateNetwork"/>), ability unlocks (<see cref="AbilityUnlocks.RequestFromHost"/>) and combo hits on
+    /// enemies' bodies (<see cref="AirborneNetwork"/>).
     /// Registered by <see cref="SessionService"/>; with no session running, nothing is forwarded.
     /// </summary>
     public static class NetworkWorldBridge
@@ -21,6 +23,7 @@ namespace Metroidvania.Network
             networkManager = manager;
             GateNetwork.ForwardToHost = ForwardGateAction;
             AbilityUnlocks.RequestFromHost = ForwardUnlock;
+            AirborneNetwork.SendToHost = ForwardAirAction;
         }
 
         public static void Unregister(NetworkManager manager)
@@ -30,6 +33,15 @@ namespace Metroidvania.Network
             networkManager = null;
             GateNetwork.ForwardToHost = null;
             AbilityUnlocks.RequestFromHost = null;
+            AirborneNetwork.SendToHost = null;
+        }
+
+        static int ForwardAirAction(AirborneBody body, AirAction action, Vector4 values, GameObject attacker)
+        {
+            if (!IsClientOnly)
+                return -1; // offline or the host: bodies apply it themselves
+            var networkBody = body.GetComponent<NetworkAirborneBody>();
+            return networkBody != null && networkBody.IsSpawned ? networkBody.Send(action, values, attacker) : -1;
         }
 
         static bool ForwardGateAction(MonoBehaviour gate, int action)

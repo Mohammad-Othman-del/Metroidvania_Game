@@ -14,6 +14,7 @@ namespace Metroidvania.EditorTools
     {
         const string SparkPrefabPath = "Assets/_Project/Prefabs/Player/Spark.prefab";
         const string SparkModelPath = "Assets/_Project/Art/Characters/Spark/Spark.fbx";
+        const string SparkControllerPath = "Assets/_Project/Art/Characters/Spark/Spark_Animator.controller";
         const string ModelName = "Model";
 
         // Spark is 1.90 m to the top of her head (model README). The capsule matches it.
@@ -56,10 +57,18 @@ namespace Metroidvania.EditorTools
                 instance.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
                 instance.transform.localScale = Vector3.one;
 
-                // The electric arc is only shown while the cutter is powered (README).
+                // The electric arc is only shown while the cutter is powered (README). Its object stays active
+                // and only the renderer is off, so SparkAnimator.SetPower(true) can show it as an effect later.
                 Transform arc = FindDeep(instance.transform, "Arc_Mesh");
-                if (arc != null)
-                    arc.gameObject.SetActive(false);
+                if (arc != null && arc.TryGetComponent(out Renderer arcRenderer))
+                {
+                    arc.gameObject.SetActive(true);
+                    arcRenderer.enabled = false;
+                }
+                else
+                    Debug.LogWarning("[CharacterModelSetup] No Arc_Mesh found in the model; nothing to switch off.");
+
+                bool animated = SetUpAnimation(root, instance);
 
                 // Hide the placeholder capsule and its nose.
                 foreach (string placeholder in new[] { "Body", "FacingIndicator" })
@@ -69,9 +78,10 @@ namespace Metroidvania.EditorTools
                         t.gameObject.SetActive(false);
                 }
 
-                // A 3D model turns around instead of being mirrored.
+                // A 3D model turns around instead of being mirrored. With its animator, the animator turns it.
                 var controllerSo = new SerializedObject(root.GetComponent<PlayerController>());
-                controllerSo.FindProperty("turnToFace").boolValue = true;
+                controllerSo.FindProperty("turnToFace").boolValue = !animated;
+                controllerSo.FindProperty("modelTurnsItself").boolValue = animated;
                 controllerSo.ApplyModifiedPropertiesWithoutUndo();
 
                 // Movement capsule, hurtbox and camera height follow the model's height.
@@ -100,6 +110,47 @@ namespace Metroidvania.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[CharacterModelSetup] {prefabPath} now uses {modelPath}. Scenes using the prefab update automatically.");
+        }
+
+        /// <summary>
+        /// Plays the model's clips: Spark_Animator on its Animator, SparkAnimator to pick and blend them, and
+        /// SparkAnimationLink on the character to feed it the real movement. Returns false if the controller
+        /// asset is missing (the model then just stands in its rest pose).
+        /// </summary>
+        static bool SetUpAnimation(GameObject root, GameObject model)
+        {
+            var controllerAsset = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(SparkControllerPath);
+            if (controllerAsset == null)
+            {
+                Debug.LogWarning($"[CharacterModelSetup] {SparkControllerPath} not found: the model won't animate.");
+                return false;
+            }
+
+            if (!model.TryGetComponent(out Animator animator))
+                animator = model.AddComponent<Animator>();
+            animator.runtimeAnimatorController = controllerAsset;
+            animator.applyRootMotion = false; // the movement code moves her, the clips stay in place
+
+            if (!model.TryGetComponent(out SparkAnimator sparkAnimator))
+                sparkAnimator = model.AddComponent<SparkAnimator>();
+
+            // Match the clips to her movement settings: jump speed picks the rise/apex/fall pose, dash time
+            // how long the dash pose holds.
+            MovementSettings settings = root.GetComponent<PlayerController>().Settings;
+            var animatorSo = new SerializedObject(sparkAnimator);
+            if (settings != null)
+            {
+                animatorSo.FindProperty("jumpSpeed").floatValue = settings.JumpVelocity;
+                animatorSo.FindProperty("dashTime").floatValue = settings.dodgeDuration;
+            }
+            animatorSo.ApplyModifiedPropertiesWithoutUndo();
+
+            if (!root.TryGetComponent(out SparkAnimationLink link))
+                link = root.AddComponent<SparkAnimationLink>();
+            var linkSo = new SerializedObject(link);
+            linkSo.FindProperty("model").objectReferenceValue = sparkAnimator;
+            linkSo.ApplyModifiedPropertiesWithoutUndo();
+            return true;
         }
 
         static Transform FindDeep(Transform parent, string name)

@@ -8,6 +8,9 @@ using UnityEngine;
 
 namespace Metroidvania.Player
 {
+    /// <summary>The three ability buttons: Q / RT, R / RB, F / R3 (the same for both characters).</summary>
+    public enum AbilityButton : byte { Ability, Ability2, Ability3 }
+
     /// <summary>
     /// Runs the movement state machine (Idle, Run, Jump, Fall, Dodge) and owns everything the states
     /// share: velocity, timers (coyote, jump buffer, dodge cooldown) and the movement helpers.
@@ -158,20 +161,32 @@ namespace Metroidvania.Player
         internal float ChargeTime { get; private set; }
         internal bool ChargeDone { get; private set; }
 
+        /// <summary>The button that keeps the charge going while held.</summary>
+        internal AbilityButton ChargeButton { get; private set; }
+
+        /// <summary>Is this ability button held in this input frame?</summary>
+        internal static bool IsHeld(in PlayerInputFrame frame, AbilityButton button) => button switch
+        {
+            AbilityButton.Ability => frame.AbilityHeld,
+            AbilityButton.Ability2 => frame.Ability2Held,
+            _ => frame.Ability3Held,
+        };
+
         /// <summary>On the ground and free to start charging (idle or running).</summary>
         public bool CanStartChargedAction =>
             stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
 
         /// <summary>
-        /// Stand still and charge for <paramref name="chargeTime"/> while the Ability button is held, then
+        /// Stand still and charge for <paramref name="chargeTime"/> while <paramref name="button"/> is held, then
         /// <paramref name="onCompleted"/> runs. <paramref name="onEnded"/> runs when it's over (true if it completed,
         /// false if cancelled by letting go, a dodge, a hit...). Returns false if it can't start now.
         /// </summary>
-        public bool EnterChargedAction(float chargeTime, Action onCompleted, Action<bool> onEnded)
+        public bool EnterChargedAction(float chargeTime, AbilityButton button, Action onCompleted, Action<bool> onEnded)
         {
             if (!CanStartChargedAction)
                 return false;
             ChargeTime = chargeTime;
+            ChargeButton = button;
             ChargeDone = false;
             chargeCompleted = onCompleted;
             chargeEnded = onEnded;

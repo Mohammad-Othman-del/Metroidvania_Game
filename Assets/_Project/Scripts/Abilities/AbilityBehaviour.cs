@@ -41,8 +41,8 @@ namespace Metroidvania.Abilities
         public virtual void ActivateRemote() { }
 
         /// <summary>
-        /// When two abilities want the same press, the higher priority is offered it first (Cut Through takes Q next
-        /// to a cuttable object; elsewhere Power Surge gets it). Unlock, cooldown and cost still apply.
+        /// When two abilities want the same press, the higher priority is offered it first (e.g. a contextual use of a
+        /// button before its everyday use). Unlock, cooldown and cost still apply.
         /// </summary>
         public virtual int Priority => 0;
 

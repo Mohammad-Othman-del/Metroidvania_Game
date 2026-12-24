@@ -276,7 +276,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: abilities.Array.size
-      value: 4
+      value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: 'abilities.Array.data[0]'
@@ -294,6 +294,10 @@ PrefabInstance:
       propertyPath: 'abilities.Array.data[3]'
       value: 
       objectReference: {fileID: 11400000, guid: c6564c05ad121e22fbc8a31a9f0c3238, type: 2}
+    - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: 'abilities.Array.data[4]'
+      value: 
+      objectReference: {fileID: 11400000, guid: e8501a719806401cfacffa0c0fc3ed44, type: 2}
     - target: {fileID: 783720432925626800, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -458,6 +462,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2082645507548463052}
+    - targetCorrespondingSourceObject: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1697522050101753486}
   m_SourcePrefab: {fileID: 100100000, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
 --- !u!4 &268889822166615180 stripped
 Transform:
@@ -579,6 +586,23 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &1697522050101753486
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6676795208656952403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 076892211d58384dc8b7b750329ee354, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  definition: {fileID: 11400000, guid: e8501a719806401cfacffa0c0fc3ed44, type: 2}
+  chargeTime: 0.6
+  reach: 1.4
+  reachHeight: 3
+  chargeClip: {fileID: 8300000, guid: d80296ed2b364a7968ce5ec1fd59f18f, type: 3}
 --- !u!23 &7342677948559768497 stripped
 MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 9009026755766895435, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}

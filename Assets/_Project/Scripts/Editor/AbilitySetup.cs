@@ -312,7 +312,7 @@ namespace Metroidvania.EditorTools
             "Throws the spike (Ability 2). It sticks in soft metal panels as a step; press again to call it back. Co-op: Spark makes a step that Forge can climb.");
 
         static AbilityDefinition CutThroughDefinition() => GetOrCreate("CutThrough", "cut_through", "Cut Through", CharacterSlot.Spark, false, 0.3f,
-            "Hold Ability next to marked bars, grates or chains to charge the arc cutter and slice through. Co-op: Spark cuts a load down, Forge uses it.");
+            "Hold Ability 3 (F) next to marked bars, grates or chains to charge the arc cutter and slice through. Co-op: Spark cuts a load down, Forge uses it.");
 
         /// <summary>Adds an ability to a character's list if it isn't there yet.</summary>
         static void AddAbilityToCharacter(GameObject root, AbilityDefinition ability)
@@ -447,7 +447,7 @@ namespace Metroidvania.EditorTools
 
         /// <summary>
         /// Tools > Metroidvania > Abilities > Setup Cut Through: creates the Cut Through asset, gives Spark the ability and
-        /// builds the cuttable gate prefabs. Hold Ability (Q / RT) next to violet bars or a chain anchor once it's unlocked.
+        /// builds the cuttable gate prefabs. Hold Ability 3 (F / R3) next to violet bars or a chain anchor once it's unlocked.
         /// </summary>
         [MenuItem("Tools/Metroidvania/Abilities/Setup Cut Through")]
         static void SetupCutThrough()
@@ -479,8 +479,7 @@ namespace Metroidvania.EditorTools
             foreach (string gate in new[] { GateSetup.CuttableBars, GateSetup.CuttableChain, GateSetup.HangingLoad, GateSetup.LoadBreakableFloor })
                 GateSetup.Get(gate);
             AssetDatabase.SaveAssets();
-            Debug.Log("[AbilitySetup] Spark has Cut Through (locked until its shrine): hold Q next to violet bars or a chain anchor. " +
-                      "Elsewhere Q is still Power Surge.");
+            Debug.Log("[AbilitySetup] Spark has Cut Through (locked until its shrine): hold F (R3) next to violet bars or a chain anchor.");
         }
 
         // ------------------------------------------------------------------ Spike Throw

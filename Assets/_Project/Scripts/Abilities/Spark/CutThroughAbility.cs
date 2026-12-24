@@ -1,5 +1,6 @@
 using Metroidvania.Combat;
 using Metroidvania.Input;
+using Metroidvania.Player;
 using Metroidvania.Player.States;
 using Metroidvania.World;
 using UnityEngine;
@@ -7,10 +8,9 @@ using UnityEngine;
 namespace Metroidvania.Abilities
 {
     /// <summary>
-    /// Spark's Cut Through (GDD section 4, full game): hold Ability (Q / RT) while facing a marked bar, grate or chain.
+    /// Spark's Cut Through (GDD section 4, full game): hold Ability 3 (F / R3) while facing a marked bar, grate or chain.
     /// The arc cutter charges for about 0.6 s with Spark standing still, then slices it. Letting go early or dodging
-    /// cancels it. Elsewhere, Q is still Power Surge (this ability is offered the press first, but only wants it
-    /// next to something cuttable). It never cuts enemy shields or armour: only <see cref="CuttableObject"/>s.
+    /// cancels it. It never cuts enemy shields or armour: only <see cref="CuttableObject"/>s.
     /// </summary>
     public class CutThroughAbility : AbilityBehaviour
     {
@@ -26,16 +26,13 @@ namespace Metroidvania.Abilities
 
         CuttableObject target;
 
-        // Next to something cuttable, Q cuts instead of firing Power Surge.
-        public override int Priority => 10;
-
         public override bool WantsActivation(in PlayerInputFrame input) =>
-            input.AbilityPressed && Player.CanStartChargedAction && FindTarget() != null;
+            input.Ability3Pressed && Player.CanStartChargedAction && FindTarget() != null;
 
         public override void Activate(in PlayerInputFrame input)
         {
             target = FindTarget();
-            if (target == null || !Player.EnterChargedAction(chargeTime, OnCharged, OnEnded))
+            if (target == null || !Player.EnterChargedAction(chargeTime, AbilityButton.Ability3, OnCharged, OnEnded))
             {
                 target = null;
                 return;

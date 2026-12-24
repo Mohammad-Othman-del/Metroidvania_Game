@@ -99,7 +99,7 @@ namespace Metroidvania.Abilities
             else if (node != null)
                 node.ReceivePower();
             else if (hit.collider.TryGetComponent(out Hurtbox hurtbox))
-                DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner));
+                DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true));
 
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null)

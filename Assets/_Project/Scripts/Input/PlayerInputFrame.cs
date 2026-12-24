@@ -41,6 +41,12 @@ namespace Metroidvania.Input
         /// <summary>Ability button is currently down (for held abilities like Shield Brace).</summary>
         public bool AbilityHeld;
 
+        /// <summary>Second ability button (R / RB) was pressed since the previous read: Spike Throw, Furnace Charge.</summary>
+        public bool Ability2Pressed;
+
+        /// <summary>Second ability button is currently down.</summary>
+        public bool Ability2Held;
+
         /// <summary>Interact was pressed since the previous read (pick up and throw, later benches and levers).</summary>
         public bool InteractPressed;
     }

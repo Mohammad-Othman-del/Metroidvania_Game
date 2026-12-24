@@ -12,14 +12,14 @@ namespace Metroidvania.Input
     [DisallowMultipleComponent]
     public class HumanInputProvider : MonoBehaviour, IInputProvider
     {
-        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heavy, Heal, Ability and Interact.")]
+        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heavy, Heal, Ability, Ability2 and Interact.")]
         [SerializeField] InputActionAsset actions;
 
         InputActionAsset instance;
         const float UpThreshold = 0.5f; // how far up the stick must be for "up held"
 
-        InputAction move, jump, dodge, attack, heavy, heal, ability, interact;
-        bool jumpPressed, dodgePressed, attackPressed, heavyPressed, abilityPressed, interactPressed;
+        InputAction move, jump, dodge, attack, heavy, heal, ability, ability2, interact;
+        bool jumpPressed, dodgePressed, attackPressed, heavyPressed, abilityPressed, ability2Pressed, interactPressed;
         bool upAtHeavyPress;
 
         void Awake()
@@ -41,6 +41,7 @@ namespace Metroidvania.Input
             heavy = map.FindAction("Heavy", throwIfNotFound: true);
             heal = map.FindAction("Heal", throwIfNotFound: true);
             ability = map.FindAction("Ability", throwIfNotFound: true);
+            ability2 = map.FindAction("Ability2", throwIfNotFound: true);
             interact = map.FindAction("Interact", throwIfNotFound: true);
         }
 
@@ -54,6 +55,7 @@ namespace Metroidvania.Input
             attack.performed += OnAttack;
             heavy.performed += OnHeavy;
             ability.performed += OnAbility;
+            ability2.performed += OnAbility2;
             interact.performed += OnInteract;
             instance.Enable();
         }
@@ -68,9 +70,10 @@ namespace Metroidvania.Input
             attack.performed -= OnAttack;
             heavy.performed -= OnHeavy;
             ability.performed -= OnAbility;
+            ability2.performed -= OnAbility2;
             interact.performed -= OnInteract;
             instance.Disable();
-            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = interactPressed = false;
+            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = ability2Pressed = interactPressed = false;
             upAtHeavyPress = false;
         }
 
@@ -91,6 +94,7 @@ namespace Metroidvania.Input
         }
 
         void OnAbility(InputAction.CallbackContext _) => abilityPressed = true;
+        void OnAbility2(InputAction.CallbackContext _) => ability2Pressed = true;
         void OnInteract(InputAction.CallbackContext _) => interactPressed = true;
 
         public PlayerInputFrame ReadInput()
@@ -111,10 +115,12 @@ namespace Metroidvania.Input
                 HealHeld = heal.IsPressed(),
                 AbilityPressed = abilityPressed,
                 AbilityHeld = ability.IsPressed(),
+                Ability2Pressed = ability2Pressed,
+                Ability2Held = ability2.IsPressed(),
                 InteractPressed = interactPressed,
             };
 
-            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = interactPressed = false;
+            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = ability2Pressed = interactPressed = false;
             upAtHeavyPress = false;
             return frame;
         }

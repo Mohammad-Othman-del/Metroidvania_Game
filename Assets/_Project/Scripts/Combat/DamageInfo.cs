@@ -29,8 +29,11 @@ namespace Metroidvania.Combat
         /// </summary>
         public readonly AttackDefinition Attack;
 
+        /// <summary>From a projectile (Power Surge bolt, thrown spike): the host allows a longer reach when checking it.</summary>
+        public readonly bool Ranged;
+
         public DamageInfo(int amount, Vector2 direction, float knockback, Team sourceTeam, GameObject source,
-            AttackDefinition attack = null)
+            AttackDefinition attack = null, bool ranged = false)
         {
             Amount = amount;
             Direction = direction;
@@ -38,6 +41,7 @@ namespace Metroidvania.Combat
             SourceTeam = sourceTeam;
             Source = source;
             Attack = attack;
+            Ranged = ranged;
         }
 
         public override string ToString() =>

@@ -39,6 +39,9 @@ namespace Metroidvania.EditorTools
     /// Room 7, Heavy Throw: a 3.4 m wall Forge can't jump (2.8 m), with a crate in front of it: lift it (E),
     /// set it down by the wall (Down + E), stand on it and jump. Past the wall, a 6.5 m ledge that only a
     /// launched partner reaches (online: Forge presses E next to Spark).
+    ///
+    /// Room 8, Spike Throw: a 5 m ledge with a soft metal panel on its face. Spark throws the spike into the panel
+    /// and uses it as a step; stuck low enough, it is a step Forge can climb too.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -48,7 +51,7 @@ namespace Metroidvania.EditorTools
         const string BreakClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 340f; // right edge of the last room
+        const float RoomsEnd = 380f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -80,12 +83,14 @@ namespace Metroidvania.EditorTools
             BuildGateGallery(level, mats);
             BuildAirDashRoom(level, mats);
             BuildHeavyThrowRoom(level, mats);
+            BuildSpikeThrowRoom(level, mats);
 
             // Shrines for the unlockable abilities, just before the rooms that teach them.
             PlaceShrine(level, "SO_Ability_PowerSurge", 98f);
             PlaceShrine(level, "SO_Ability_GroundSlam", 139f);
             PlaceShrine(level, "SO_Ability_AirDash", 247.5f);
             PlaceShrine(level, "SO_Ability_HeavyThrow", 297f);
+            PlaceShrine(level, "SO_Ability_SpikeThrow", 343f);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -95,7 +100,7 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300). Room 7: Heavy Throw (x 300-340).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300). Room 7: Heavy Throw (x 300-340). Room 8: Spike Throw (x 340-380).");
         }
 
         // ------------------------------------------------------------------ room 7: Heavy Throw
@@ -111,8 +116,25 @@ namespace Metroidvania.EditorTools
             TestLevelBuilder.Box(room, "StepBack", 320f, 321.5f, 0f, 1.2f, mats.Wall, Ground); // a way back over, from this side only
 
             // Co-op: Spark jumps 3.8 m and has no wall to cling to here; a 7 m launch clears the 6.5 m ledge.
-            TestLevelBuilder.Box(room, "LaunchLedge", 330f, RoomsEnd, 0f, 6.5f, mats.Floor, Ground);
+            // The ledge starts 3 m up: a tunnel under it leads on to room 8.
+            TestLevelBuilder.Box(room, "LaunchLedge", 330f, 340f, 3f, 6.5f, mats.Floor, Ground);
             TestLevelBuilder.Box(room, "Goal", 336f, 337f, 6.5f, 8.5f, mats.OneWay, Ground);
+        }
+
+        // ------------------------------------------------------------------ room 8: Spike Throw
+
+        static void BuildSpikeThrowRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room8_SpikeThrow").transform;
+            room.SetParent(level, false);
+
+            // A 5 m ledge: Spark jumps 3.8 m, Forge 2.8 m. A soft metal panel (copper) covers its face from 1.2 to 4.8 m.
+            // Spark: jump, throw the spike into the panel, stand on it, jump up.
+            // Co-op: a spike stuck between 2.2 and 2.8 m is a step Forge can reach and climb from.
+            const float ledgeX = 360f, ledgeTop = 5f;
+            TestLevelBuilder.Box(room, "SpikeLedge", ledgeX, RoomsEnd, 0f, ledgeTop, mats.Floor, Ground);
+            Place(room, GateSetup.SoftMetalPanel, new Vector3(ledgeX - 0.15f, 1.2f, 0f));
+            TestLevelBuilder.Box(room, "Goal", 376f, 377f, ledgeTop, ledgeTop + 2f, mats.OneWay, Ground);
         }
 
         // ------------------------------------------------------------------ room 6: Air Dash

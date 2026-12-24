@@ -79,15 +79,21 @@ namespace Metroidvania.Abilities
             return best < float.MaxValue;
         }
 
-        /// <summary>Power nodes, enemy hurtboxes and solid walls stop the bolt; other triggers don't.</summary>
+        /// <summary>
+        /// Power nodes, enemy hurtboxes and solid walls stop the bolt; other triggers don't. It flies past players,
+        /// except Forge with Charged Fists, whose gauntlets it charges.
+        /// </summary>
         bool Counts(Collider c)
         {
             if (PowerNode.Find(c) != null)
                 return true;
             if (c.TryGetComponent(out Hurtbox hurtbox))
-                return hurtbox.Team != Team.Players; // flies past players (no friendly fire)
+                return hurtbox.Team != Team.Players || ChargeableFists(hurtbox) != null;
             return !c.isTrigger;
         }
+
+        static ChargedFistsAbility ChargeableFists(Hurtbox hurtbox) =>
+            hurtbox.OwnerObject != null && hurtbox.OwnerObject.TryGetComponent(out ChargedFistsAbility fists) && fists.CanBeCharged ? fists : null;
 
         void Impact(RaycastHit hit)
         {
@@ -99,7 +105,13 @@ namespace Metroidvania.Abilities
             else if (node != null)
                 node.ReceivePower();
             else if (hit.collider.TryGetComponent(out Hurtbox hurtbox))
-                DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true));
+            {
+                ChargedFistsAbility fists = hurtbox.Team == Team.Players ? ChargeableFists(hurtbox) : null;
+                if (fists != null)
+                    fists.ReceiveSurge(); // Charged Fists: the partner's gauntlets, never damage
+                else
+                    DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true));
+            }
 
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null)

@@ -271,6 +271,11 @@ namespace Metroidvania.UI
                     status = abilities.TryUse(ability) ? $"Used {ability.displayName}." : $"{ability.displayName} can't be used right now.";
                 GUILayout.EndHorizontal();
             }
+
+            // Offline only one character plays at a time, so Spark can't charge Forge's gauntlets: test it from here.
+            if (abilities.TryGetComponent(out ChargedFistsAbility fists)
+                && GUILayout.Button("Charge fists (test: as if Spark's Power Surge hit Forge)", buttonStyle))
+                fists.Charge();
         }
 
         void DrawSettings(MovementSettings s)

@@ -32,8 +32,11 @@ namespace Metroidvania.Combat
         /// <summary>From a projectile (Power Surge bolt, thrown spike): the host allows a longer reach when checking it.</summary>
         public readonly bool Ranged;
 
+        /// <summary>A shock punch (Forge's Charged Fists): breaks through enemy shields.</summary>
+        public readonly bool Shock;
+
         public DamageInfo(int amount, Vector2 direction, float knockback, Team sourceTeam, GameObject source,
-            AttackDefinition attack = null, bool ranged = false)
+            AttackDefinition attack = null, bool ranged = false, bool shock = false)
         {
             Amount = amount;
             Direction = direction;
@@ -42,6 +45,7 @@ namespace Metroidvania.Combat
             Source = source;
             Attack = attack;
             Ranged = ranged;
+            Shock = shock;
         }
 
         public override string ToString() =>

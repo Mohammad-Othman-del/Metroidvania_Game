@@ -20,5 +20,6 @@ namespace Metroidvania.Player.States
         Slam,
         AirDash,
         Cut,      // charging and making a cut (Spark's Cut Through)
+        ShoulderCharge, // Forge's Furnace Charge dash
     }
 }

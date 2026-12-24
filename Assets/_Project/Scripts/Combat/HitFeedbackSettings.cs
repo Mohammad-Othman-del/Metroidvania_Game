@@ -44,6 +44,9 @@ namespace Metroidvania.Combat
         public AudioClip playerHurtClip;
         public AudioClip swingClip;
         public AudioClip blockClip;
+        [Tooltip("Extra crackle on a shock punch (Forge's Charged Fists).")]
+        public AudioClip shockClip;
+        public Color shockSparkColor = new(0.55f, 0.95f, 1f);
         [Range(0f, 1f)] public float volume = 0.8f;
         [Range(0f, 1f)] public float swingVolume = 0.45f;
         [Tooltip("Random pitch change per sound, so repeated hits don't sound identical.")]

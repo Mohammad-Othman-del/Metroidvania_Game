@@ -153,6 +153,65 @@ namespace Metroidvania.Player
         /// <summary>For remote copies: the owner's current state, as received over the network.</summary>
         public void ShowRemoteState(PlayerStateId state) => remoteState = state;
 
+        // ------------------------------------------------------------------ Furnace Charge
+
+        float shoulderWindup;
+        float shoulderSpeed;
+        float shoulderDuration;
+
+        internal float ShoulderWindup => shoulderWindup;
+        internal float ShoulderDuration => shoulderDuration;
+
+        /// <summary>Free to start a shoulder charge: idle, running, jumping or falling.</summary>
+        public bool CanStartShoulderCharge =>
+            stateMachine != null && State is PlayerStateId.Idle or PlayerStateId.Run or PlayerStateId.Jump or PlayerStateId.Fall;
+
+        /// <summary>
+        /// Forge's Furnace Charge: a short wind-up (<paramref name="windup"/> s, held in place), then a level dash at
+        /// <paramref name="speed"/> for <paramref name="duration"/> s the way he faces. A solid wall stops it.
+        /// </summary>
+        public bool EnterShoulderCharge(float windup, float speed, float duration)
+        {
+            if (!CanStartShoulderCharge)
+                return false;
+            shoulderWindup = windup;
+            shoulderSpeed = speed;
+            shoulderDuration = duration;
+            stateMachine.ChangeState(PlayerStateId.ShoulderCharge);
+            return true;
+        }
+
+        internal void BeginShoulderCharge()
+        {
+            velocity = Vector2.zero;
+            isJumping = false;
+            FaceTowards(LastInput.Move.x);
+        }
+
+        /// <summary>Wind-up: held in place (no gravity), then the dash: level and fast, through the motor.</summary>
+        internal void ShoulderChargeMovement(float dt, bool dashing)
+        {
+            velocity = dashing ? new Vector2(Facing * shoulderSpeed, 0f) : Vector2.zero;
+            MoveMotor(dt, 0f);
+        }
+
+        internal void EndShoulderCharge() =>
+            velocity.x = Mathf.Clamp(velocity.x, -settings.maxRunSpeed, settings.maxRunSpeed);
+
+        // ------------------------------------------------------------------ hazard return (heat zones)
+
+        /// <summary>Raised on a copy that isn't controlled here when a hazard sends it back (online: sent to its owner).</summary>
+        public event Action<Vector3> ReturnRequested;
+
+        /// <summary>A hazard (a heat zone) puts this character back at a safe spot. Works on remote copies too.</summary>
+        public void RequestReturnTo(Vector3 position)
+        {
+            if (isActiveAndEnabled)
+                Teleport(position);
+            else
+                ReturnRequested?.Invoke(position);
+        }
+
         // ------------------------------------------------------------------ charged actions (Cut Through)
 
         Action chargeCompleted;
@@ -406,6 +465,7 @@ namespace Metroidvania.Player
             stateMachine.Add(new SlamState(this));
             stateMachine.Add(new AirDashState(this));
             stateMachine.Add(new CutState(this));
+            stateMachine.Add(new ShoulderChargeState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);

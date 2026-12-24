@@ -30,6 +30,7 @@ namespace Metroidvania.Combat
         int swingDamage;
         float swingKnockback;
         AttackDefinition swingAttack;
+        bool swingShock;
 
         public bool IsActive => Time.time < activeUntil;
 
@@ -60,14 +61,19 @@ namespace Metroidvania.Combat
 
         /// <summary>Same as <see cref="Activate(float)"/> but with different damage and knockback for this swing only.</summary>
         public void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed) =>
-            Activate(duration, swingDamageAmount, swingKnockbackSpeed, null);
+            Activate(duration, swingDamageAmount, swingKnockbackSpeed, null, false);
 
         /// <summary>A player attack: its active time, damage and knockback, and hits remember which attack it was.</summary>
-        public void Activate(AttackDefinition attack) => Activate(attack.active, attack.damage, attack.knockback, attack);
+        public void Activate(AttackDefinition attack) => Activate(attack.active, attack.damage, attack.knockback, attack, false);
 
-        void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed, AttackDefinition attack)
+        /// <summary>A shock punch (Charged Fists): the attack plus <paramref name="bonusDamage"/>, harder knockback, breaks shields.</summary>
+        public void ActivateShock(AttackDefinition attack, int bonusDamage, float knockbackScale) =>
+            Activate(attack.active, attack.damage + bonusDamage, attack.knockback * knockbackScale, attack, true);
+
+        void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed, AttackDefinition attack, bool shock)
         {
             swingAttack = attack;
+            swingShock = shock;
             swingDamage = Mathf.Max(1, swingDamageAmount);
             swingKnockback = Mathf.Max(0f, swingKnockbackSpeed);
             alreadyHit.Clear();
@@ -115,7 +121,7 @@ namespace Metroidvania.Combat
 
                 Vector2 toTarget = hurtbox.transform.position - owner.transform.position;
                 Vector2 direction = new Vector2(toTarget.x >= 0f ? 1f : -1f, 0f);
-                var info = new DamageInfo(swingDamage, direction, swingKnockback, team, owner, swingAttack);
+                var info = new DamageInfo(swingDamage, direction, swingKnockback, team, owner, swingAttack, shock: swingShock);
 
                 // A target that is dodging isn't marked as hit, so the swing can still connect
                 // if its invulnerability ends while the hitbox is active.

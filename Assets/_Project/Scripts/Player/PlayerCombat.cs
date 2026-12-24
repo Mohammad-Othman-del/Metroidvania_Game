@@ -40,8 +40,13 @@ namespace Metroidvania.Player
         public event Action<string, float> AnimationRequested;
 
         PlayerController player;
+        Abilities.ChargedFistsAbility chargedFists;
 
-        void Awake() => player = GetComponent<PlayerController>();
+        void Awake()
+        {
+            player = GetComponent<PlayerController>();
+            chargedFists = GetComponent<Abilities.ChargedFistsAbility>();
+        }
 
         void OnEnable()
         {
@@ -220,7 +225,11 @@ namespace Metroidvania.Player
         /// <summary>The wind-up is over: the hitbox goes live for the attack's active time.</summary>
         internal void Strike(AttackDefinition attack)
         {
-            hitbox.Activate(attack);
+            // Forge's Charged Fists: a charged punch is a shock punch (bonus damage, harder knockback, breaks shields).
+            if (chargedFists != null && chargedFists.TryConsumeShock())
+                hitbox.ActivateShock(attack, chargedFists.BonusDamage, chargedFists.KnockbackScale);
+            else
+                hitbox.Activate(attack);
             AttackStruck?.Invoke(attack);
         }
 

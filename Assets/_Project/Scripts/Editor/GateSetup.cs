@@ -33,12 +33,14 @@ namespace Metroidvania.EditorTools
         public const string CuttableChain = "Gate_CuttableChain";
         public const string HangingLoad = "Gate_HangingLoad";
         public const string LoadBreakableFloor = "Gate_LoadBreakableFloor";
+        public const string WeakWall = "Gate_WeakWall";
+        public const string HeatZone = "Gate_HeatZone";
 
         [MenuItem("Tools/Metroidvania/Gates/Build Gate Prefabs")]
         static void BuildAll()
         {
             foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine, ThrowableCrate, SoftMetalPanel,
-                         CuttableBars, CuttableChain, HangingLoad, LoadBreakableFloor })
+                         CuttableBars, CuttableChain, HangingLoad, LoadBreakableFloor, WeakWall, HeatZone })
                 Get(name);
             AssetDatabase.SaveAssets();
             Debug.Log($"[GateSetup] Gate prefabs ready in {GateDir}.");
@@ -68,6 +70,8 @@ namespace Metroidvania.EditorTools
                 CuttableChain => BuildCuttableChain,
                 HangingLoad => BuildHangingLoad,
                 LoadBreakableFloor => BuildLoadBreakableFloor,
+                WeakWall => BuildWeakWall,
+                HeatZone => BuildHeatZone,
                 _ => throw new ArgumentException($"Unknown gate '{name}'"),
             };
 
@@ -339,6 +343,77 @@ namespace Metroidvania.EditorTools
             Cube(root, "Plank", new Vector3(0f, 0.15f, 0f), new Vector3(4f, 0.3f, DoorDepth), plank, TestLevelBuilder.GroundLayer, Collision.Solid);
             var floor = root.AddComponent<Metroidvania.World.LoadBreakableFloor>();
             Set(floor, "breakClip", AssetDatabase.LoadAssetAtPath<AudioClip>(ThudClipPath));
+        }
+
+        // ------------------------------------------------------------------ Furnace Charge, Heat Shield
+
+        /// <summary>A weak wall (Furnace Charge): dark brick, 1 m wide and 4 m tall, with cracks. Pivot at the bottom centre.</summary>
+        static void BuildWeakWall(GameObject root)
+        {
+            Material brick = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_WeakWall", new Color(0.5f, 0.32f, 0.28f), TestLevelBuilder.GetOrCreateGridTexture());
+            Material crack = TestPlayerSetup.GetOrCreateMaterial("M_WeakWallCrack", new Color(0.12f, 0.08f, 0.07f));
+            Cube(root, "Wall", new Vector3(0f, 2f, 0f), new Vector3(1f, 4f, DoorDepth), brick, TestLevelBuilder.GroundLayer, Collision.Solid);
+            // A few dark cracks on the side facing the camera, so it reads as breakable.
+            Cube(root, "Crack1", new Vector3(-0.1f, 2.4f, -DoorDepth * 0.5f - 0.01f), new Vector3(0.08f, 1.6f, 0.02f), crack, 0, Collision.None)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, 20f);
+            Cube(root, "Crack2", new Vector3(0.15f, 1.3f, -DoorDepth * 0.5f - 0.01f), new Vector3(0.06f, 1.1f, 0.02f), crack, 0, Collision.None)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, -25f);
+            var wall = root.AddComponent<Metroidvania.World.WeakWall>();
+            Set(wall, "breakClip", AssetDatabase.LoadAssetAtPath<AudioClip>(ThudClipPath));
+        }
+
+        /// <summary>
+        /// A heat zone (Heat Shield): 10 m wide, 5 m tall, a glowing molten floor strip and a see-through heat column.
+        /// Pivot at the bottom centre.
+        /// </summary>
+        static void BuildHeatZone(GameObject root)
+        {
+            const float width = 10f, height = 5f;
+            var area = root.AddComponent<BoxCollider>();
+            area.isTrigger = true;
+            area.center = new Vector3(0f, height * 0.5f, 0f);
+            area.size = new Vector3(width, height, 2f);
+
+            Material molten = UnlitColor("M_HeatMolten", new Color(1f, 0.42f, 0.1f));
+            Cube(root, "MoltenFloor", new Vector3(0f, 0.05f, 0f), new Vector3(width, 0.1f, DoorDepth), molten, 0, Collision.None);
+            Cube(root, "HeatColumn", new Vector3(0f, height * 0.5f, 0f), new Vector3(width, height, 0.2f),
+                TransparentColor("M_HeatColumn", new Color(1f, 0.45f, 0.15f, 0.22f)), 0, Collision.None);
+
+            var zone = root.AddComponent<Metroidvania.World.HeatZone>();
+            Set(zone, "burnClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_player_hurt.wav"));
+        }
+
+        static Material UnlitColor(string name, Color color)
+        {
+            string path = $"Assets/_Project/Art/Materials/Placeholder/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null)
+                return mat;
+            mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            mat.SetColor("_BaseColor", color);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        /// <summary>A see-through unlit colour (URP Unlit set to transparent, alpha blended).</summary>
+        internal static Material TransparentColor(string name, Color color)
+        {
+            string path = $"Assets/_Project/Art/Materials/Placeholder/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null)
+                return mat;
+            mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Surface", 1f); // transparent
+            mat.SetFloat("_Blend", 0f);   // alpha
+            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
         }
 
         static T GetOrCreateAsset<T>(T fresh, string path) where T : Object

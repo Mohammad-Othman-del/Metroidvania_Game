@@ -89,6 +89,12 @@ namespace Metroidvania.Combat
                 : attack != null && attack.hitClip != null ? attack.hitClip
                 : extra > 0 ? settings.heavyHitClip : settings.hitClip;
             PlaySound(clip, settings.volume, 1f);
+
+            if (info.Shock) // Charged Fists: a burst of electric sparks and a crackle on top
+            {
+                EmitSparks(point, info.Direction, settings.shockSparkColor, settings.sparkCount * 2);
+                PlaySound(settings.shockClip, settings.volume, 1.1f);
+            }
         }
 
         /// <summary>A blocked hit: clang, blue-white sparks, a tiny freeze and a light kick.</summary>

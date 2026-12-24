@@ -45,6 +45,10 @@ namespace Metroidvania.EditorTools
     ///
     /// Room 9, Cut Through: violet bars block the path (hold F: the slash wave cuts them). Past them, a chain holds a load over a
     /// plank and a dummy: cut it, the load breaks the plank, hits the dummy and lands as a step for Forge.
+    ///
+    /// Room 10, Furnace Charge: weak walls (dark brick) in walls up to the ceiling; R smashes through, the second one
+    /// with a dummy right behind it. Room 11, Heat Shield: a 10 m heat zone under a low ceiling; F lets Forge walk
+    /// through. Room 12, Charged Fists: a shielded dummy; only a shock punch (or a hit from behind) gets through.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -54,7 +58,7 @@ namespace Metroidvania.EditorTools
         const string BreakClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 420f; // right edge of the last room
+        const float RoomsEnd = 540f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -88,6 +92,9 @@ namespace Metroidvania.EditorTools
             BuildHeavyThrowRoom(level, mats);
             BuildSpikeThrowRoom(level, mats);
             BuildCutThroughRoom(level, mats);
+            BuildFurnaceChargeRoom(level, mats);
+            BuildHeatShieldRoom(level, mats);
+            BuildChargedFistsRoom(level, mats);
 
             // Shrines for the unlockable abilities, just before the rooms that teach them.
             PlaceShrine(level, "SO_Ability_PowerSurge", 98f);
@@ -96,6 +103,9 @@ namespace Metroidvania.EditorTools
             PlaceShrine(level, "SO_Ability_HeavyThrow", 297f);
             PlaceShrine(level, "SO_Ability_SpikeThrow", 343f);
             PlaceShrine(level, "SO_Ability_CutThrough", 383f);
+            PlaceShrine(level, "SO_Ability_FurnaceCharge", 423f);
+            PlaceShrine(level, "SO_Ability_HeatShield", 463f);
+            PlaceShrine(level, "SO_Ability_ChargedFists", 503f);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -105,7 +115,7 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300). Room 7: Heavy Throw (x 300-340). Room 8: Spike Throw (x 340-380). Room 9: Cut Through (x 380-420).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300). Room 7: Heavy Throw (x 300-340). Room 8: Spike Throw (x 340-380). Room 9: Cut Through (x 380-420). Room 10: Furnace Charge (x 420-460). Room 11: Heat Shield (x 460-500). Room 12: Charged Fists (x 500-540).");
         }
 
         // ------------------------------------------------------------------ room 7: Heavy Throw
@@ -124,6 +134,69 @@ namespace Metroidvania.EditorTools
             // The ledge starts 3 m up: a tunnel under it leads on to room 8.
             TestLevelBuilder.Box(room, "LaunchLedge", 330f, 340f, 3f, 6.5f, mats.Floor, Ground);
             TestLevelBuilder.Box(room, "Goal", 336f, 337f, 6.5f, 8.5f, mats.OneWay, Ground);
+        }
+
+        // ------------------------------------------------------------------ rooms 10 to 12: Forge's extra abilities
+
+        static void BuildFurnaceChargeRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room10_FurnaceCharge").transform;
+            room.SetParent(level, false);
+
+            // Teach: a weak wall (dark brick) in a wall up to the ceiling. Only Furnace Charge (R) breaks it.
+            TestLevelBuilder.Box(room, "WallAboveWeakWall", 431.5f, 432.5f, 4f, RoomTop, mats.Wall, Ground);
+            Place(room, GateSetup.WeakWall, new Vector3(432f, 0f, 0f));
+            // Test: a second weak wall with a dummy right behind it: one charge breaks the wall and hits the dummy.
+            TestLevelBuilder.Box(room, "WallAboveWeakWall2", 443.5f, 444.5f, 4f, RoomTop, mats.Wall, Ground);
+            Place(room, GateSetup.WeakWall, new Vector3(444f, 0f, 0f));
+            PlaceDummy(447f);
+            TestLevelBuilder.Box(room, "Goal", 456f, 457f, 0f, 2f, mats.OneWay, Ground);
+        }
+
+        static void BuildHeatShieldRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room11_HeatShield").transform;
+            room.SetParent(level, false);
+
+            // A 10 m heat zone under a low ceiling (no jumping over it). Unprotected, you're burned and put back where you
+            // came in. With Heat Shield (F, 4 s) Forge walks through in about 1.5 s.
+            Place(room, GateSetup.HeatZone, new Vector3(480f, 0f, 0f));
+            TestLevelBuilder.Box(room, "HeatCeiling", 473f, 487f, 5f, RoomTop, mats.Wall, Ground);
+            TestLevelBuilder.Box(room, "Goal", 495f, 496f, 0f, 2f, mats.OneWay, Ground);
+        }
+
+        static void BuildChargedFistsRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room12_ChargedFists").transform;
+            room.SetParent(level, false);
+
+            // A shielded dummy, shield facing the way players arrive: normal hits clang off the front. Charge Forge's
+            // gauntlets (online: Spark's Power Surge hits Forge; offline: the F1 panel's test button) and the shock
+            // punch breaks through. Hits from behind always land.
+            GameObject dummy = PlaceDummy(516f);
+            if (dummy != null)
+            {
+                var shieldVisual = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                shieldVisual.name = "Shield";
+                Object.DestroyImmediate(shieldVisual.GetComponent<Collider>());
+                shieldVisual.transform.SetParent(dummy.transform, false);
+                shieldVisual.transform.localPosition = new Vector3(-0.75f, 1.1f, 0f);
+                shieldVisual.transform.localScale = new Vector3(0.15f, 1.8f, 1.4f);
+                shieldVisual.GetComponent<MeshRenderer>().sharedMaterial = TestPlayerSetup.GetOrCreateMaterial("M_EnemyShield", new Color(0.55f, 0.6f, 0.7f));
+                var shield = dummy.AddComponent<EnemyShield>();
+                SetRef(shield, "shieldVisual", shieldVisual.transform);
+            }
+            TestLevelBuilder.Box(room, "Goal", 535f, 536f, 0f, 2f, mats.OneWay, Ground);
+        }
+
+        static GameObject PlaceDummy(float x)
+        {
+            var dummyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DummyPrefabPath);
+            if (dummyPrefab == null)
+                return null;
+            var dummy = (GameObject)PrefabUtility.InstantiatePrefab(dummyPrefab);
+            dummy.transform.position = new Vector3(x, 0f, 0f);
+            return dummy;
         }
 
         // ------------------------------------------------------------------ room 9: Cut Through
@@ -151,7 +224,7 @@ namespace Metroidvania.EditorTools
             }
 
             // Co-op: a 3.6 m ledge. Spark jumps 3.8 m; Forge (2.8 m) needs the fallen load as a step.
-            TestLevelBuilder.Box(room, "LoadLedge", 401.5f, RoomsEnd, 0f, 3.6f, mats.Floor, Ground);
+            TestLevelBuilder.Box(room, "LoadLedge", 401.5f, 420f, 0f, 3.6f, mats.Floor, Ground); // drop off its end into room 10
             TestLevelBuilder.Box(room, "Goal", 416f, 417f, 3.6f, 5.6f, mats.OneWay, Ground);
         }
 

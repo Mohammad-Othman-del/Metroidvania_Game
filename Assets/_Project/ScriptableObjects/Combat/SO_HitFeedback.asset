@@ -33,6 +33,8 @@ MonoBehaviour:
   playerHurtClip: {fileID: 8300000, guid: 9ecd4354daf34748fad886cc5621399f, type: 3}
   swingClip: {fileID: 8300000, guid: a2a43aa14879f0f3fb06287b09c43e6d, type: 3}
   blockClip: {fileID: 8300000, guid: a718cd2c01bb9da5b947d4ea94c5f43e, type: 3}
+  shockClip: {fileID: 8300000, guid: d80296ed2b364a7968ce5ec1fd59f18f, type: 3}
+  shockSparkColor: {r: 0.55, g: 0.95, b: 1, a: 1}
   volume: 0.8
   swingVolume: 0.45
   pitchVariation: 0.06

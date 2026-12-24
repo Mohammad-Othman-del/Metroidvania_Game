@@ -32,10 +32,11 @@ namespace Metroidvania.EditorTools
 
             AbilityDefinition airDash = AirDashDefinition();
             AbilityDefinition heavyThrow = HeavyThrowDefinition();
+            AbilityDefinition spikeThrow = SpikeThrowDefinition();
 
             ConfigureCharacter(TestPlayerSetup.PrefabPath, CharacterSlot.None);
             ConfigureCharacter(ForgePath, CharacterSlot.Forge, shieldBrace, groundSlam, heavyThrow);
-            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash);
+            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash, spikeThrow);
 
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam, Heavy Throw. Spark: Wall Cling, Power Surge, Air Dash.");
@@ -305,6 +306,10 @@ namespace Metroidvania.EditorTools
         static AbilityDefinition HeavyThrowDefinition() => GetOrCreate("HeavyThrow", "heavy_throw", "Heavy Throw", CharacterSlot.Forge, false, 0.3f,
             "Lift and throw crates, or launch Spark high into the air (Interact). Reaches high ledges. Co-op: launch Spark to a ledge, Spark opens the way back.");
 
+        // Extra abilities (GDD section 4, full game).
+        static AbilityDefinition SpikeThrowDefinition() => GetOrCreate("SpikeThrow", "spike_throw", "Spike Throw", CharacterSlot.Spark, false, 0.15f,
+            "Throws the spike (Ability 2). It sticks in soft metal panels as a step; press again to call it back. Co-op: Spark makes a step that Forge can climb.");
+
         /// <summary>Adds an ability to a character's list if it isn't there yet.</summary>
         static void AddAbilityToCharacter(GameObject root, AbilityDefinition ability)
         {
@@ -432,6 +437,100 @@ namespace Metroidvania.EditorTools
             GateSetup.Get(GateSetup.ThrowableCrate);
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Forge has Heavy Throw (locked until its shrine): press E next to a crate, or next to Spark online.");
+        }
+
+        // ------------------------------------------------------------------ Spike Throw
+
+        const string SpikePrefabPath = "Assets/_Project/Prefabs/Abilities/ThrownSpike.prefab";
+        const int OneWayPlatformLayer = 7;
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Spike Throw: creates the Spike Throw asset and the ThrownSpike prefab
+        /// (a placeholder bar and the one-way step players stand on), and gives Spark the ability, plus its network
+        /// sync if Spark is a networked prefab. Press Ability 2 (R / RB) once it's unlocked.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Spike Throw")]
+        static void SetupSpikeThrow()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Place Forge and Spark and Setup Ability Assets first.", "OK");
+                return;
+            }
+            AbilityDefinition definition = SpikeThrowDefinition();
+            ThrownSpike spikePrefab = GetOrCreateSpikePrefab();
+
+            GameObject root = PrefabUtility.LoadPrefabContents(SparkPath);
+            try
+            {
+                AddAbilityToCharacter(root, definition);
+                if (!root.TryGetComponent(out SpikeThrowAbility ability))
+                    ability = root.AddComponent<SpikeThrowAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("spikePrefab").objectReferenceValue = spikePrefab;
+                so.FindProperty("throwClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_swing.wav");
+                so.FindProperty("stickClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_block.wav");
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                // Online the host owns the spike: needs the network sync on a networked Spark.
+                if (root.GetComponent<Unity.Netcode.NetworkObject>() != null && root.GetComponent<Metroidvania.Network.NetworkSpikeThrow>() == null)
+                    root.AddComponent<Metroidvania.Network.NetworkSpikeThrow>();
+
+                PrefabUtility.SaveAsPrefabAsset(root, SparkPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            GateSetup.Get(GateSetup.SoftMetalPanel);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Spark has Spike Throw (locked until its shrine): Ability 2 (R / RB) throws, again calls it back. " +
+                      "It sticks in copper soft metal panels.");
+        }
+
+        static ThrownSpike GetOrCreateSpikePrefab()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<ThrownSpike>(SpikePrefabPath);
+            if (existing != null)
+                return existing;
+
+            var root = new GameObject("ThrownSpike");
+            try
+            {
+                // Placeholder spike: a thin steel bar along +X, until Spark's model has its spike.
+                GameObject bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                bar.name = "Bar";
+                Object.DestroyImmediate(bar.GetComponent<Collider>());
+                bar.transform.SetParent(root.transform, false);
+                bar.transform.localScale = new Vector3(1f, 0.09f, 0.09f);
+                var barRenderer = bar.GetComponent<MeshRenderer>();
+                barRenderer.sharedMaterial = UnlitMaterial("M_Spike", new Color(0.82f, 0.86f, 0.92f));
+                barRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                // The step: a thin box on the OneWayPlatform layer (stand on it, jump up through it).
+                var stepObject = new GameObject("Step") { layer = OneWayPlatformLayer };
+                stepObject.transform.SetParent(root.transform, false);
+                var step = stepObject.AddComponent<BoxCollider>();
+                step.size = new Vector3(0.8f, 0.12f, 1.6f);
+                step.enabled = false;
+
+                var spike = root.AddComponent<ThrownSpike>();
+                var so = new SerializedObject(spike);
+                so.FindProperty("visual").objectReferenceValue = bar.transform;
+                so.FindProperty("step").objectReferenceValue = step;
+                so.FindProperty("hitLayers").intValue =
+                    (1 << 0) | (1 << TestLevelBuilder.GroundLayer) | (1 << Metroidvania.Combat.CombatLayers.Hurtbox);
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                Directory.CreateDirectory(Path.GetDirectoryName(SpikePrefabPath));
+                return PrefabUtility.SaveAsPrefabAsset(root, SpikePrefabPath).GetComponent<ThrownSpike>();
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
         }
 
         /// <summary>A material that shows vertex colours (for trails and similar effects).</summary>

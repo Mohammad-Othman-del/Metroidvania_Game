@@ -28,11 +28,12 @@ namespace Metroidvania.EditorTools
         public const string ClimbableWall = "Gate_ClimbableWall";
         public const string AbilityShrine = "Gate_AbilityShrine";
         public const string ThrowableCrate = "Gate_ThrowableCrate";
+        public const string SoftMetalPanel = "Gate_SoftMetalPanel";
 
         [MenuItem("Tools/Metroidvania/Gates/Build Gate Prefabs")]
         static void BuildAll()
         {
-            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine, ThrowableCrate })
+            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine, ThrowableCrate, SoftMetalPanel })
                 Get(name);
             AssetDatabase.SaveAssets();
             Debug.Log($"[GateSetup] Gate prefabs ready in {GateDir}.");
@@ -57,6 +58,7 @@ namespace Metroidvania.EditorTools
                 ClimbableWall => BuildClimbableWall,
                 AbilityShrine => BuildAbilityShrine,
                 ThrowableCrate => BuildThrowableCrate,
+                SoftMetalPanel => BuildSoftMetalPanel,
                 _ => throw new ArgumentException($"Unknown gate '{name}'"),
             };
 
@@ -219,6 +221,18 @@ namespace Metroidvania.EditorTools
             so.FindProperty("throwClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_swing.wav");
             so.FindProperty("landClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav");
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// A soft metal panel (Spike Throw): a dull copper slab, 3.6 m tall, mounted on a wall face. Spark's spike
+        /// sticks only in these. Pivot at its bottom centre; place it flush against the wall.
+        /// </summary>
+        static void BuildSoftMetalPanel(GameObject root)
+        {
+            Material softMetal = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_SoftMetal", new Color(0.78f, 0.5f, 0.32f),
+                TestLevelBuilder.GetOrCreateGridTexture());
+            Cube(root, "Panel", new Vector3(0f, 1.8f, 0f), new Vector3(0.3f, 3.6f, DoorDepth), softMetal, TestLevelBuilder.GroundLayer, Collision.Solid);
+            root.AddComponent<Metroidvania.World.SoftMetalPanel>();
         }
 
         static T GetOrCreateAsset<T>(T fresh, string path) where T : Object

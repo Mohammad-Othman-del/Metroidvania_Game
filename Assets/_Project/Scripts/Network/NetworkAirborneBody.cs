@@ -21,6 +21,8 @@ namespace Metroidvania.Network
         const float MaxHoldTime = 2f;
         const float MaxKnockSpeed = 20f;
         const float MaxKnockUp = 10f;
+        const float MaxPinTime = 1.5f;
+        const float SpikeReach = 12f;     // the thrown spike flies up to 8 m from Spark
 
         readonly NetworkVariable<byte> state = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
@@ -89,7 +91,8 @@ namespace Metroidvania.Network
             if (!attacker.TryGet(out NetworkObject attackerObject) || attackerObject.OwnerClientId != sender)
                 return false;
             Vector3 attackerPosition = attackerObject.transform.position;
-            if (Vector2.Distance(attackerPosition, transform.position) > MaxRequestReach)
+            float reach = action == AirAction.Pin ? SpikeReach : MaxRequestReach;
+            if (Vector2.Distance(attackerPosition, transform.position) > reach)
                 return false;
             if (!attackerObject.TryGetComponent(out NetworkPlayer networkPlayer)
                 || !attackerObject.TryGetComponent(out PlayerCombat combat)
@@ -126,6 +129,14 @@ namespace Metroidvania.Network
                     if (!networkPlayer.CurrentStepIs(AttackKind.AirSlam))
                         return false;
                     values.x = tuning.airSlamSpeed;
+                    return true;
+
+                case AirAction.Pin:
+                    // Spark's thrown spike: it flies up to 8 m, so allow the longer reach; the pin lasts at most 1.5 s.
+                    if (!attackerObject.TryGetComponent(out Metroidvania.Abilities.SpikeThrowAbility _))
+                        return false;
+                    holder = null;
+                    values.x = Mathf.Clamp(values.x, 0f, MaxPinTime);
                     return true;
             }
             return false;

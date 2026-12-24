@@ -21,7 +21,7 @@ namespace Metroidvania.Combat
     }
 
     /// <summary>What a combo hit asks an enemy's body to do (sent to the host online).</summary>
-    public enum AirAction : byte { Launch, Hold, KnockAway, Slam }
+    public enum AirAction : byte { Launch, Hold, KnockAway, Slam, Pin }
 
     /// <summary>
     /// Lets bodies ask the host without depending on the network code (like GateNetwork for gates).
@@ -154,6 +154,9 @@ namespace Metroidvania.Combat
         /// <summary>The air slam hit it: carried straight down at the slam's speed, then stunned on the ground.</summary>
         public bool Slam(float speed, GameObject attacker = null) => Request(AirAction.Slam, new Vector4(speed, 0f, 0f, 0f), null, attacker);
 
+        /// <summary>Spark's thrown spike hit it: pinned in place (ground or air) for <paramref name="seconds"/>, then free again.</summary>
+        public bool Pin(float seconds, GameObject attacker = null) => Request(AirAction.Pin, new Vector4(seconds, 0f, 0f, 0f), null, attacker);
+
         /// <summary>
         /// Host or offline: apply it. Online client: predict it here and ask the host (which may refuse).
         /// <paramref name="attacker"/> (or the holder) is who asked, so the host can check their combo.
@@ -265,6 +268,18 @@ namespace Metroidvania.Combat
                     Enter(AirState.Launched);
                     return true;
 
+                case AirAction.Pin:
+                    if ((!canBeLaunched && !flying) || State is AirState.Slammed or AirState.Recover)
+                        return false;
+                    if (State == AirState.None)
+                        airSince = Time.time;
+                    riseUntil = 0f;
+                    heldUntil = Mathf.Max(heldUntil, Time.time + v.x);
+                    holder = null;
+                    velocity = Vector2.zero;
+                    Enter(AirState.Held);
+                    return true;
+
                 case AirAction.Slam:
                     if ((!canBeLaunched && !flying) || State == AirState.Recover)
                         return false;
@@ -352,7 +367,13 @@ namespace Metroidvania.Combat
                 case AirState.Held:
                     velocity = Vector2.zero;
                     if (!StillHeld(now) || upTooLong)
-                        Enter(flying ? AirState.None : AirState.Launched); // the window ran out: it falls
+                    {
+                        // Pinned on the ground: simply free again. In the air: the window ran out, it falls.
+                        if (flying || motor.IsGrounded)
+                            Enter(AirState.None);
+                        else
+                            Enter(AirState.Launched);
+                    }
                     break;
 
                 case AirState.Slammed:

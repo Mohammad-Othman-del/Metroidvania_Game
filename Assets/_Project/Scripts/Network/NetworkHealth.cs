@@ -19,6 +19,8 @@ namespace Metroidvania.Network
     {
         // Validation limits for client hit requests. Generous on purpose: positions lag a little online.
         const float MaxHitReach = 4f;       // metres between attacker and target
+        const float MaxRangedReach = 12f;   // projectiles (Power Surge bolt, thrown spike)
+        const short RangedHit = -2;         // "step" value marking a projectile hit
         const float MinHitInterval = 0.05f; // seconds between hits from one player on one target
         const int MaxDamagePerHit = 5;
         const float MaxKnockback = 20f;
@@ -88,7 +90,7 @@ namespace Metroidvania.Network
         {
             serial = 0;
             if (info.Attack == null || info.Source == null || !info.Source.TryGetComponent(out PlayerCombat combat))
-                return -1;
+                return info.Ranged ? RangedHit : (short)-1;
             if (info.Source.TryGetComponent(out NetworkPlayer networkPlayer))
                 serial = networkPlayer.CurrentStepSerial;
             return (short)combat.CurrentStepIndex;
@@ -121,8 +123,9 @@ namespace Metroidvania.Network
                 ServerApply(comboInfo, attacker, raiseFeedbackHere: true, step);
                 return;
             }
-            // ...that is close enough to have reached...
-            if (Vector2.Distance(attackerObject.transform.position, transform.position) > MaxHitReach)
+            // ...that is close enough to have reached (projectiles fly further)...
+            float reach = step == RangedHit ? MaxRangedReach : MaxHitReach;
+            if (Vector2.Distance(attackerObject.transform.position, transform.position) > reach)
                 return;
             // ...and not faster than any real attack could.
             if (lastHitFromClient.TryGetValue(sender, out float last) && Time.time - last < MinHitInterval)

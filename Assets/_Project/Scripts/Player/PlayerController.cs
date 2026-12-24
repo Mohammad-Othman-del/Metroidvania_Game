@@ -383,7 +383,7 @@ namespace Metroidvania.Player
                 jumpBufferTimer = settings.jumpBufferTime;
             if (frame.DodgePressed)
                 dodgeBufferTimer = DodgeBufferTime;
-            if (frame.AttackPressed)
+            if (frame.AttackPressed && !LightAttacksBlocked)
                 attackBufferTimer = AttackBufferTime;
 
             if (comboRunner != null)
@@ -391,7 +391,7 @@ namespace Metroidvania.Player
                 // Carrying (Heavy Throw) or downed: attack presses don't count.
                 if (!HandsBusy && State != PlayerStateId.Dead)
                 {
-                    if (frame.AttackPressed)
+                    if (frame.AttackPressed && !LightAttacksBlocked)
                         comboRunner.Press(ComboButton.Light, frame.UpHeld);
                     if (frame.HeavyPressed)
                         comboRunner.Press(ComboButton.Heavy, frame.UpHeld);
@@ -464,6 +464,9 @@ namespace Metroidvania.Player
 
         /// <summary>The character's combos (null if it has none, e.g. the test capsule): which step plays, timing, floats.</summary>
         public ComboRunner ComboRunner => comboRunner;
+
+        /// <summary>Spark's spike is away (Spike Throw): light attacks don't work; heavies and everything else still do.</summary>
+        public bool LightAttacksBlocked { get; set; }
 
         /// <summary>Carrying something (Heavy Throw): no attacking, bracing or slamming.</summary>
         public bool HandsBusy { get; set; }

@@ -33,10 +33,11 @@ namespace Metroidvania.EditorTools
             AbilityDefinition airDash = AirDashDefinition();
             AbilityDefinition heavyThrow = HeavyThrowDefinition();
             AbilityDefinition spikeThrow = SpikeThrowDefinition();
+            AbilityDefinition cutThrough = CutThroughDefinition();
 
             ConfigureCharacter(TestPlayerSetup.PrefabPath, CharacterSlot.None);
             ConfigureCharacter(ForgePath, CharacterSlot.Forge, shieldBrace, groundSlam, heavyThrow);
-            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash, spikeThrow);
+            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash, spikeThrow, cutThrough);
 
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam, Heavy Throw. Spark: Wall Cling, Power Surge, Air Dash.");
@@ -310,6 +311,9 @@ namespace Metroidvania.EditorTools
         static AbilityDefinition SpikeThrowDefinition() => GetOrCreate("SpikeThrow", "spike_throw", "Spike Throw", CharacterSlot.Spark, false, 0.15f,
             "Throws the spike (Ability 2). It sticks in soft metal panels as a step; press again to call it back. Co-op: Spark makes a step that Forge can climb.");
 
+        static AbilityDefinition CutThroughDefinition() => GetOrCreate("CutThrough", "cut_through", "Cut Through", CharacterSlot.Spark, false, 0.3f,
+            "Hold Ability next to marked bars, grates or chains to charge the arc cutter and slice through. Co-op: Spark cuts a load down, Forge uses it.");
+
         /// <summary>Adds an ability to a character's list if it isn't there yet.</summary>
         static void AddAbilityToCharacter(GameObject root, AbilityDefinition ability)
         {
@@ -437,6 +441,46 @@ namespace Metroidvania.EditorTools
             GateSetup.Get(GateSetup.ThrowableCrate);
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Forge has Heavy Throw (locked until its shrine): press E next to a crate, or next to Spark online.");
+        }
+
+        // ------------------------------------------------------------------ Cut Through
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Cut Through: creates the Cut Through asset, gives Spark the ability and
+        /// builds the cuttable gate prefabs. Hold Ability (Q / RT) next to violet bars or a chain anchor once it's unlocked.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Cut Through")]
+        static void SetupCutThrough()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Place Forge and Spark and Setup Ability Assets first.", "OK");
+                return;
+            }
+            AbilityDefinition definition = CutThroughDefinition();
+
+            GameObject root = PrefabUtility.LoadPrefabContents(SparkPath);
+            try
+            {
+                AddAbilityToCharacter(root, definition);
+                if (!root.TryGetComponent(out CutThroughAbility ability))
+                    ability = root.AddComponent<CutThroughAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("chargeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ZapClipPath);
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, SparkPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            foreach (string gate in new[] { GateSetup.CuttableBars, GateSetup.CuttableChain, GateSetup.HangingLoad, GateSetup.LoadBreakableFloor })
+                GateSetup.Get(gate);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Spark has Cut Through (locked until its shrine): hold Q next to violet bars or a chain anchor. " +
+                      "Elsewhere Q is still Power Surge.");
         }
 
         // ------------------------------------------------------------------ Spike Throw

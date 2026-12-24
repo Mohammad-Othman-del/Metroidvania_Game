@@ -150,6 +150,51 @@ namespace Metroidvania.Player
         /// <summary>For remote copies: the owner's current state, as received over the network.</summary>
         public void ShowRemoteState(PlayerStateId state) => remoteState = state;
 
+        // ------------------------------------------------------------------ charged actions (Cut Through)
+
+        Action chargeCompleted;
+        Action<bool> chargeEnded;
+
+        internal float ChargeTime { get; private set; }
+        internal bool ChargeDone { get; private set; }
+
+        /// <summary>On the ground and free to start charging (idle or running).</summary>
+        public bool CanStartChargedAction =>
+            stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+
+        /// <summary>
+        /// Stand still and charge for <paramref name="chargeTime"/> while the Ability button is held, then
+        /// <paramref name="onCompleted"/> runs. <paramref name="onEnded"/> runs when it's over (true if it completed,
+        /// false if cancelled by letting go, a dodge, a hit...). Returns false if it can't start now.
+        /// </summary>
+        public bool EnterChargedAction(float chargeTime, Action onCompleted, Action<bool> onEnded)
+        {
+            if (!CanStartChargedAction)
+                return false;
+            ChargeTime = chargeTime;
+            ChargeDone = false;
+            chargeCompleted = onCompleted;
+            chargeEnded = onEnded;
+            stateMachine.ChangeState(PlayerStateId.Cut);
+            return true;
+        }
+
+        internal void CompleteChargedAction()
+        {
+            if (ChargeDone)
+                return;
+            ChargeDone = true;
+            chargeCompleted?.Invoke();
+        }
+
+        internal void EndChargedAction()
+        {
+            Action<bool> ended = chargeEnded;
+            chargeCompleted = null;
+            chargeEnded = null;
+            ended?.Invoke(ChargeDone);
+        }
+
         /// <summary>Standing on the ground and free to raise a shield.</summary>
         public bool CanStartBrace =>
             stateMachine != null && !HandsBusy && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
@@ -345,6 +390,7 @@ namespace Metroidvania.Player
             stateMachine.Add(new WallClingState(this));
             stateMachine.Add(new SlamState(this));
             stateMachine.Add(new AirDashState(this));
+            stateMachine.Add(new CutState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);

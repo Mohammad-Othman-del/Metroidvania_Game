@@ -42,6 +42,9 @@ namespace Metroidvania.EditorTools
     ///
     /// Room 8, Spike Throw: a 5 m ledge with a soft metal panel on its face. Spark throws the spike into the panel
     /// and uses it as a step; stuck low enough, it is a step Forge can climb too.
+    ///
+    /// Room 9, Cut Through: violet bars block the path (hold Q next to them). Past them, a chain holds a load over a
+    /// plank and a dummy: cut it, the load breaks the plank, hits the dummy and lands as a step for Forge.
     /// </summary>
     public static class AbilityRoomsBuilder
     {
@@ -51,7 +54,7 @@ namespace Metroidvania.EditorTools
         const string BreakClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
         const int Ground = TestLevelBuilder.GroundLayer;
         const float RoomTop = 20f; // tall enough that the camera's 14 m view fits inside its bounds
-        const float RoomsEnd = 380f; // right edge of the last room
+        const float RoomsEnd = 420f; // right edge of the last room
 
         [MenuItem("Tools/Metroidvania/Abilities/Build Ability Test Rooms")]
         static void Build()
@@ -84,6 +87,7 @@ namespace Metroidvania.EditorTools
             BuildAirDashRoom(level, mats);
             BuildHeavyThrowRoom(level, mats);
             BuildSpikeThrowRoom(level, mats);
+            BuildCutThroughRoom(level, mats);
 
             // Shrines for the unlockable abilities, just before the rooms that teach them.
             PlaceShrine(level, "SO_Ability_PowerSurge", 98f);
@@ -91,6 +95,7 @@ namespace Metroidvania.EditorTools
             PlaceShrine(level, "SO_Ability_AirDash", 247.5f);
             PlaceShrine(level, "SO_Ability_HeavyThrow", 297f);
             PlaceShrine(level, "SO_Ability_SpikeThrow", 343f);
+            PlaceShrine(level, "SO_Ability_CutThrough", 383f);
 
             // Same setup as the other test scenes: camera, both characters, hit feedback, HUD and rules.
             EditorApplication.ExecuteMenuItem("Tools/Metroidvania/Setup Side Camera");
@@ -100,7 +105,7 @@ namespace Metroidvania.EditorTools
 
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
             EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300). Room 7: Heavy Throw (x 300-340). Room 8: Spike Throw (x 340-380).");
+            Debug.Log($"[AbilityRoomsBuilder] Built {ScenePath}. Room 1: Shield Brace (x 20-56). Room 2: Wall Cling (x 64-96). Room 3: Power Surge (x 100-140). Room 4: Ground Slam (x 140-184). Room 5: gates (x 184-246). Room 6: Air Dash (x 246-300). Room 7: Heavy Throw (x 300-340). Room 8: Spike Throw (x 340-380). Room 9: Cut Through (x 380-420).");
         }
 
         // ------------------------------------------------------------------ room 7: Heavy Throw
@@ -121,6 +126,35 @@ namespace Metroidvania.EditorTools
             TestLevelBuilder.Box(room, "Goal", 336f, 337f, 6.5f, 8.5f, mats.OneWay, Ground);
         }
 
+        // ------------------------------------------------------------------ room 9: Cut Through
+
+        static void BuildCutThroughRoom(Transform level, TestLevelBuilder.Mats mats)
+        {
+            var room = new GameObject("Room9_CutThrough").transform;
+            room.SetParent(level, false);
+
+            // Teach: violet bars in a wall up to the ceiling. Only a cut gets anyone through.
+            TestLevelBuilder.Box(room, "WallAboveBars", 387.5f, 388.5f, 4f, RoomTop, mats.Wall, Ground);
+            Place(room, GateSetup.CuttableBars, new Vector3(388f, 0f, 0f));
+
+            // Test and twist: a chain anchor holds a load above a plank only loads break, with a dummy underneath.
+            // Cut the chain: the load smashes the plank, hits the dummy, and lands as a 1.2 m block.
+            GameObject load = Place(room, GateSetup.HangingLoad, new Vector3(398f, 6f, 0f));
+            GameObject chain = Place(room, GateSetup.CuttableChain, new Vector3(393.5f, 0f, 0f));
+            SetRef(chain.GetComponent<Metroidvania.World.CuttableObject>(), "load", load.GetComponent<Metroidvania.World.HangingLoad>());
+            Place(room, GateSetup.LoadBreakableFloor, new Vector3(398f, 3f, 0f));
+            var dummyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DummyPrefabPath);
+            if (dummyPrefab != null)
+            {
+                var dummy = (GameObject)PrefabUtility.InstantiatePrefab(dummyPrefab);
+                dummy.transform.position = new Vector3(398f, 0f, 0f);
+            }
+
+            // Co-op: a 3.6 m ledge. Spark jumps 3.8 m; Forge (2.8 m) needs the fallen load as a step.
+            TestLevelBuilder.Box(room, "LoadLedge", 401.5f, RoomsEnd, 0f, 3.6f, mats.Floor, Ground);
+            TestLevelBuilder.Box(room, "Goal", 416f, 417f, 3.6f, 5.6f, mats.OneWay, Ground);
+        }
+
         // ------------------------------------------------------------------ room 8: Spike Throw
 
         static void BuildSpikeThrowRoom(Transform level, TestLevelBuilder.Mats mats)
@@ -132,7 +166,7 @@ namespace Metroidvania.EditorTools
             // Spark: jump, throw the spike into the panel, stand on it, jump up.
             // Co-op: a spike stuck between 2.2 and 2.8 m is a step Forge can reach and climb from.
             const float ledgeX = 360f, ledgeTop = 5f;
-            TestLevelBuilder.Box(room, "SpikeLedge", ledgeX, RoomsEnd, 0f, ledgeTop, mats.Floor, Ground);
+            TestLevelBuilder.Box(room, "SpikeLedge", ledgeX, 380f, 0f, ledgeTop, mats.Floor, Ground); // drop off its end into room 9
             Place(room, GateSetup.SoftMetalPanel, new Vector3(ledgeX - 0.15f, 1.2f, 0f));
             TestLevelBuilder.Box(room, "Goal", 376f, 377f, ledgeTop, ledgeTop + 2f, mats.OneWay, Ground);
         }

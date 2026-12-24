@@ -1,0 +1,44 @@
+using Metroidvania.Input;
+
+namespace Metroidvania.Player.States
+{
+    /// <summary>
+    /// Charging and making a cut (Spark's Cut Through). Planted: the character stands still while the arc cutter
+    /// charges, as long as the Ability button stays held. Once charged, the cut happens and a short recovery
+    /// follows. Letting go early, or dodging, cancels it with no cut. What gets cut is up to CutThroughAbility.
+    /// </summary>
+    public class CutState : PlayerState
+    {
+        const float Recovery = 0.2f;
+
+        public CutState(PlayerController player) : base(player) { }
+
+        public override PlayerStateId Id => PlayerStateId.Cut;
+
+        public override void Exit() => Player.EndChargedAction();
+
+        public override PlayerStateId? CheckTransitions(in PlayerInputFrame input)
+        {
+            if (Player.DodgeRequested && Player.CanDodge)
+                return PlayerStateId.Dodge;
+            if (!Player.Motor.IsGrounded)
+                return PlayerStateId.Fall;
+
+            if (!Player.ChargeDone)
+            {
+                if (!input.AbilityHeld)
+                    return Player.IsMovingOrTryingTo(input) ? PlayerStateId.Run : PlayerStateId.Idle; // let go: no cut
+                if (TimeInState >= Player.ChargeTime)
+                    Player.CompleteChargedAction();
+                return null;
+            }
+
+            if (TimeInState >= Player.ChargeTime + Recovery)
+                return Player.IsMovingOrTryingTo(input) ? PlayerStateId.Run : PlayerStateId.Idle;
+            return null;
+        }
+
+        // Planted: no steering, gravity only.
+        public override void Tick(in PlayerInputFrame input, float dt) => Player.StandardMovement(input, dt, 0f);
+    }
+}

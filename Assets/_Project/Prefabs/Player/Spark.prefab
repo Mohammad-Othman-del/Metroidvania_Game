@@ -276,7 +276,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: abilities.Array.size
-      value: 3
+      value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: 'abilities.Array.data[0]'
@@ -290,6 +290,10 @@ PrefabInstance:
       propertyPath: 'abilities.Array.data[2]'
       value: 
       objectReference: {fileID: 11400000, guid: 12b1145d317964ba1a7e94574a896be2, type: 2}
+    - target: {fileID: 438554848161334048, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      propertyPath: 'abilities.Array.data[3]'
+      value: 
+      objectReference: {fileID: 11400000, guid: c6564c05ad121e22fbc8a31a9f0c3238, type: 2}
     - target: {fileID: 783720432925626800, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -448,6 +452,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3534168995274434083}
+    - targetCorrespondingSourceObject: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2999486780105775541}
+    - targetCorrespondingSourceObject: {fileID: 4920373320060331177, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2082645507548463052}
   m_SourcePrefab: {fileID: 100100000, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}
 --- !u!4 &268889822166615180 stripped
 Transform:
@@ -532,6 +542,43 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   model: {fileID: 901738342291365507}
+--- !u!114 &2999486780105775541
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6676795208656952403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 011464186fbcca7698bc9f6c8b18f40a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  definition: {fileID: 11400000, guid: c6564c05ad121e22fbc8a31a9f0c3238, type: 2}
+  spikePrefab: {fileID: 8053598271856344705, guid: f643870858b8928248e516b45ebf8cec, type: 3}
+  speed: 22
+  range: 8
+  returnSpeed: 28
+  autoReturnTime: 8
+  damage: 1
+  knockback: 3
+  pinTime: 1
+  handOffset: {x: 0.35, y: 1.1}
+  throwClip: {fileID: 8300000, guid: a2a43aa14879f0f3fb06287b09c43e6d, type: 3}
+  stickClip: {fileID: 8300000, guid: a718cd2c01bb9da5b947d4ea94c5f43e, type: 3}
+--- !u!114 &2082645507548463052
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6676795208656952403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 985d39548e1514357ae7d743b86e6ff7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!23 &7342677948559768497 stripped
 MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 9009026755766895435, guid: 3bf7d151b7f2d6a938fb78663b934d32, type: 3}

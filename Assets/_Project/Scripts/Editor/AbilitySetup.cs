@@ -312,7 +312,7 @@ namespace Metroidvania.EditorTools
             "Throws the spike (Ability 2). It sticks in soft metal panels as a step; press again to call it back. Co-op: Spark makes a step that Forge can climb.");
 
         static AbilityDefinition CutThroughDefinition() => GetOrCreate("CutThrough", "cut_through", "Cut Through", CharacterSlot.Spark, false, 0.3f,
-            "Hold Ability 3 (F) next to marked bars, grates or chains to charge the arc cutter and slice through. Co-op: Spark cuts a load down, Forge uses it.");
+            "Hold Ability 3 (F) to charge the sword and send a slash wave: it damages enemies and cuts marked bars, grates and chains. Co-op: Spark cuts a load down, Forge uses it.");
 
         /// <summary>Adds an ability to a character's list if it isn't there yet.</summary>
         static void AddAbilityToCharacter(GameObject root, AbilityDefinition ability)
@@ -446,8 +446,9 @@ namespace Metroidvania.EditorTools
         // ------------------------------------------------------------------ Cut Through
 
         /// <summary>
-        /// Tools > Metroidvania > Abilities > Setup Cut Through: creates the Cut Through asset, gives Spark the ability and
-        /// builds the cuttable gate prefabs. Hold Ability 3 (F / R3) next to violet bars or a chain anchor once it's unlocked.
+        /// Tools > Metroidvania > Abilities > Setup Cut Through: creates the Cut Through asset and the SlashWave prefab, gives
+        /// Spark the ability and a charge glow (placeholder until his sword exists), and builds the cuttable gate prefabs.
+        /// Hold Ability 3 (F / R3) once it's unlocked.
         /// </summary>
         [MenuItem("Tools/Metroidvania/Abilities/Setup Cut Through")]
         static void SetupCutThrough()
@@ -465,9 +466,28 @@ namespace Metroidvania.EditorTools
                 AddAbilityToCharacter(root, definition);
                 if (!root.TryGetComponent(out CutThroughAbility ability))
                     ability = root.AddComponent<CutThroughAbility>();
+
+                // Placeholder charge glow at the hand until Spark's sword exists.
+                Transform glow = root.transform.Find("CutCharge");
+                if (glow == null)
+                {
+                    GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    sphere.name = "CutCharge";
+                    Object.DestroyImmediate(sphere.GetComponent<Collider>());
+                    sphere.transform.SetParent(root.transform, false);
+                    var glowRenderer = sphere.GetComponent<MeshRenderer>();
+                    glowRenderer.sharedMaterial = UnlitMaterial("M_CutCharge", new Color(0.6f, 0.95f, 1f));
+                    glowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    sphere.SetActive(false);
+                    glow = sphere.transform;
+                }
+
                 var so = new SerializedObject(ability);
                 so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("wavePrefab").objectReferenceValue = GetOrCreateSlashWavePrefab();
+                so.FindProperty("chargeVisual").objectReferenceValue = glow;
                 so.FindProperty("chargeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ZapClipPath);
+                so.FindProperty("slashClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_swing.wav");
                 so.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.SaveAsPrefabAsset(root, SparkPath);
             }
@@ -479,7 +499,44 @@ namespace Metroidvania.EditorTools
             foreach (string gate in new[] { GateSetup.CuttableBars, GateSetup.CuttableChain, GateSetup.HangingLoad, GateSetup.LoadBreakableFloor })
                 GateSetup.Get(gate);
             AssetDatabase.SaveAssets();
-            Debug.Log("[AbilitySetup] Spark has Cut Through (locked until its shrine): hold F (R3) next to violet bars or a chain anchor.");
+            Debug.Log("[AbilitySetup] Spark has Cut Through (locked until its shrine): hold F (R3) to charge, then a slash wave " +
+                      "damages enemies and cuts violet bars and chains.");
+        }
+
+        const string SlashWavePrefabPath = "Assets/_Project/Prefabs/Abilities/SlashWave.prefab";
+
+        /// <summary>The slash wave: a tall, thin, glowing blade of light (placeholder) that SlashWave moves.</summary>
+        static SlashWave GetOrCreateSlashWavePrefab()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<SlashWave>(SlashWavePrefabPath);
+            if (existing != null)
+                return existing;
+
+            var root = new GameObject("SlashWave");
+            try
+            {
+                GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                blade.name = "Blade";
+                Object.DestroyImmediate(blade.GetComponent<Collider>());
+                blade.transform.SetParent(root.transform, false);
+                blade.transform.localScale = new Vector3(0.18f, 1.9f, 0.6f);
+                var bladeRenderer = blade.GetComponent<MeshRenderer>();
+                bladeRenderer.sharedMaterial = UnlitMaterial("M_SlashWave", new Color(0.75f, 0.97f, 1f));
+                bladeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                var wave = root.AddComponent<SlashWave>();
+                var so = new SerializedObject(wave);
+                so.FindProperty("hitLayers").intValue =
+                    (1 << 0) | (1 << TestLevelBuilder.GroundLayer) | (1 << Metroidvania.Combat.CombatLayers.Hurtbox);
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                Directory.CreateDirectory(Path.GetDirectoryName(SlashWavePrefabPath));
+                return PrefabUtility.SaveAsPrefabAsset(root, SlashWavePrefabPath).GetComponent<SlashWave>();
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
         }
 
         // ------------------------------------------------------------------ Spike Throw

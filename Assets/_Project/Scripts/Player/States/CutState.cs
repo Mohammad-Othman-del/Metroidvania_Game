@@ -3,9 +3,9 @@ using Metroidvania.Input;
 namespace Metroidvania.Player.States
 {
     /// <summary>
-    /// Charging and making a cut (Spark's Cut Through). Planted: the character stands still while the arc cutter
-    /// charges, as long as its button (Ability 3, F / R3) stays held. Once charged, the cut happens and a short recovery
-    /// follows. Letting go early, or dodging, cancels it with no cut. What gets cut is up to CutThroughAbility.
+    /// Charging and making a cut (Spark's Cut Through). Planted: the character stands still while the sword charges,
+    /// as long as its button (Ability 3, F / R3) stays held. Once charged, the slash happens and a short recovery
+    /// follows. Letting go early, or dodging, cancels it with no slash. What the slash does is up to CutThroughAbility.
     /// </summary>
     public class CutState : PlayerState
     {

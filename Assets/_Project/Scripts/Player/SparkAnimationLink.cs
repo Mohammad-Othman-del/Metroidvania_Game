@@ -109,9 +109,6 @@ namespace Metroidvania.Player
             if (state != PlayerStateId.Attack && model.IsAttacking)
                 model.StopAttack();
 
-            // Cut Through: the arc cutter glows while charging and cutting (on every screen).
-            model.SetPower(state == PlayerStateId.Cut);
-
             model.SetMotion(direction, velocity, grounded);
             lastState = state;
         }

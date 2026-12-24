@@ -43,7 +43,7 @@ namespace Metroidvania.EditorTools
     /// Room 8, Spike Throw: a 5 m ledge with a soft metal panel on its face. Spark throws the spike into the panel
     /// and uses it as a step; stuck low enough, it is a step Forge can climb too.
     ///
-    /// Room 9, Cut Through: violet bars block the path (hold F next to them). Past them, a chain holds a load over a
+    /// Room 9, Cut Through: violet bars block the path (hold F: the slash wave cuts them). Past them, a chain holds a load over a
     /// plank and a dummy: cut it, the load breaks the plank, hits the dummy and lands as a step for Forge.
     /// </summary>
     public static class AbilityRoomsBuilder

@@ -1,15 +1,22 @@
 # Spark (MT-09): model notes
 
-Built from the two concept sheets (`Spark_v1.0`). About 38,700 triangles, plus 4 for the arc effect. One texture set: a 4096 base colour and 2048 maps, plus a 1024 texture for the electric arc. 1.90 m to the top of the head, 1.94 m to the antenna tips, 1.17 m wide. The origin is on the ground between the feet.
+Version 2, 23 December 2026. Built from the five concept sheets (`Spark_v1.0` to `Spark_v1.0_5`). About 43,000 triangles, plus 4 for the arc effect. One texture set: a 4096 base colour and 2048 maps, plus a 1024 texture for the electric arc. 1.90 m to the top of the head, 1.94 m to the antenna tips, 1.18 m wide. The origin is on the ground between the feet.
 
 The height was not on the sheets. 1.90 m is a proposal, next to the Line Worker (1.80 m) and the War Prototype (2.70 m).
 
+Changed in version 2, from the new head, chest and shoulder pad sheets: the eye is sunk into the helmet, the chest is pushed forward and tapers at the bottom, the hexagon core is cut into the chest plate, the shoulder pads are smaller and faceted, and the shoulders have round sockets. The arms moved 25 mm back to fit the sockets. Bone names, controls and limits are the same as in version 1.
+
+**Fixed with the animation set:** in the earlier Unity packages the eye, the hexagon core and the glow in the cutter's nozzle faced backwards, so Unity would not have drawn them. Import the current package over the old one.
+
 ## Choices where the sheets disagree
 
+- The head, chest, waist and shoulder pads follow the new detail sheets. Everything else follows the first two sheets.
+- The head sheet draws the antennas on the ears. The other sheets draw them on the back, so they are on the back.
+- The head sheet's side view shows the lens bulging a little. The eye is sunk in instead, as requested.
 - The arc cutter follows the detail sheet for its parts (motor box, coil rings, prongs) and the full views for its colours (grey collar, copper leads).
 - The hand has four fingers and a thumb, as in the open palm drawing.
 - The side view on the sheet is three-quarter, so the true profile is worked out from all three views.
-- The black hole with loose wires on the left of the chest is modelled. It fits the story: the control chip that burnt out. There is no red chip light.
+- The black hole with loose copper and black wires on the left of the chest is modelled. It fits the story: the control chip that burnt out. There is no red chip light.
 
 ## Bones
 
@@ -70,10 +77,68 @@ The leg bones, fingers, claws, arm controls, markers and helpers are hidden at f
 | Run | Leg controls off. Hips X 14. UpperLeg_L X -62, MidLeg_L 26, LowerLeg_L -8. UpperLeg_R X 28, MidLeg_R -14, LowerLeg_R 22, Foot_R 30. Arms opposite the legs, elbows near -60 |
 | Wall Cling | Leg controls off. Hips X -10. UpperLeg_L X -78, MidLeg_L 26, Foot_L -34. UpperLeg_R X -34, MidLeg_R 26, LowerLeg_R -18, Foot_R -54. Toes X 20, claws X 26. UpperArm_L X -148 |
 
+## Clips
+
+All clips stay in place: the movement code moves the robot. 60 fps, a key on every frame.
+
+| Clip | Length | Loops | What happens |
+|---|---|---|---|
+| Idle | 3.0 s | Yes | Breathing, small sway |
+| Idle_LookAround | 4.0 s | No | Turns his head and chest one way, then the other |
+| Idle_CheckArms | 5.4 s | No | Lifts the hand, opens and closes it, then raises and spins the cutter |
+| Run | 0.6 s | Yes | Two steps. Matches 4.9 m/s |
+| Run_Start | 0.3 s | No | Idle into Run |
+| Run_Stop, Run_Stop_Mirror | 0.5 s | No | Brakes on the left or the right foot, back to Idle |
+| Turn_RightToLeft, Turn_LeftToRight | 0.37 s | No | Plants a foot, swings round past the camera, drives off the other way |
+| Jump_Takeoff | 0.18 s | No | Push off |
+| Jump_Rise, Jump_Apex, Jump_Fall | 0.6 s | Yes | Air poses, mixed by vertical speed |
+| Land | 0.43 s | No | Absorbs the landing, back to Idle |
+| Dash | 0.2 s | No | Ground dash, as long as the GDD's active time |
+| Dash_End | 0.32 s | No | Recovery, back to Idle |
+
+- Footsteps in Run: left foot lands at 0.0 s, right foot at 0.3 s. Use these for sounds and dust.
+- The Air Dash, attacks, Wall Cling, hurt and downed clips are not made yet.
+
+## Playing them in Unity
+
+Three files work together:
+
+- `Spark_Animator.controller`: holds every clip as a state. It has no transition arrows on purpose, because the script does the blending.
+- `SparkAnimator.cs`: picks the clip, blends to it and turns the robot. It does not move him.
+- `SparkTestMover.cs`: a stand-in player on a flat, endless floor, to try the clips. Remove it when your own controller is ready.
+
+### Try it
+
+1. Drag `Spark.fbx` into the scene. Look at him with a camera that points along +Z, so right on screen is +X.
+2. On his Animator component, set Controller to `Spark_Animator`.
+3. Add the component `SparkTestMover`. It adds `SparkAnimator` too.
+4. Press Play. A and D or the arrows run, Space jumps (hold for higher), Left Shift dashes. Leave him alone for 4 to 8 seconds and he looks around or checks his arms.
+
+### Use it with your own controller
+
+```csharp
+// every frame, in Update, after the movement is worked out
+spark.SetMotion(direction, velocity, grounded);   // direction: -1, 0 or 1, what the player is pressing
+
+// on the frame a ground dash starts
+spark.Dash();
+```
+
+- Do not rotate or flip the robot in your own code. `SparkAnimator` turns him. `SnapFacing(1)` or `SnapFacing(-1)` turns him at once, for spawning and room changes.
+- Put your collider and movement on a parent object and Spark under it, so the turn does not rotate them.
+- Set Jump Speed on the component to your jump's starting speed, and Dash Time to your dash's length.
+- The run speeds up and slows down with the velocity, so the feet match from about 2.5 to 7.8 m/s.
+- The turn was made for a run at 4.9 m/s that brakes and speeds up at 40 m/s². With very different numbers the planted foot slides a little.
+- `SetPower(true)` shows the electric arc. It is off when the game starts.
+- When a blend would push a foot under the floor, the script lifts the body by that much for a few frames. It uses the height of the robot's own origin as the floor.
+- For online play, send `Current` and `Facing`, or call `SetMotion` with the other player's direction, velocity and grounded state.
+
+These were tested by running the scripts outside Unity on the exported clips. They have not been opened in Unity itself.
+
 ## Animate in Blender (4.5 LTS or newer)
 
 1. Open `Spark.blend`, select the rig, go to Pose Mode and keyframe. Each action becomes one clip.
-2. In the Scripting tab, run `export_to_unity.py`. It writes `Spark.fbx` next to the .blend with every action, with the controls baked in. Replace the FBX in Unity with it, keeping the .meta file.
+2. In the Scripting tab, run `export_to_unity.py`. It writes `Spark.fbx` next to the .blend with every action, with the controls baked in. Replace the FBX in Unity with it, keeping the .meta file. The .meta file lists the clips, so add each new one with the + button in the FBX's Animation tab, and add it to `Spark_Animator` as a state.
 
 If you import the FBX back into Blender, its importer connects some bones to their parents and hides their position keys. The FBX itself is correct. Keep working in the .blend.
 
@@ -81,8 +146,8 @@ If you import the FBX back into Blender, its importer connects some bones to the
 
 ## Unity 6 (URP)
 
-- Files go to `Assets/_Project/Art/Characters/Spark/`. The rig type is Generic.
-- `Arc_Mesh` is visible on import: turn it off, and on only while the cutter is powered (light attack, short-range shot, Power Surge).
+- Files go to `Assets/_Project/Art/Characters/Spark/`, scripts to `Assets/_Project/Scripts/Player/`. The rig type is Generic.
+- `Arc_Mesh` is visible on import. `SparkAnimator` hides it. Show it with `SetPower(true)` only while the cutter is powered (light attack, short-range shot, Power Surge).
 - While powered, also swap `M_Spark_Coil` for `M_Spark_Coil_Powered`. Bloom adds the halo.
 - `M_Spark_Eye`, `M_Spark_Core` (chest hexagon and antenna tips) and `M_Spark_Coil` are separate. Set their emission to black for the downed state, or drive the core from the charge meter.
 - All glows are cyan. Orange stays reserved for danger; the copper parts do not glow.

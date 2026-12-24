@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dde959c1b12b9c3ac88eccb6373fbf3a, type: 3}
   m_Name: SO_Movement_Spark
   m_EditorClassIdentifier: 
-  maxRunSpeed: 4.1
+  maxRunSpeed: 9.6
   groundAcceleration: 110
   groundDeceleration: 120
   airAcceleration: 80

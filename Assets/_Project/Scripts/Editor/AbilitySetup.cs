@@ -33,10 +33,14 @@ namespace Metroidvania.EditorTools
             AbilityDefinition airDash = AirDashDefinition();
             AbilityDefinition heavyThrow = HeavyThrowDefinition();
             AbilityDefinition spikeThrow = SpikeThrowDefinition();
+            AbilityDefinition cutThrough = CutThroughDefinition();
+            AbilityDefinition furnaceCharge = FurnaceChargeDefinition();
+            AbilityDefinition heatShield = HeatShieldDefinition();
+            AbilityDefinition chargedFists = ChargedFistsDefinition();
 
             ConfigureCharacter(TestPlayerSetup.PrefabPath, CharacterSlot.None);
-            ConfigureCharacter(ForgePath, CharacterSlot.Forge, shieldBrace, groundSlam, heavyThrow);
-            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash, spikeThrow);
+            ConfigureCharacter(ForgePath, CharacterSlot.Forge, shieldBrace, groundSlam, heavyThrow, furnaceCharge, heatShield, chargedFists);
+            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash, spikeThrow, cutThrough);
 
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam, Heavy Throw. Spark: Wall Cling, Power Surge, Air Dash.");
@@ -310,6 +314,18 @@ namespace Metroidvania.EditorTools
         static AbilityDefinition SpikeThrowDefinition() => GetOrCreate("SpikeThrow", "spike_throw", "Spike Throw", CharacterSlot.Spark, false, 0.15f,
             "Throws the spike (Ability 2). It sticks in soft metal panels as a step; press again to call it back. Co-op: Spark makes a step that Forge can climb.");
 
+        static AbilityDefinition CutThroughDefinition() => GetOrCreate("CutThrough", "cut_through", "Cut Through", CharacterSlot.Spark, false, 0.3f,
+            "Hold Ability 3 (F) to charge the sword and send a slash wave: it damages enemies and cuts marked bars, grates and chains. Co-op: Spark cuts a load down, Forge uses it.");
+
+        static AbilityDefinition FurnaceChargeDefinition() => GetOrCreate("FurnaceCharge", "furnace_charge", "Furnace Charge", CharacterSlot.Forge, false, 0.9f,
+            "Shoulder dash (Ability 2) that smashes through weak walls and slams into enemies.");
+
+        static AbilityDefinition HeatShieldDefinition() => GetOrCreate("HeatShield", "heat_shield", "Heat Shield", CharacterSlot.Forge, false, 6f,
+            "Withstand extreme heat for a few seconds (Ability 3): walk through heat zones.");
+
+        static AbilityDefinition ChargedFistsDefinition() => GetOrCreate("ChargedFists", "charged_fists", "Charged Fists", CharacterSlot.Forge, false, 0f,
+            "Spark's Power Surge charges Forge's gauntlets: his next punch is a shock punch that breaks enemy shields.");
+
         /// <summary>Adds an ability to a character's list if it isn't there yet.</summary>
         static void AddAbilityToCharacter(GameObject root, AbilityDefinition ability)
         {
@@ -437,6 +453,270 @@ namespace Metroidvania.EditorTools
             GateSetup.Get(GateSetup.ThrowableCrate);
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Forge has Heavy Throw (locked until its shrine): press E next to a crate, or next to Spark online.");
+        }
+
+        // ------------------------------------------------------------------ Forge's extra abilities
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Furnace Charge: creates the asset and gives Forge the shoulder dash
+        /// (Ability 2, R / RB) and its trail, and builds the weak wall prefab.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Furnace Charge")]
+        static void SetupFurnaceCharge()
+        {
+            if (!ForgeExists())
+                return;
+            AbilityDefinition definition = FurnaceChargeDefinition();
+            EditForge(root =>
+            {
+                AddAbilityToCharacter(root, definition);
+                Transform trailTransform = root.transform.Find("ChargeTrail");
+                if (trailTransform == null)
+                {
+                    trailTransform = new GameObject("ChargeTrail").transform;
+                    trailTransform.SetParent(root.transform, false);
+                    trailTransform.localPosition = new Vector3(0f, 1.1f, 0f);
+                }
+                if (!trailTransform.TryGetComponent(out TrailRenderer trail))
+                    trail = trailTransform.gameObject.AddComponent<TrailRenderer>();
+                trail.time = 0.25f;
+                trail.startWidth = 1.3f;
+                trail.endWidth = 0f;
+                trail.minVertexDistance = 0.05f;
+                trail.emitting = false;
+                trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                trail.startColor = new Color(1f, 0.85f, 0.55f, 0.8f);
+                trail.endColor = new Color(1f, 0.6f, 0.3f, 0f);
+                trail.sharedMaterial = ParticleMaterial("M_DashTrail");
+
+                if (!root.TryGetComponent(out FurnaceChargeAbility ability))
+                    ability = root.AddComponent<FurnaceChargeAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("trail").objectReferenceValue = trail;
+                so.FindProperty("chargeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_swing.wav");
+                so.ApplyModifiedPropertiesWithoutUndo();
+            });
+            GateSetup.Get(GateSetup.WeakWall);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Forge has Furnace Charge (locked until its shrine): R / RB to shoulder-charge through weak walls.");
+        }
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Heat Shield: creates the asset and gives Forge the Heat Shield
+        /// (Ability 3, F / R3) and its glowing shell, and builds the heat zone prefab.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Heat Shield")]
+        static void SetupHeatShield()
+        {
+            if (!ForgeExists())
+                return;
+            AbilityDefinition definition = HeatShieldDefinition();
+            EditForge(root =>
+            {
+                AddAbilityToCharacter(root, definition);
+                Transform aura = root.transform.Find("HeatAura");
+                if (aura == null)
+                {
+                    var capsule = root.GetComponent<CapsuleCollider>();
+                    GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    sphere.name = "HeatAura";
+                    Object.DestroyImmediate(sphere.GetComponent<Collider>());
+                    sphere.transform.SetParent(root.transform, false);
+                    sphere.transform.localPosition = new Vector3(0f, capsule.height * 0.5f, 0f);
+                    sphere.transform.localScale = new Vector3(capsule.radius * 3f, capsule.height * 1.15f, capsule.radius * 3f);
+                    var auraRenderer = sphere.GetComponent<MeshRenderer>();
+                    auraRenderer.sharedMaterial = GateSetup.TransparentColor("M_HeatAura", new Color(1f, 0.75f, 0.35f, 0.25f));
+                    auraRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    sphere.SetActive(false);
+                    aura = sphere.transform;
+                }
+
+                if (!root.TryGetComponent(out HeatShieldAbility ability))
+                    ability = root.AddComponent<HeatShieldAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("aura").objectReferenceValue = aura.gameObject;
+                so.FindProperty("activateClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(BlockClipPath);
+                so.ApplyModifiedPropertiesWithoutUndo();
+            });
+            GateSetup.Get(GateSetup.HeatZone);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Forge has Heat Shield (locked until its shrine): F / R3 to walk through heat zones for 4 s.");
+        }
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Charged Fists: creates the asset and gives Forge Charged Fists (Spark's
+        /// Power Surge charges his gauntlets; the next punch is a shock punch) and the gauntlet glow, and sets the shock
+        /// crackle in SO_HitFeedback.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Charged Fists")]
+        static void SetupChargedFists()
+        {
+            if (!ForgeExists())
+                return;
+            AbilityDefinition definition = ChargedFistsDefinition();
+            EditForge(root =>
+            {
+                AddAbilityToCharacter(root, definition);
+                Transform glow = root.transform.Find("FistGlow");
+                if (glow == null)
+                {
+                    var capsule = root.GetComponent<CapsuleCollider>();
+                    glow = new GameObject("FistGlow").transform;
+                    glow.SetParent(root.transform, false);
+                    Material cyan = UnlitMaterial("M_FistGlow", new Color(0.55f, 0.95f, 1f));
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        GameObject fist = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        fist.name = side < 0f ? "Left" : "Right";
+                        Object.DestroyImmediate(fist.GetComponent<Collider>());
+                        fist.transform.SetParent(glow, false);
+                        fist.transform.localPosition = new Vector3(side * (capsule.radius + 0.1f), capsule.height * 0.45f, -0.2f);
+                        fist.transform.localScale = Vector3.one * 0.35f;
+                        var fistRenderer = fist.GetComponent<MeshRenderer>();
+                        fistRenderer.sharedMaterial = cyan;
+                        fistRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                    glow.gameObject.SetActive(false);
+                }
+
+                if (!root.TryGetComponent(out ChargedFistsAbility ability))
+                    ability = root.AddComponent<ChargedFistsAbility>();
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("glow").objectReferenceValue = glow.gameObject;
+                so.FindProperty("chargeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ZapClipPath);
+                so.ApplyModifiedPropertiesWithoutUndo();
+            });
+
+            var feedback = AssetDatabase.LoadAssetAtPath<Metroidvania.Combat.HitFeedbackSettings>(FeedbackSettingsPath);
+            if (feedback != null && feedback.shockClip == null)
+            {
+                feedback.shockClip = AssetDatabase.LoadAssetAtPath<AudioClip>(ZapClipPath);
+                EditorUtility.SetDirty(feedback);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Forge has Charged Fists (locked until its shrine): Spark's Power Surge on Forge charges his gauntlets " +
+                      "for 5 s; the next punch breaks enemy shields. Offline: F1 panel > Charge fists (test).");
+        }
+
+        static bool ForgeExists()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(ForgePath) != null)
+                return true;
+            EditorUtility.DisplayDialog("Missing setup", "Run Place Forge and Spark and Setup Ability Assets first.", "OK");
+            return false;
+        }
+
+        static void EditForge(System.Action<GameObject> edit)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(ForgePath);
+            try
+            {
+                edit(root);
+                PrefabUtility.SaveAsPrefabAsset(root, ForgePath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        // ------------------------------------------------------------------ Cut Through
+
+        /// <summary>
+        /// Tools > Metroidvania > Abilities > Setup Cut Through: creates the Cut Through asset and the SlashWave prefab, gives
+        /// Spark the ability and a charge glow (placeholder until his sword exists), and builds the cuttable gate prefabs.
+        /// Hold Ability 3 (F / R3) once it's unlocked.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Abilities/Setup Cut Through")]
+        static void SetupCutThrough()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath) == null)
+            {
+                EditorUtility.DisplayDialog("Missing setup", "Run Place Forge and Spark and Setup Ability Assets first.", "OK");
+                return;
+            }
+            AbilityDefinition definition = CutThroughDefinition();
+
+            GameObject root = PrefabUtility.LoadPrefabContents(SparkPath);
+            try
+            {
+                AddAbilityToCharacter(root, definition);
+                if (!root.TryGetComponent(out CutThroughAbility ability))
+                    ability = root.AddComponent<CutThroughAbility>();
+
+                // Placeholder charge glow at the hand until Spark's sword exists.
+                Transform glow = root.transform.Find("CutCharge");
+                if (glow == null)
+                {
+                    GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    sphere.name = "CutCharge";
+                    Object.DestroyImmediate(sphere.GetComponent<Collider>());
+                    sphere.transform.SetParent(root.transform, false);
+                    var glowRenderer = sphere.GetComponent<MeshRenderer>();
+                    glowRenderer.sharedMaterial = UnlitMaterial("M_CutCharge", new Color(0.6f, 0.95f, 1f));
+                    glowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    sphere.SetActive(false);
+                    glow = sphere.transform;
+                }
+
+                var so = new SerializedObject(ability);
+                so.FindProperty("definition").objectReferenceValue = definition;
+                so.FindProperty("wavePrefab").objectReferenceValue = GetOrCreateSlashWavePrefab();
+                so.FindProperty("chargeVisual").objectReferenceValue = glow;
+                so.FindProperty("chargeClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ZapClipPath);
+                so.FindProperty("slashClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_swing.wav");
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, SparkPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            foreach (string gate in new[] { GateSetup.CuttableBars, GateSetup.CuttableChain, GateSetup.HangingLoad, GateSetup.LoadBreakableFloor })
+                GateSetup.Get(gate);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AbilitySetup] Spark has Cut Through (locked until its shrine): hold F (R3) to charge, then a slash wave " +
+                      "damages enemies and cuts violet bars and chains.");
+        }
+
+        const string SlashWavePrefabPath = "Assets/_Project/Prefabs/Abilities/SlashWave.prefab";
+
+        /// <summary>The slash wave: a tall, thin, glowing blade of light (placeholder) that SlashWave moves.</summary>
+        static SlashWave GetOrCreateSlashWavePrefab()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<SlashWave>(SlashWavePrefabPath);
+            if (existing != null)
+                return existing;
+
+            var root = new GameObject("SlashWave");
+            try
+            {
+                GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                blade.name = "Blade";
+                Object.DestroyImmediate(blade.GetComponent<Collider>());
+                blade.transform.SetParent(root.transform, false);
+                blade.transform.localScale = new Vector3(0.18f, 1.9f, 0.6f);
+                var bladeRenderer = blade.GetComponent<MeshRenderer>();
+                bladeRenderer.sharedMaterial = UnlitMaterial("M_SlashWave", new Color(0.75f, 0.97f, 1f));
+                bladeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                var wave = root.AddComponent<SlashWave>();
+                var so = new SerializedObject(wave);
+                so.FindProperty("hitLayers").intValue =
+                    (1 << 0) | (1 << TestLevelBuilder.GroundLayer) | (1 << Metroidvania.Combat.CombatLayers.Hurtbox);
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                Directory.CreateDirectory(Path.GetDirectoryName(SlashWavePrefabPath));
+                return PrefabUtility.SaveAsPrefabAsset(root, SlashWavePrefabPath).GetComponent<SlashWave>();
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
         }
 
         // ------------------------------------------------------------------ Spike Throw

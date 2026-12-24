@@ -40,6 +40,12 @@ namespace Metroidvania.Abilities
         /// </summary>
         public virtual void ActivateRemote() { }
 
+        /// <summary>
+        /// When two abilities want the same press, the higher priority is offered it first (e.g. a contextual use of a
+        /// button before its everyday use). Unlock, cooldown and cost still apply.
+        /// </summary>
+        public virtual int Priority => 0;
+
         /// <summary>Called every step while the character is controlled here (for held or ongoing abilities).</summary>
         public virtual void Tick(in PlayerInputFrame input, float dt) { }
     }

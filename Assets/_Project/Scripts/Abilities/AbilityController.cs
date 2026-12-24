@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Metroidvania.Combat;
 using Metroidvania.Input;
 using Metroidvania.Player;
@@ -39,6 +40,9 @@ namespace Metroidvania.Abilities
             charge = GetComponent<ChargeMeter>();
             health = GetComponent<Health>();
             behaviours = GetComponents<AbilityBehaviour>();
+            // Higher priority first; equal priorities keep their component order.
+            var ordered = new List<AbilityBehaviour>(behaviours);
+            behaviours = ordered.OrderByDescending(b => b.Priority).ToArray();
 
             // Starting signature abilities are unlocked from the beginning.
             foreach (AbilityDefinition ability in abilities)

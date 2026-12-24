@@ -47,6 +47,12 @@ namespace Metroidvania.Input
         /// <summary>Second ability button is currently down.</summary>
         public bool Ability2Held;
 
+        /// <summary>Third ability button (F / R3) was pressed since the previous read: Cut Through, Heat Shield.</summary>
+        public bool Ability3Pressed;
+
+        /// <summary>Third ability button is currently down (Cut Through charges while it is held).</summary>
+        public bool Ability3Held;
+
         /// <summary>Interact was pressed since the previous read (pick up and throw, later benches and levers).</summary>
         public bool InteractPressed;
     }

@@ -82,7 +82,7 @@ namespace Metroidvania.Network
             if (IsServer)
                 ServerApply(info, attacker, raiseFeedbackHere: false, step); // DamageSystem already raised it
             else
-                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, serial);
+                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, serial, info.Shock);
         }
 
         /// <summary>The attacker's current combo step (network id) and its counter, or -1 for hits that aren't combo attacks.</summary>
@@ -98,7 +98,7 @@ namespace Metroidvania.Network
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void RequestHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker,
-            short step, byte serial, RpcParams rpcParams = default)
+            short step, byte serial, bool shock, RpcParams rpcParams = default)
         {
             ulong sender = rpcParams.Receive.SenderClientId;
 
@@ -117,9 +117,19 @@ namespace Metroidvania.Network
                     return; // this swing already hit this target
                 lastComboSwingFromClient[sender] = serial;
 
-                var comboInfo = new DamageInfo(attack.damage,
+                // A shock punch (Charged Fists) counts only if the host also saw Forge's gauntlets charged.
+                Metroidvania.Abilities.ChargedFistsAbility fists = null;
+                bool realShock = shock && attackerObject.TryGetComponent(out fists) && fists.WasChargedRecently(1f);
+                int comboDamage = attack.damage;
+                float push = attack.knockback;
+                if (realShock)
+                {
+                    comboDamage += fists.BonusDamage;
+                    push *= fists.KnockbackScale;
+                }
+                var comboInfo = new DamageInfo(comboDamage,
                     direction.sqrMagnitude > 0f ? direction.normalized : Vector2.zero,
-                    attack.knockback, team, attackerObject.gameObject, attack);
+                    push, team, attackerObject.gameObject, attack, shock: realShock);
                 ServerApply(comboInfo, attacker, raiseFeedbackHere: true, step);
                 return;
             }
@@ -158,21 +168,22 @@ namespace Metroidvania.Network
             }
 
             health.TakeDamage(info); // the new value reaches clients through the network variable
-            ShowHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step);
+            ShowHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, info.Shock);
 
             if (raiseFeedbackHere && hurtbox != null)
                 DamageSystem.RaiseApplied(hurtbox, info); // a client's hit: the host didn't predict it
         }
 
         [Rpc(SendTo.NotServer)]
-        void ShowHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker, short step)
+        void ShowHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker, short step, bool shock)
         {
             attacker.TryGet(out NetworkObject attackerObject);
             // A combo attack plays with its own feel (hit-stop, shake, sound) on every screen.
             AttackDefinition attack = null;
             if (step >= 0 && attackerObject != null && attackerObject.TryGetComponent(out PlayerCombat combat) && combat.Combo != null)
                 attack = combat.Combo.At(step)?.attack;
-            var info = new DamageInfo(amount, direction, knockback, team, attackerObject != null ? attackerObject.gameObject : null, attack);
+            var info = new DamageInfo(amount, direction, knockback, team, attackerObject != null ? attackerObject.gameObject : null, attack,
+                shock: shock);
 
             health.ShowDamageFromNetwork(info); // flash here, and knockback if this is our own character
 

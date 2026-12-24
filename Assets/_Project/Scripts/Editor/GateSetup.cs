@@ -29,11 +29,18 @@ namespace Metroidvania.EditorTools
         public const string AbilityShrine = "Gate_AbilityShrine";
         public const string ThrowableCrate = "Gate_ThrowableCrate";
         public const string SoftMetalPanel = "Gate_SoftMetalPanel";
+        public const string CuttableBars = "Gate_CuttableBars";
+        public const string CuttableChain = "Gate_CuttableChain";
+        public const string HangingLoad = "Gate_HangingLoad";
+        public const string LoadBreakableFloor = "Gate_LoadBreakableFloor";
+        public const string WeakWall = "Gate_WeakWall";
+        public const string HeatZone = "Gate_HeatZone";
 
         [MenuItem("Tools/Metroidvania/Gates/Build Gate Prefabs")]
         static void BuildAll()
         {
-            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine, ThrowableCrate, SoftMetalPanel })
+            foreach (string name in new[] { PowerNode, PoweredDoor, AbilityDoor, CrackedFloor, SteamVent, SlamPlate, ClimbableWall, AbilityShrine, ThrowableCrate, SoftMetalPanel,
+                         CuttableBars, CuttableChain, HangingLoad, LoadBreakableFloor, WeakWall, HeatZone })
                 Get(name);
             AssetDatabase.SaveAssets();
             Debug.Log($"[GateSetup] Gate prefabs ready in {GateDir}.");
@@ -59,6 +66,12 @@ namespace Metroidvania.EditorTools
                 AbilityShrine => BuildAbilityShrine,
                 ThrowableCrate => BuildThrowableCrate,
                 SoftMetalPanel => BuildSoftMetalPanel,
+                CuttableBars => BuildCuttableBars,
+                CuttableChain => BuildCuttableChain,
+                HangingLoad => BuildHangingLoad,
+                LoadBreakableFloor => BuildLoadBreakableFloor,
+                WeakWall => BuildWeakWall,
+                HeatZone => BuildHeatZone,
                 _ => throw new ArgumentException($"Unknown gate '{name}'"),
             };
 
@@ -233,6 +246,174 @@ namespace Metroidvania.EditorTools
                 TestLevelBuilder.GetOrCreateGridTexture());
             Cube(root, "Panel", new Vector3(0f, 1.8f, 0f), new Vector3(0.3f, 3.6f, DoorDepth), softMetal, TestLevelBuilder.GroundLayer, Collision.Solid);
             root.AddComponent<Metroidvania.World.SoftMetalPanel>();
+        }
+
+        // ------------------------------------------------------------------ Cut Through
+
+        const string CutClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_zap.wav";
+        const string ThudClipPath = "Assets/_Project/Audio/SFX/Placeholder/sfx_hit_heavy.wav";
+
+        static Material CuttableMaterial() => TestLevelBuilder.GetOrCreateMaterial("M_Greybox_Cuttable", new Color(0.66f, 0.45f, 1f),
+            TestLevelBuilder.GetOrCreateGridTexture());
+
+        /// <summary>Violet bars, 1 m wide and 4 m tall, blocking the path until Spark cuts them. Pivot at the bottom centre.</summary>
+        static void BuildCuttableBars(GameObject root)
+        {
+            Material violet = CuttableMaterial();
+            var bars = new GameObject("Bars");
+            bars.transform.SetParent(root.transform, false);
+            for (int i = 0; i < 4; i++)
+                Cube(bars, $"Rod{i}", new Vector3(-0.36f + i * 0.24f, 2f, 0f), new Vector3(0.1f, 4f, 0.1f), violet, 0, Collision.None);
+            Cube(bars, "RailTop", new Vector3(0f, 3.8f, 0f), new Vector3(0.9f, 0.12f, 0.12f), violet, 0, Collision.None);
+            Cube(bars, "RailBottom", new Vector3(0f, 0.2f, 0f), new Vector3(0.9f, 0.12f, 0.12f), violet, 0, Collision.None);
+
+            var blockerObject = new GameObject("Blocker") { layer = TestLevelBuilder.GroundLayer };
+            blockerObject.transform.SetParent(root.transform, false);
+            var blocker = blockerObject.AddComponent<BoxCollider>();
+            blocker.center = new Vector3(0f, 2f, 0f);
+            blocker.size = new Vector3(1f, 4f, DoorDepth);
+
+            var cuttable = root.AddComponent<CuttableObject>();
+            var so = new SerializedObject(cuttable);
+            so.FindProperty("kind").enumValueIndex = (int)CuttableObject.Kind.Bars;
+            so.FindProperty("intactVisual").objectReferenceValue = bars;
+            so.FindProperty("blocker").objectReferenceValue = blocker;
+            so.FindProperty("cutClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(CutClipPath);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>
+        /// A chain anchor on a short post (violet, at 1.3 m, within Spark's reach). Set its Load per placement; the chain
+        /// is drawn from the anchor to the load. Pivot at the bottom of the post.
+        /// </summary>
+        static void BuildCuttableChain(GameObject root)
+        {
+            var mats = TestLevelBuilder.CreateMaterials();
+            Cube(root, "Post", new Vector3(0f, 0.6f, 0f), new Vector3(0.25f, 1.2f, 0.25f), mats.Wall, TestLevelBuilder.GroundLayer, Collision.None);
+            Cube(root, "Anchor", new Vector3(0f, 1.3f, 0f), new Vector3(0.35f, 0.25f, 0.35f), CuttableMaterial(), 0, Collision.None);
+
+            var chain = new GameObject("Chain");
+            chain.transform.SetParent(root.transform, false);
+            var line = chain.AddComponent<LineRenderer>();
+            line.startWidth = line.endWidth = 0.08f;
+            line.positionCount = 2;
+            line.useWorldSpace = true;
+            line.sharedMaterial = UnlitWhite("M_Chain");
+            line.startColor = line.endColor = new Color(0.66f, 0.45f, 1f);
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // What Spark's cutter looks for: a trigger around the anchor (it doesn't block anyone).
+            var sensor = root.AddComponent<BoxCollider>();
+            sensor.isTrigger = true;
+            sensor.center = new Vector3(0f, 1.3f, 0f);
+            sensor.size = new Vector3(0.6f, 0.8f, 2f);
+
+            var cuttable = root.AddComponent<CuttableObject>(); // assign Load per placement
+            var so = new SerializedObject(cuttable);
+            so.FindProperty("kind").enumValueIndex = (int)CuttableObject.Kind.Chain;
+            so.FindProperty("intactVisual").objectReferenceValue = chain;
+            so.FindProperty("blocker").objectReferenceValue = sensor;
+            so.FindProperty("cutClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(CutClipPath);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>A 2 x 1.2 m steel block on the Ground layer that falls when its chain is cut. Pivot at the bottom centre.</summary>
+        static void BuildHangingLoad(GameObject root)
+        {
+            root.layer = TestLevelBuilder.GroundLayer;
+            var size = new Vector3(2f, 1.2f, 2f);
+            var body = root.AddComponent<BoxCollider>();
+            body.center = new Vector3(0f, size.y * 0.5f, 0f);
+            body.size = size;
+            Material steel = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_Load", new Color(0.38f, 0.42f, 0.48f), TestLevelBuilder.GetOrCreateGridTexture());
+            Cube(root, "Block", body.center, size, steel, TestLevelBuilder.GroundLayer, Collision.None);
+
+            var load = root.AddComponent<Metroidvania.World.HangingLoad>();
+            var so = new SerializedObject(load);
+            so.FindProperty("body").objectReferenceValue = body;
+            so.FindProperty("floorLayers").intValue = LayerMask.GetMask("Default", "Ground", "OneWayPlatform");
+            so.FindProperty("landClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ThudClipPath);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>A pale plank (4 m) that only a falling load breaks; not a cracked floor. Pivot at its bottom centre.</summary>
+        static void BuildLoadBreakableFloor(GameObject root)
+        {
+            Material plank = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_LoadPlank", new Color(0.86f, 0.78f, 0.6f), TestLevelBuilder.GetOrCreateGridTexture());
+            Cube(root, "Plank", new Vector3(0f, 0.15f, 0f), new Vector3(4f, 0.3f, DoorDepth), plank, TestLevelBuilder.GroundLayer, Collision.Solid);
+            var floor = root.AddComponent<Metroidvania.World.LoadBreakableFloor>();
+            Set(floor, "breakClip", AssetDatabase.LoadAssetAtPath<AudioClip>(ThudClipPath));
+        }
+
+        // ------------------------------------------------------------------ Furnace Charge, Heat Shield
+
+        /// <summary>A weak wall (Furnace Charge): dark brick, 1 m wide and 4 m tall, with cracks. Pivot at the bottom centre.</summary>
+        static void BuildWeakWall(GameObject root)
+        {
+            Material brick = TestLevelBuilder.GetOrCreateMaterial("M_Greybox_WeakWall", new Color(0.5f, 0.32f, 0.28f), TestLevelBuilder.GetOrCreateGridTexture());
+            Material crack = TestPlayerSetup.GetOrCreateMaterial("M_WeakWallCrack", new Color(0.12f, 0.08f, 0.07f));
+            Cube(root, "Wall", new Vector3(0f, 2f, 0f), new Vector3(1f, 4f, DoorDepth), brick, TestLevelBuilder.GroundLayer, Collision.Solid);
+            // A few dark cracks on the side facing the camera, so it reads as breakable.
+            Cube(root, "Crack1", new Vector3(-0.1f, 2.4f, -DoorDepth * 0.5f - 0.01f), new Vector3(0.08f, 1.6f, 0.02f), crack, 0, Collision.None)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, 20f);
+            Cube(root, "Crack2", new Vector3(0.15f, 1.3f, -DoorDepth * 0.5f - 0.01f), new Vector3(0.06f, 1.1f, 0.02f), crack, 0, Collision.None)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, -25f);
+            var wall = root.AddComponent<Metroidvania.World.WeakWall>();
+            Set(wall, "breakClip", AssetDatabase.LoadAssetAtPath<AudioClip>(ThudClipPath));
+        }
+
+        /// <summary>
+        /// A heat zone (Heat Shield): 10 m wide, 5 m tall, a glowing molten floor strip and a see-through heat column.
+        /// Pivot at the bottom centre.
+        /// </summary>
+        static void BuildHeatZone(GameObject root)
+        {
+            const float width = 10f, height = 5f;
+            var area = root.AddComponent<BoxCollider>();
+            area.isTrigger = true;
+            area.center = new Vector3(0f, height * 0.5f, 0f);
+            area.size = new Vector3(width, height, 2f);
+
+            Material molten = UnlitColor("M_HeatMolten", new Color(1f, 0.42f, 0.1f));
+            Cube(root, "MoltenFloor", new Vector3(0f, 0.05f, 0f), new Vector3(width, 0.1f, DoorDepth), molten, 0, Collision.None);
+            Cube(root, "HeatColumn", new Vector3(0f, height * 0.5f, 0f), new Vector3(width, height, 0.2f),
+                TransparentColor("M_HeatColumn", new Color(1f, 0.45f, 0.15f, 0.22f)), 0, Collision.None);
+
+            var zone = root.AddComponent<Metroidvania.World.HeatZone>();
+            Set(zone, "burnClip", AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/SFX/Placeholder/sfx_player_hurt.wav"));
+        }
+
+        static Material UnlitColor(string name, Color color)
+        {
+            string path = $"Assets/_Project/Art/Materials/Placeholder/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null)
+                return mat;
+            mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            mat.SetColor("_BaseColor", color);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        /// <summary>A see-through unlit colour (URP Unlit set to transparent, alpha blended).</summary>
+        internal static Material TransparentColor(string name, Color color)
+        {
+            string path = $"Assets/_Project/Art/Materials/Placeholder/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null)
+                return mat;
+            mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Surface", 1f); // transparent
+            mat.SetFloat("_Blend", 0f);   // alpha
+            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
         }
 
         static T GetOrCreateAsset<T>(T fresh, string path) where T : Object

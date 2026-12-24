@@ -8,6 +8,9 @@ using UnityEngine;
 
 namespace Metroidvania.Player
 {
+    /// <summary>The three ability buttons: Q / RT, R / RB, F / R3 (the same for both characters).</summary>
+    public enum AbilityButton : byte { Ability, Ability2, Ability3 }
+
     /// <summary>
     /// Runs the movement state machine (Idle, Run, Jump, Fall, Dodge) and owns everything the states
     /// share: velocity, timers (coyote, jump buffer, dodge cooldown) and the movement helpers.
@@ -149,6 +152,122 @@ namespace Metroidvania.Player
 
         /// <summary>For remote copies: the owner's current state, as received over the network.</summary>
         public void ShowRemoteState(PlayerStateId state) => remoteState = state;
+
+        // ------------------------------------------------------------------ Furnace Charge
+
+        float shoulderWindup;
+        float shoulderSpeed;
+        float shoulderDuration;
+
+        internal float ShoulderWindup => shoulderWindup;
+        internal float ShoulderDuration => shoulderDuration;
+
+        /// <summary>Free to start a shoulder charge: idle, running, jumping or falling.</summary>
+        public bool CanStartShoulderCharge =>
+            stateMachine != null && State is PlayerStateId.Idle or PlayerStateId.Run or PlayerStateId.Jump or PlayerStateId.Fall;
+
+        /// <summary>
+        /// Forge's Furnace Charge: a short wind-up (<paramref name="windup"/> s, held in place), then a level dash at
+        /// <paramref name="speed"/> for <paramref name="duration"/> s the way he faces. A solid wall stops it.
+        /// </summary>
+        public bool EnterShoulderCharge(float windup, float speed, float duration)
+        {
+            if (!CanStartShoulderCharge)
+                return false;
+            shoulderWindup = windup;
+            shoulderSpeed = speed;
+            shoulderDuration = duration;
+            stateMachine.ChangeState(PlayerStateId.ShoulderCharge);
+            return true;
+        }
+
+        internal void BeginShoulderCharge()
+        {
+            velocity = Vector2.zero;
+            isJumping = false;
+            FaceTowards(LastInput.Move.x);
+        }
+
+        /// <summary>Wind-up: held in place (no gravity), then the dash: level and fast, through the motor.</summary>
+        internal void ShoulderChargeMovement(float dt, bool dashing)
+        {
+            velocity = dashing ? new Vector2(Facing * shoulderSpeed, 0f) : Vector2.zero;
+            MoveMotor(dt, 0f);
+        }
+
+        internal void EndShoulderCharge() =>
+            velocity.x = Mathf.Clamp(velocity.x, -settings.maxRunSpeed, settings.maxRunSpeed);
+
+        // ------------------------------------------------------------------ hazard return (heat zones)
+
+        /// <summary>Raised on a copy that isn't controlled here when a hazard sends it back (online: sent to its owner).</summary>
+        public event Action<Vector3> ReturnRequested;
+
+        /// <summary>A hazard (a heat zone) puts this character back at a safe spot. Works on remote copies too.</summary>
+        public void RequestReturnTo(Vector3 position)
+        {
+            if (isActiveAndEnabled)
+                Teleport(position);
+            else
+                ReturnRequested?.Invoke(position);
+        }
+
+        // ------------------------------------------------------------------ charged actions (Cut Through)
+
+        Action chargeCompleted;
+        Action<bool> chargeEnded;
+
+        internal float ChargeTime { get; private set; }
+        internal bool ChargeDone { get; private set; }
+
+        /// <summary>The button that keeps the charge going while held.</summary>
+        internal AbilityButton ChargeButton { get; private set; }
+
+        /// <summary>Is this ability button held in this input frame?</summary>
+        internal static bool IsHeld(in PlayerInputFrame frame, AbilityButton button) => button switch
+        {
+            AbilityButton.Ability => frame.AbilityHeld,
+            AbilityButton.Ability2 => frame.Ability2Held,
+            _ => frame.Ability3Held,
+        };
+
+        /// <summary>On the ground and free to start charging (idle or running).</summary>
+        public bool CanStartChargedAction =>
+            stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+
+        /// <summary>
+        /// Stand still and charge for <paramref name="chargeTime"/> while <paramref name="button"/> is held, then
+        /// <paramref name="onCompleted"/> runs. <paramref name="onEnded"/> runs when it's over (true if it completed,
+        /// false if cancelled by letting go, a dodge, a hit...). Returns false if it can't start now.
+        /// </summary>
+        public bool EnterChargedAction(float chargeTime, AbilityButton button, Action onCompleted, Action<bool> onEnded)
+        {
+            if (!CanStartChargedAction)
+                return false;
+            ChargeTime = chargeTime;
+            ChargeButton = button;
+            ChargeDone = false;
+            chargeCompleted = onCompleted;
+            chargeEnded = onEnded;
+            stateMachine.ChangeState(PlayerStateId.Cut);
+            return true;
+        }
+
+        internal void CompleteChargedAction()
+        {
+            if (ChargeDone)
+                return;
+            ChargeDone = true;
+            chargeCompleted?.Invoke();
+        }
+
+        internal void EndChargedAction()
+        {
+            Action<bool> ended = chargeEnded;
+            chargeCompleted = null;
+            chargeEnded = null;
+            ended?.Invoke(ChargeDone);
+        }
 
         /// <summary>Standing on the ground and free to raise a shield.</summary>
         public bool CanStartBrace =>
@@ -345,6 +464,8 @@ namespace Metroidvania.Player
             stateMachine.Add(new WallClingState(this));
             stateMachine.Add(new SlamState(this));
             stateMachine.Add(new AirDashState(this));
+            stateMachine.Add(new CutState(this));
+            stateMachine.Add(new ShoulderChargeState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);

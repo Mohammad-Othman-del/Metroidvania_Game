@@ -28,6 +28,7 @@ namespace Metroidvania.Network
         CameraFollowTarget cameraTarget;
         AbilityController abilities;
         PlayerCombat combat;
+        ChargedFistsAbility chargedFists;
         ComboValidator validator; // host only: checks this client's combo steps and hits
         byte stepSerial;          // owner: counts combo steps, so each swing's hits can be told apart
 
@@ -50,6 +51,7 @@ namespace Metroidvania.Network
             cameraTarget = GetComponent<CameraFollowTarget>();
             abilities = GetComponent<AbilityController>();
             combat = GetComponent<PlayerCombat>();
+            chargedFists = GetComponent<ChargedFistsAbility>();
         }
 
         public override void OnNetworkSpawn()
@@ -76,7 +78,16 @@ namespace Metroidvania.Network
             if (IsServer && !local && combat != null && combat.HasCombos)
                 validator = new ComboValidator(combat.Combo, combat.Tuning);
             if (!local)
+            {
                 controller.LaunchRequested += OnLaunchRequested;
+                controller.ReturnRequested += OnReturnRequested;
+            }
+            if (chargedFists != null)
+            {
+                chargedFists.SurgeRequested += OnSurgeRequested;
+                if (local)
+                    chargedFists.ShockUsed += OnShockUsed;
+            }
         }
 
         public override void OnNetworkDespawn()
@@ -84,6 +95,12 @@ namespace Metroidvania.Network
             if (abilities != null)
                 abilities.Used -= OnAbilityUsed;
             controller.LaunchRequested -= OnLaunchRequested;
+            controller.ReturnRequested -= OnReturnRequested;
+            if (chargedFists != null)
+            {
+                chargedFists.SurgeRequested -= OnSurgeRequested;
+                chargedFists.ShockUsed -= OnShockUsed;
+            }
             if (controller.ComboRunner != null)
                 controller.ComboRunner.StepStarted -= OnComboStepStarted;
             if (combat != null)
@@ -137,6 +154,32 @@ namespace Metroidvania.Network
 
         [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
         void LaunchRpc(float height) => controller.Launch(height);
+
+        // A hazard (heat zone, decided on the host) puts this character back: only its owner can move it.
+        void OnReturnRequested(Vector3 position) => ReturnRpc(position);
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
+        void ReturnRpc(Vector3 position) => controller.Teleport(position);
+
+        // Charged Fists: a Power Surge bolt hit Forge on some machine; every machine charges his gauntlets.
+        void OnSurgeRequested() => ChargeFistsRpc();
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Everyone)]
+        void ChargeFistsRpc()
+        {
+            if (chargedFists != null)
+                chargedFists.Charge();
+        }
+
+        // Forge's machine spent the charge on a shock punch: clear the glow elsewhere.
+        void OnShockUsed() => ShockUsedRpc();
+
+        [Rpc(SendTo.NotMe)]
+        void ShockUsedRpc()
+        {
+            if (chargedFists != null)
+                chargedFists.ClearCharge();
+        }
 
         // Show the partner what ability we just used (e.g. Spark's bolt flying). Effects stay on this machine.
         void OnAbilityUsed(AbilityDefinition ability) => AbilityUsedRpc((byte)abilities.IndexOf(ability));

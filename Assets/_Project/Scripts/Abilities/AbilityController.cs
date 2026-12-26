@@ -34,6 +34,9 @@ namespace Metroidvania.Abilities
         /// <summary>An ability started (sound, effects, HUD).</summary>
         public event Action<AbilityDefinition> Used;
 
+        /// <summary>A moment of an ability the partner's machine should see (the network layer sends it).</summary>
+        public event Action<AbilityDefinition, byte> RemoteEventRaised;
+
         void Awake()
         {
             controller = GetComponent<PlayerController>();
@@ -70,6 +73,22 @@ namespace Metroidvania.Abilities
             foreach (AbilityBehaviour behaviour in behaviours)
                 if (behaviour.Definition == abilities[index])
                     behaviour.ActivateRemote();
+        }
+
+        /// <summary>Online, on machines that only display this character: a moment of an ability (see AbilityBehaviour.OnRemoteEvent).</summary>
+        public void PlayRemoteEvent(int index, byte code)
+        {
+            if (index < 0 || index >= abilities.Length)
+                return;
+            foreach (AbilityBehaviour behaviour in behaviours)
+                if (behaviour.Definition == abilities[index])
+                    behaviour.OnRemoteEvent(code);
+        }
+
+        internal void RaiseRemoteEvent(AbilityBehaviour behaviour, byte code)
+        {
+            if (behaviour.Definition != null && Has(behaviour.Definition))
+                RemoteEventRaised?.Invoke(behaviour.Definition, code);
         }
 
         public bool IsUnlocked(AbilityDefinition ability) => Has(ability) && AbilityUnlocks.Instance.IsUnlocked(ability);

@@ -73,7 +73,7 @@ namespace Metroidvania.Player
         {
             get
             {
-                ComboStep first = combo != null ? combo.Start(ComboButton.Light, air: true) : null;
+                ComboStep first = combo != null ? combo.FirstStep(ComboButton.Light, air: true) : null;
                 return first != null && first.attack != null ? first.attack.hitboxCenter.x : 1f;
             }
         }

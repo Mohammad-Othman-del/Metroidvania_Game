@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Metroidvania.Combat;
 using Metroidvania.World;
 using UnityEngine;
@@ -6,13 +7,19 @@ namespace Metroidvania.Abilities
 {
     /// <summary>
     /// The Power Surge projectile: flies straight, and stops at the first thing it meets.
-    /// A power node gets powered, an enemy takes damage, a wall gets a spark burst.
-    /// Moves by sweeping a small sphere each frame, so it can't tunnel through thin walls.
+    /// A power node gets powered, an enemy takes damage, a wall gets a spark burst. A piercing bolt (Power Surge phase 3)
+    /// goes through enemies, hurting each once, and still stops at walls, nodes and Forge's gauntlets.
+    /// Moves by sweeping a sphere each frame, so it can't tunnel through thin walls. Its size follows the phase.
     /// </summary>
     public class PowerBolt : MonoBehaviour
     {
-        const float Radius = 0.18f;
+        /// <summary>The prefab's own size: its look is scaled from this to the radius it is launched with.</summary>
+        public const float BaseRadius = 0.18f;
         static readonly RaycastHit[] Hits = new RaycastHit[16];
+
+        readonly HashSet<IDamageable> alreadyHit = new();
+        float radius = BaseRadius;
+        bool pierce;
 
         Vector3 direction;
         float speed;
@@ -24,9 +31,14 @@ namespace Metroidvania.Abilities
         bool visualOnly;
 
         /// <param name="showOnly">A copy shown on the partner's machine: it flies and sparks, but powers and damages nothing.</param>
+        /// <param name="boltRadius">How big it is (sweeps and looks), in metres.</param>
+        /// <param name="piercing">Goes through enemies instead of stopping at the first one.</param>
         public void Launch(Vector2 dir, float launchSpeed, float range, int hitDamage, GameObject shooter, LayerMask hitMask, Color sparkColor,
-            bool showOnly = false)
+            bool showOnly = false, float boltRadius = BaseRadius, bool piercing = false)
         {
+            radius = Mathf.Max(0.02f, boltRadius);
+            pierce = piercing;
+            transform.localScale *= radius / BaseRadius;
             visualOnly = showOnly;
             direction = new Vector3(dir.x, dir.y, 0f).normalized;
             speed = launchSpeed;
@@ -46,9 +58,24 @@ namespace Metroidvania.Abilities
                 return;
             }
 
-            if (TryHit(step, out RaycastHit hit))
+            // Everything met this frame, nearest first: a piercing bolt hurts enemies on the way and goes on; anything
+            // else that counts stops it there.
+            int count = Physics.SphereCastNonAlloc(transform.position, radius, direction, Hits, step, mask, QueryTriggerInteraction.Collide);
+            System.Array.Sort(Hits, 0, count, HitDistance.Instance);
+            for (int i = 0; i < count; i++)
             {
-                Impact(hit);
+                RaycastHit h = Hits[i];
+                if (h.distance <= 0f && h.point == Vector3.zero)
+                    continue; // started inside something (e.g. the shooter's own body)
+                if (h.collider.transform.root.gameObject == owner || !Counts(h.collider))
+                    continue;
+                if (pierce && h.collider.TryGetComponent(out Hurtbox enemy) && enemy.Team != Team.Players)
+                {
+                    if (enemy.Owner != null && alreadyHit.Add(enemy.Owner))
+                        HitEnemy(enemy, h.point);
+                    continue;
+                }
+                Impact(h);
                 return;
             }
 
@@ -56,27 +83,19 @@ namespace Metroidvania.Abilities
             rangeLeft -= step;
         }
 
-        bool TryHit(float distance, out RaycastHit closest)
+        void HitEnemy(Hurtbox hurtbox, Vector3 point)
         {
-            closest = default;
-            int count = Physics.SphereCastNonAlloc(transform.position, Radius, direction, Hits, distance, mask, QueryTriggerInteraction.Collide);
-            float best = float.MaxValue;
-            for (int i = 0; i < count; i++)
-            {
-                RaycastHit h = Hits[i];
-                if (h.distance <= 0f && h.point == Vector3.zero)
-                    continue; // started inside something (e.g. the shooter's own body)
-                if (h.collider.transform.root.gameObject == owner)
-                    continue;
-                if (!Counts(h.collider))
-                    continue;
-                if (h.distance < best)
-                {
-                    best = h.distance;
-                    closest = h;
-                }
-            }
-            return best < float.MaxValue;
+            if (!visualOnly)
+                DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true));
+            CombatFeedback feedback = CombatFeedback.Instance;
+            if (feedback != null)
+                feedback.PlayImpact(point, -direction, impactColor, 8);
+        }
+
+        sealed class HitDistance : IComparer<RaycastHit>
+        {
+            public static readonly HitDistance Instance = new();
+            public int Compare(RaycastHit a, RaycastHit b) => a.distance.CompareTo(b.distance);
         }
 
         /// <summary>

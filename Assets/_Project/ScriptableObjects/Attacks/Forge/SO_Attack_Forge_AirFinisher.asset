@@ -23,6 +23,9 @@ MonoBehaviour:
   airMoveMultiplier: 0.3
   dodgeCancelsRecovery: 1
   jumpCancelsRecovery: 1
+  dodgeCancelsAnytime: 0
+  jumpCancelsOutsideSwing: 0
+  nextAttackAfter: -1
   kind: 3
   forwardStep: 0
   knockbackUp: 4

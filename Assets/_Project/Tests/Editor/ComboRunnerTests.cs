@@ -199,7 +199,7 @@ namespace Metroidvania.Tests
                 time = runner.AttackTime;
                 Step(runner, true);
             }
-            float opensAt = light.startup + light.active + light.recovery * runner.Tuning.nextAttackOpensAt;
+            float opensAt = light.NextOpensAt(runner.Tuning);
             Assert.AreEqual("LL", runner.Current.id);
             Assert.That(time + Dt, Is.EqualTo(opensAt).Within(Dt + 1e-4f));
         }
@@ -289,7 +289,7 @@ namespace Metroidvania.Tests
             ComboRunner runner = NewRunner(character);
             Play(runner, "L", grounded: true);
             Wait(runner, runner.Current.attack.TotalTime + runner.Tuning.comboResetDelay + 0.05f, true);
-            Assert.AreEqual("", runner.ComboString, "the combo resets 0.35 s after recovery");
+            Assert.AreEqual("", runner.ComboString, "the combo resets comboResetDelay after recovery");
             AssertSteps(new[] { "L" }, Play(runner, "L", grounded: true));
         }
 
@@ -475,9 +475,9 @@ namespace Metroidvania.Tests
                 attacks++;
                 if (previous != null && previous.attack.kind != AttackKind.AirSlam) // a slam ends whenever it lands
                 {
-                    // The attack that was playing ran at least to its opening (40% into recovery) before this one.
+                    // The attack that was playing ran at least to its opening before this one.
                     AttackDefinition a = previous.attack;
-                    float opening = a.startup + a.active + a.recovery * runner.Tuning.nextAttackOpensAt;
+                    float opening = a.NextOpensAt(runner.Tuning);
                     Assert.GreaterOrEqual(previousTime + Dt, opening - 1e-4f,
                         $"{previous.id} was cut short by {step.id} at {previousTime:0.000}s");
                 }
@@ -513,10 +513,12 @@ namespace Metroidvania.Tests
             mashing = false;
             Assert.Greater(attacks, 3, "mashing should produce attacks");
 
-            // Stop pressing: everything settles.
-            Wait(runner, 3f, grounded);
+            // Stop pressing: everything settles. A press stored at the end can still start one more attack once the
+            // current one reaches its opening (Spark's longest: a 1.75 s finisher, then a slam of up to 2.8 s if it
+            // never lands), so wait out the longest chain plus the combo window.
+            Wait(runner, 6f, grounded);
             runner.OnLanded();
-            Wait(runner, 1f, true);
+            Wait(runner, 3f, true);
             Assert.IsFalse(runner.IsAttacking, "not stuck in an attack");
             Assert.IsFalse(runner.IsHolding, "not stuck in the air");
             Assert.AreEqual("", runner.ComboString, "the combo reset");

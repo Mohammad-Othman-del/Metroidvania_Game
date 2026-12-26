@@ -32,7 +32,7 @@ namespace Metroidvania.Tests
         float Opening(string id)
         {
             AttackDefinition a = Attack(id);
-            return a.startup + a.active + a.recovery * tuning.nextAttackOpensAt;
+            return a.NextOpensAt(tuning);
         }
 
         bool Step(string id, double time) => validator.OnStepStarted(Index(id), ++serial, time);

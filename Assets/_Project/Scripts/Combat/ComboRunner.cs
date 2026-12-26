@@ -41,9 +41,6 @@ namespace Metroidvania.Combat
     /// </summary>
     public sealed class ComboRunner
     {
-        /// <summary>A press made while the character can't attack (e.g. mid-dodge) is kept this long.</summary>
-        public const float IdleBufferTime = 0.15f;
-
         readonly ComboDefinition combo;
         readonly CombatTuning tuning;
 
@@ -140,6 +137,41 @@ namespace Metroidvania.Combat
             }
         }
 
+        /// <summary>
+        /// A dodge may cut the attack short now: in recovery as above, or at any moment for attacks that allow it (Spark),
+        /// except during an air slam's dive.
+        /// </summary>
+        public bool CanDodgeCancel
+        {
+            get
+            {
+                if (Current == null)
+                    return false;
+                if (!Current.attack.dodgeCancelsAnytime)
+                    return Current.attack.dodgeCancelsRecovery && CanCancelRecovery;
+                return !(Current.attack.kind == AttackKind.AirSlam && Phase != ComboPhase.Startup && !slamLanded);
+            }
+        }
+
+        /// <summary>
+        /// A jump may cut the attack short now: in recovery as above, or for attacks that allow it (Spark) in the wind-up and
+        /// anywhere in the recovery, but never during the swing, a launcher's rise or an air slam.
+        /// </summary>
+        public bool CanJumpCancel
+        {
+            get
+            {
+                if (Current == null)
+                    return false;
+                AttackDefinition attack = Current.attack;
+                if (!attack.jumpCancelsOutsideSwing)
+                    return attack.jumpCancelsRecovery && CanCancelRecovery;
+                if (launcherRising || attack.kind == AttackKind.AirSlam)
+                    return false;
+                return Phase == ComboPhase.Startup || Phase == ComboPhase.Recovery;
+            }
+        }
+
         /// <summary>A step started (the first of a combo or the next one).</summary>
         public event Action<ComboStep> StepStarted;
 
@@ -188,7 +220,7 @@ namespace Metroidvania.Combat
             if (stored.HasValue)
             {
                 storedAge += dt;
-                if (storedAge > IdleBufferTime)
+                if (storedAge > tuning.pressBufferTime)
                     stored = null;
             }
             return null;
@@ -258,7 +290,7 @@ namespace Metroidvania.Combat
             // After a launcher hit the combo carries on in the air tree.
             if (air && airTreeNext)
             {
-                next = combo.Start(press.Button, air: true);
+                next = combo.FirstStep(press.Button, air: true);
                 continues = true;
                 return next != null;
             }
@@ -276,7 +308,7 @@ namespace Metroidvania.Combat
             }
 
             // Not part of this combo ("none"), after a finisher, or a different tree: a new combo.
-            next = combo.Start(press.Button, air);
+            next = combo.FirstStep(press.Button, air);
             return next != null;
         }
 
@@ -297,7 +329,7 @@ namespace Metroidvania.Combat
 
             recoveryStart = attack.startup + attack.active;
             attackEnd = attack.TotalTime;
-            nextOpensAt = recoveryStart + attack.recovery * tuning.nextAttackOpensAt;
+            nextOpensAt = attack.NextOpensAt(tuning);
 
             if (attack.kind != AttackKind.AirHold)
                 IsHolding = false;         // the air finisher and the slam: both fall

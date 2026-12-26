@@ -11,10 +11,13 @@ namespace Metroidvania.Combat
     public class CombatTuning : ScriptableObject
     {
         [Header("Combo window")]
-        [Tooltip("The next attack can start this far into the current attack's recovery (0.4 = 40%).")]
-        [Range(0f, 1f)] public float nextAttackOpensAt = 0.4f;
-        [Tooltip("Seconds after an attack's recovery ends before the combo resets.")]
-        [Min(0f)] public float comboResetDelay = 0.35f;
+        [Tooltip("The next attack can start this far into the current attack's recovery (0.5 = halfway).")]
+        [Range(0f, 1f)] public float nextAttackOpensAt = 0.5f;
+        [Tooltip("Seconds after an attack's recovery ends before the combo resets. At least 0.55 so the first air hit "
+               + "after a launch can connect.")]
+        [Min(0f)] public float comboResetDelay = 0.55f;
+        [Tooltip("A press made while the character can't attack (mid-dodge, landing) is remembered this long, in seconds.")]
+        [Min(0f)] public float pressBufferTime = 0.35f;
         [Tooltip("Finishers: dodge and jump can cancel their recovery only from this share of it (0.5 = second half).")]
         [Range(0f, 1f)] public float finisherCancelFrom = 0.5f;
 
@@ -32,7 +35,12 @@ namespace Metroidvania.Combat
 
         [Header("Air Slam")]
         [Tooltip("Speed of the dive, in m/s.")]
-        [Min(1f)] public float airSlamSpeed = 25f;
+        [Min(1f)] public float airSlamSpeed = 18f;
+
+        [Header("Air attacks")]
+        [Tooltip("Share of gravity during an air attack's wind-up and swing when it hasn't connected, so the swing "
+               + "finishes before landing. 1 = normal gravity.")]
+        [Range(0.05f, 1f)] public float airAttackGravityScale = 0.25f;
         [Tooltip("Seconds enemies carried down by the slam lie stunned.")]
         [Min(0f)] public float slamStunTime = 0.6f;
 

@@ -21,5 +21,8 @@ namespace Metroidvania.Player.States
         AirDash,
         Cut,      // charging and making a cut (Spark's Cut Through)
         ShoulderCharge, // Forge's Furnace Charge dash
+        Cast,     // a timed move that plays out on its own (Spike Throw, Spark's Charged Fists)
+        Surge,    // a held move: charge while the button is held, fire on release (Spark's Power Surge)
+        HardLanding, // the first moment of a landing from high up: planted, no actions
     }
 }

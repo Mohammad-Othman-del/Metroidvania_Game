@@ -5,7 +5,8 @@ namespace Metroidvania.Player.States
 {
     /// <summary>
     /// Clinging to a marked wall (Spark's Wall Cling): sliding down slowly, facing away from the wall.
-    /// Jump = wall jump away from it. Pushing away, reaching the ground or leaving the marked wall lets go.
+    /// Jump = wall jump away from it: with a wind-up (Spark's clip) he first coils on the wall, then pushes off.
+    /// Pushing away, reaching the ground or leaving the marked wall lets go.
     /// </summary>
     public class WallClingState : PlayerState
     {
@@ -15,12 +16,30 @@ namespace Metroidvania.Player.States
 
         public override PlayerStateId Id => PlayerStateId.WallCling;
 
+        float coilStartedAt;
+
         public override void Enter() => Player.BeginWallCling();
+
+        public override void Exit() => Player.EndWallCoil();
 
         public override PlayerStateId? CheckTransitions(in PlayerInputFrame input)
         {
+            if (Player.IsWallJumpCoiling)
+            {
+                if (TimeInState - coilStartedAt < Player.Settings.wallJumpWindup)
+                    return null; // coiling: committed to the jump
+                Player.EndWallCoil();
+                Player.PrepareWallJump(fullHeight: true);
+                return PlayerStateId.Jump;
+            }
             if (Player.JumpBuffered)
             {
+                if (Player.Settings.wallJumpWindup > 0f)
+                {
+                    Player.StartWallCoil();
+                    coilStartedAt = TimeInState;
+                    return null;
+                }
                 Player.PrepareWallJump();
                 return PlayerStateId.Jump;
             }
@@ -36,6 +55,12 @@ namespace Metroidvania.Player.States
             return null;
         }
 
-        public override void Tick(in PlayerInputFrame input, float dt) => Player.WallSlide(dt);
+        public override void Tick(in PlayerInputFrame input, float dt)
+        {
+            if (Player.IsWallJumpCoiling)
+                Player.WallCoilHold(dt);
+            else
+                Player.WallSlide(dt);
+        }
     }
 }

@@ -3,14 +3,13 @@ using Metroidvania.Input;
 namespace Metroidvania.Player.States
 {
     /// <summary>
-    /// Charging and making a cut (Spark's Cut Through). Planted: the character stands still while the sword charges,
-    /// as long as its button (Ability 3, F / R3) stays held. Once charged, the slash happens and a short recovery
-    /// follows. Letting go early, or dodging, cancels it with no slash. What the slash does is up to CutThroughAbility.
+    /// Charging and making a cut (Spark's Cut Through). Planted: the character stands still while the sword charges, as
+    /// long as its button (Ability 3, F / R3) stays held. Once charged he keeps holding the charge until the button is let
+    /// go, then slashes; the cut lands a moment later and a recovery follows. Letting go early, or dodging, cancels it
+    /// with no slash. What the slash does is up to CutThroughAbility.
     /// </summary>
     public class CutState : PlayerState
     {
-        const float Recovery = 0.2f;
-
         public CutState(PlayerController player) : base(player) { }
 
         public override PlayerStateId Id => PlayerStateId.Cut;
@@ -23,17 +22,7 @@ namespace Metroidvania.Player.States
                 return PlayerStateId.Dodge;
             if (!Player.Motor.IsGrounded)
                 return PlayerStateId.Fall;
-
-            if (!Player.ChargeDone)
-            {
-                if (!PlayerController.IsHeld(input, Player.ChargeButton))
-                    return Player.IsMovingOrTryingTo(input) ? PlayerStateId.Run : PlayerStateId.Idle; // let go: no cut
-                if (TimeInState >= Player.ChargeTime)
-                    Player.CompleteChargedAction();
-                return null;
-            }
-
-            if (TimeInState >= Player.ChargeTime + Recovery)
+            if (Player.ChargeStep(input, TimeInState))
                 return Player.IsMovingOrTryingTo(input) ? PlayerStateId.Run : PlayerStateId.Idle;
             return null;
         }

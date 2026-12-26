@@ -39,10 +39,10 @@ namespace Metroidvania.Network
         public PlayerStateId State => (PlayerStateId)state.Value;
 
         /// <summary>
-        /// On machines that don't control this character (e.g. the host judging a client's dodge),
-        /// the synced state decides. The owner's own controller covers its machine.
+        /// On machines that don't control this character (e.g. the host judging a client's dodge, or a revived player
+        /// still getting up in the Dead state), the synced state decides. The owner's own controller covers its machine.
         /// </summary>
-        public bool IsInvulnerable => IsSpawned && !IsOwner && State == PlayerStateId.Dodge;
+        public bool IsInvulnerable => IsSpawned && !IsOwner && State is PlayerStateId.Dodge or PlayerStateId.Dead;
 
         void Awake()
         {
@@ -70,7 +70,10 @@ namespace Metroidvania.Network
             if (local)
                 PointCameraAtMe();
             if (local && abilities != null)
+            {
                 abilities.Used += OnAbilityUsed;
+                abilities.RemoteEventRaised += OnAbilityEvent;
+            }
             if (local && controller.ComboRunner != null)
                 controller.ComboRunner.StepStarted += OnComboStepStarted;
             if (local && combat != null)
@@ -93,7 +96,10 @@ namespace Metroidvania.Network
         public override void OnNetworkDespawn()
         {
             if (abilities != null)
+            {
                 abilities.Used -= OnAbilityUsed;
+                abilities.RemoteEventRaised -= OnAbilityEvent;
+            }
             controller.LaunchRequested -= OnLaunchRequested;
             controller.ReturnRequested -= OnReturnRequested;
             if (chargedFists != null)
@@ -189,6 +195,16 @@ namespace Metroidvania.Network
         {
             if (abilities != null)
                 abilities.PlayRemote(index);
+        }
+
+        // A moment inside an ability (e.g. Cut Through released): the partner's copy plays it too.
+        void OnAbilityEvent(AbilityDefinition ability, byte code) => AbilityEventRpc((byte)abilities.IndexOf(ability), code);
+
+        [Rpc(SendTo.NotMe)]
+        void AbilityEventRpc(byte index, byte code)
+        {
+            if (abilities != null)
+                abilities.PlayRemoteEvent(index, code);
         }
 
         void Update()

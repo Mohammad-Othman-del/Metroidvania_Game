@@ -50,6 +50,7 @@ namespace Metroidvania.Player.States
 
         public override void Exit()
         {
+            Player.AirAttackGravityScale = 1f;
             Player.Combat.EndSwing();
             // Leaving mid-attack (hurt, dodge, jump cancel, an ability): the combo ends.
             if (Runner != null && Runner.IsAttacking)
@@ -87,15 +88,14 @@ namespace Metroidvania.Player.States
             if (current != playing)
                 BeginStep(current); // the combo moved on to its next step
 
-            if (Runner.CanCancelRecovery)
+            // Dodge and jump cut it short where the attack allows (recovery; for Spark a dash at any moment and a jump
+            // outside the swing). Both reset the combo.
+            if (Runner.CanDodgeCancel && Player.DodgeRequested && Player.CanDodge)
+                return PlayerStateId.Dodge;
+            if (Runner.CanJumpCancel && Player.JumpBuffered && Player.Motor.IsGrounded)
             {
-                if (attack.dodgeCancelsRecovery && Player.DodgeRequested && Player.CanDodge)
-                    return PlayerStateId.Dodge; // the dodge resets the combo
-                if (attack.jumpCancelsRecovery && Player.JumpBuffered && Player.Motor.IsGrounded)
-                {
-                    Runner.Reset();
-                    return PlayerStateId.Jump;
-                }
+                Runner.Reset();
+                return PlayerStateId.Jump;
             }
             return null;
         }
@@ -143,6 +143,14 @@ namespace Metroidvania.Player.States
                 struck = true;
                 Player.Combat.Strike(attack);
             }
+
+            // An air swing that hasn't connected: light gravity during the wind-up and the swing, so it finishes
+            // before he lands (a full jump is too short for these clips).
+            Player.AirAttackGravityScale = Runner != null && !Player.Motor.IsGrounded && !Player.IsComboHolding
+                                           && attack.kind is AttackKind.AirHold or AttackKind.AirKnockAway
+                                           && Runner.Phase != ComboPhase.Recovery
+                ? Runner.Tuning.airAttackGravityScale
+                : 1f;
 
             if (Runner != null)
             {

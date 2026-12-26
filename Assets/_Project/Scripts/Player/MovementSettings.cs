@@ -67,6 +67,11 @@ namespace Metroidvania.Player
         [Header("Getting hit")]
         [Tooltip("Seconds without control after taking a hit.")]
         [Min(0f)] public float hurtStunTime = 0.25f;
+        [Tooltip("Seconds out of control after a heavy hit (2+ damage or strong knockback). Spark's heavy hit clip wants 0.5. "
+               + "Below Hurt Stun Time (e.g. 0) = heavy hits stagger as long as light ones.")]
+        [Min(0f)] public float heavyHurtStunTime;
+        [Tooltip("Wall jump: seconds the character coils on the wall before pushing off (Spark's clip: 0.2). 0 = at once.")]
+        [Min(0f)] public float wallJumpWindup;
         [Tooltip("Minimum sideways push (m/s) when hit; the attack's own knockback is used if stronger.")]
         [Min(0f)] public float hurtKnockback = 6f;
         [Tooltip("Upward pop (m/s) when hit, so the knockback reads clearly.")]

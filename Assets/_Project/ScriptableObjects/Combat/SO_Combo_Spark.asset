@@ -17,115 +17,115 @@ MonoBehaviour:
   launcher: W+H
   groundSteps:
   - id: L
-    attack: {fileID: 11400000, guid: c34b8983576587151bd66ab6a40fd7e5, type: 2}
+    attack: {fileID: 11400000, guid: 69adae59b60e490fd8f7ec959415454e, type: 2}
     nextOnLight: LL
     nextOnHeavy: LH
     endsCombo: 0
     completesCombo: 0
   - id: LL
-    attack: {fileID: 11400000, guid: 76c8dc40f92780d82bd7287c553378b7, type: 2}
+    attack: {fileID: 11400000, guid: 417ceba5fd3d72b9a98b5f83d1c2d0a2, type: 2}
     nextOnLight: LLL
     nextOnHeavy: LLH
     endsCombo: 0
     completesCombo: 0
   - id: LLL
-    attack: {fileID: 11400000, guid: a52efb9b8d3035ecbb1b524cef3f84a8, type: 2}
+    attack: {fileID: 11400000, guid: 084d9319b4b84e738b4815b344917dc4, type: 2}
     nextOnLight: LLLL
     nextOnHeavy: LLLH
     endsCombo: 0
     completesCombo: 0
   - id: LLLL
-    attack: {fileID: 11400000, guid: 25481ff30d10739a7935732f3d31e7c8, type: 2}
+    attack: {fileID: 11400000, guid: 10bf85ddce5503b148fce01d1160cda8, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: LLLH
-    attack: {fileID: 11400000, guid: cf584c3a3ad57c96eaa81a7233bc5847, type: 2}
+    attack: {fileID: 11400000, guid: 8c38ccaaf3273124fb8894be20532a00, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: LLH
-    attack: {fileID: 11400000, guid: 2320dde305c5e8be68d4953d55f71bf3, type: 2}
+    attack: {fileID: 11400000, guid: 09493d916372f91b0aa774b55242f473, type: 2}
     nextOnLight: LLHL
     nextOnHeavy: 
     endsCombo: 0
     completesCombo: 0
   - id: LLHL
-    attack: {fileID: 11400000, guid: 25481ff30d10739a7935732f3d31e7c8, type: 2}
+    attack: {fileID: 11400000, guid: 6ef83e5b61710eb61a11cbc8955864e8, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: LH
-    attack: {fileID: 11400000, guid: 2320dde305c5e8be68d4953d55f71bf3, type: 2}
+    attack: {fileID: 11400000, guid: 48516ff7845e0eeb49580d621b1fc410, type: 2}
     nextOnLight: LHL
     nextOnHeavy: LHH
     endsCombo: 0
     completesCombo: 0
   - id: LHL
-    attack: {fileID: 11400000, guid: a52efb9b8d3035ecbb1b524cef3f84a8, type: 2}
+    attack: {fileID: 11400000, guid: 1eaa1c3865ca70915b9e29e4680a697d, type: 2}
     nextOnLight: LHLL
     nextOnHeavy: 
     endsCombo: 0
     completesCombo: 1
   - id: LHLL
-    attack: {fileID: 11400000, guid: 25481ff30d10739a7935732f3d31e7c8, type: 2}
+    attack: {fileID: 11400000, guid: 07ac609c0cfbf1fb6abbb7ce2556adb5, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: LHH
-    attack: {fileID: 11400000, guid: cf584c3a3ad57c96eaa81a7233bc5847, type: 2}
+    attack: {fileID: 11400000, guid: 8adebed0c6696a06bb934145d274534e, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: H
-    attack: {fileID: 11400000, guid: 2320dde305c5e8be68d4953d55f71bf3, type: 2}
+    attack: {fileID: 11400000, guid: 70609ca4c80be9b149d9bc4ea22ae840, type: 2}
     nextOnLight: 
     nextOnHeavy: HH
     endsCombo: 0
     completesCombo: 0
   - id: HH
-    attack: {fileID: 11400000, guid: c552d216c9d8a9d449f22620264d10cf, type: 2}
+    attack: {fileID: 11400000, guid: a069f20ca0ef2c0b0b275acb7856f45b, type: 2}
     nextOnLight: HHL
     nextOnHeavy: HHH
     endsCombo: 0
     completesCombo: 0
   - id: HHH
-    attack: {fileID: 11400000, guid: cf584c3a3ad57c96eaa81a7233bc5847, type: 2}
+    attack: {fileID: 11400000, guid: 739f98ee822459ba88a7872b07c6616c, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: HHL
-    attack: {fileID: 11400000, guid: c34b8983576587151bd66ab6a40fd7e5, type: 2}
+    attack: {fileID: 11400000, guid: 2d7b92e613316ab3190c7cf9926fa603, type: 2}
     nextOnLight: HHLL
     nextOnHeavy: 
     endsCombo: 0
     completesCombo: 0
   - id: HHLL
-    attack: {fileID: 11400000, guid: 76c8dc40f92780d82bd7287c553378b7, type: 2}
+    attack: {fileID: 11400000, guid: 7c797a3afbbc0ed5282ef3cd5b6a9699, type: 2}
     nextOnLight: HHLLL
     nextOnHeavy: HHLLH
     endsCombo: 0
     completesCombo: 0
   - id: HHLLL
-    attack: {fileID: 11400000, guid: 25481ff30d10739a7935732f3d31e7c8, type: 2}
+    attack: {fileID: 11400000, guid: 6e0111fefb6a11cf79c8cbcc24560992, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: HHLLH
-    attack: {fileID: 11400000, guid: cf584c3a3ad57c96eaa81a7233bc5847, type: 2}
+    attack: {fileID: 11400000, guid: add0ae08a5983982dad8569453b1f4e4, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: W+H
-    attack: {fileID: 11400000, guid: 808602a0a8fd05804a92af4980958214, type: 2}
+    attack: {fileID: 11400000, guid: 5442cdf9d87ef0884b096835722c7dea, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 0
@@ -134,49 +134,49 @@ MonoBehaviour:
   airHeavyStart: Air H
   airSteps:
   - id: Air L
-    attack: {fileID: 11400000, guid: 7da2cc9bb48fc4202ad715f524163766, type: 2}
+    attack: {fileID: 11400000, guid: 6011881a3042cb6e2b4daf60943815fc, type: 2}
     nextOnLight: Air LL
     nextOnHeavy: Air LH
     endsCombo: 0
     completesCombo: 0
   - id: Air LL
-    attack: {fileID: 11400000, guid: c89a42638f839f8e2865f518cbcb4dd6, type: 2}
+    attack: {fileID: 11400000, guid: d27ba139d3b48c69fb7a25727e8165b8, type: 2}
     nextOnLight: Air LLL
     nextOnHeavy: Air LLH
     endsCombo: 0
     completesCombo: 0
   - id: Air LLL
-    attack: {fileID: 11400000, guid: ad02a140b831bd08197be8d29ac7e062, type: 2}
+    attack: {fileID: 11400000, guid: a7177040beba93e6a9ca26c16302f6f1, type: 2}
     nextOnLight: Air LLLL
     nextOnHeavy: Air LLLH
     endsCombo: 0
     completesCombo: 0
   - id: Air LLLL
-    attack: {fileID: 11400000, guid: 6c5e0b402d2d505aca2be44a2983d28f, type: 2}
+    attack: {fileID: 11400000, guid: 1f03ab23032311a03818a1a34eed80f7, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: Air LLLH
-    attack: {fileID: 11400000, guid: eac2ce16a65b6e99eaa48cc5d4c62543, type: 2}
+    attack: {fileID: 11400000, guid: 3156babc71668666ab9f7a70c05e7864, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: Air LLH
-    attack: {fileID: 11400000, guid: eac2ce16a65b6e99eaa48cc5d4c62543, type: 2}
+    attack: {fileID: 11400000, guid: 8a4a710b21981541fa54d5c65bce785c, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: Air LH
-    attack: {fileID: 11400000, guid: eac2ce16a65b6e99eaa48cc5d4c62543, type: 2}
+    attack: {fileID: 11400000, guid: 78ef2860a398750b098b482d8851ad11, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1
     completesCombo: 1
   - id: Air H
-    attack: {fileID: 11400000, guid: eac2ce16a65b6e99eaa48cc5d4c62543, type: 2}
+    attack: {fileID: 11400000, guid: 4e98aab2acf68db9ea1069487f65b56a, type: 2}
     nextOnLight: 
     nextOnHeavy: 
     endsCombo: 1

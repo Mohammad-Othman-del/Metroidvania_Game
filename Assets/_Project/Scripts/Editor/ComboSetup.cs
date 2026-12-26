@@ -35,6 +35,8 @@ namespace Metroidvania.EditorTools
             public Vector2 Center, Size;
             public AttackKind Kind;
             public float HitStop = -1f, Shake = -1f;
+            public float NextAfter = -1f;               // seconds into recovery; -1 = the shared share
+            public bool DodgeAnytime, JumpOutsideSwing; // Spark's cancels
         }
 
         static List<AttackSpec> ForgeAttacks()
@@ -71,36 +73,97 @@ namespace Metroidvania.EditorTools
             };
         }
 
+        /// <summary>
+        /// Spark: one attack per combo step, named after his clips (Spark_v3), with the timings, forward steps and reach
+        /// from Spark_timing_table.md. He never moves while he swings (ground or air move 0): only the forward step moves him.
+        /// </summary>
         static List<AttackSpec> SparkAttacks()
         {
-            // Spark: fast and mobile. Keeps moving during lights, planted for heavies.
-            var light = new Vector2(0.85f, 0.95f);
-            var lightSize = new Vector2(1f, 0.9f);
-            var air = new Vector2(0.9f, 0.9f);
-            var airSize = new Vector2(1.3f, 1.3f);
-            return new List<AttackSpec>
+            var list = new List<AttackSpec>();
+
+            // Kinds of hit, for damage, knockback and feel (the same split as before).
+            void Light(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float knock = 3.5f) =>
+                list.Add(Spec(clip, s, a, r, step, 1, knock, HitBox(reach, h0, h1), -1f, -1f));
+            void Heavy(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
+                list.Add(Spec(clip, s, a, r, step, 2, 6f, HitBox(reach, h0, h1), 0.07f, 0.2f));
+            void LightFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
+                list.Add(Spec(clip, s, a, r, step, 2, 9f, HitBox(reach, h0, h1), 0.09f, 0.3f));
+            void HeavyFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float back = 0f) =>
+                list.Add(Spec(clip, s, a, r, step, 3, 11f, HitBox(reach, h0, h1, back), 0.12f, 0.42f));
+
+            //            clip          startup active recovery step  reach  height (Spark_timing_table.md, with the sword)
+            Light("Atk_L",              0.15f, 0.13f, 0.36f, 0.42f, 1.65f, 0.00f, 2.70f);
+            Light("Atk_LL",             0.15f, 0.13f, 0.36f, 0.45f, 1.95f, 0.00f, 3.05f);
+            Light("Atk_LLL",            0.15f, 0.13f, 0.36f, 0.42f, 1.90f, 0.90f, 1.70f);
+            LightFinisher("Atk_LLLL",   0.52f, 0.20f, 0.70f, 0.80f, 2.40f, 0.90f, 1.15f);
+            HeavyFinisher("Atk_LLLH",   0.42f, 0.22f, 0.80f, 0.60f, 1.20f, 0.40f, 2.35f);
+            Heavy("Atk_LLH",            0.26f, 0.16f, 0.50f, 0.65f, 1.05f, 1.20f, 1.45f);
+            LightFinisher("Atk_LLHL",   0.34f, 0.20f, 0.70f, 0.50f, 1.90f, 0.10f, 3.15f);
+            Heavy("Atk_LH",             0.26f, 0.16f, 0.50f, 0.60f, 0.95f, 0.50f, 2.40f);
+            Light("Atk_LHL",            0.34f, 0.20f, 0.70f, 0.50f, 1.85f, 0.00f, 2.85f, knock: 2f); // light knockback: L H L L must connect
+            LightFinisher("Atk_LHLL",   0.54f, 0.22f, 0.70f, 0.70f, 2.40f, 1.05f, 1.95f);
+            HeavyFinisher("Atk_LHH",    0.42f, 0.22f, 0.80f, 0.45f, 1.50f, 0.80f, 1.85f);
+            Heavy("Atk_H",              0.26f, 0.16f, 0.50f, 0.65f, 1.05f, 1.00f, 1.75f);
+            Heavy("Atk_HH",             0.26f, 0.16f, 0.50f, 0.45f, 0.95f, 1.15f, 1.85f);
+            HeavyFinisher("Atk_HHH",    0.52f, 0.28f, 0.80f, 0.00f, 1.30f, 0.00f, 0.55f, back: 1.15f); // a low ring, front and back
+            Light("Atk_HHL",            0.15f, 0.13f, 0.36f, 0.45f, 1.95f, 0.50f, 0.75f);
+            Light("Atk_HHLL",           0.15f, 0.13f, 0.36f, 0.45f, 1.70f, 0.45f, 2.60f);
+            LightFinisher("Atk_HHLLL",  0.54f, 0.20f, 0.70f, 0.55f, 1.05f, 0.00f, 2.85f);
+            HeavyFinisher("Atk_HHLLH",  0.62f, 0.22f, 0.80f, 0.00f, 1.40f, 0.45f, 2.15f);
+
+            list.Add(Spec("Atk_Launcher", 0.26f, 0.16f, 0.50f, 0.25f, 2, 0f, HitBox(1.05f, 0.45f, 2.75f), 0.07f, 0.2f, AttackKind.Launcher));
+
+            void AirLight(string clip, float s, float a, float r, float reach, float h0, float h1, float back = 0f) =>
+                list.Add(Spec(clip, s, a, r, 0f, 1, 1f, HitBox(reach, h0, h1, back), -1f, -1f, AttackKind.AirHold));
+            AirLight("AirAtk_L",   0.15f, 0.13f, 0.32f, 2.25f, 1.10f, 1.85f);
+            AirLight("AirAtk_LL",  0.23f, 0.17f, 0.32f, 2.05f, 1.55f, 1.70f, back: 2.05f); // a full ring: both sides
+            AirLight("AirAtk_LLL", 0.25f, 0.15f, 0.32f, 1.60f, 0.30f, 3.25f);
+            AttackSpec airFinisher = Spec("AirAtk_LLLL", 0.48f, 0.20f, 0.70f, 0f, 2, 10f, HitBox(2.10f, 0.35f, 2.85f), 0.09f, 0.3f, AttackKind.AirKnockAway);
+            airFinisher.KnockbackUp = 4f;
+            list.Add(airFinisher);
+
+            // The four slams: startup, then a dive until landing (active is only a safety limit), then the landing recovery.
+            var slamBox = (new Vector2(0.2f, 0.45f), new Vector2(1.5f, 1.2f));
+            list.Add(Spec("AirSlam_H",    0.28f, 1.5f, 0.55f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
+            list.Add(Spec("AirSlam_LH",   0.38f, 1.5f, 0.55f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
+            list.Add(Spec("AirSlam_LLH",  0.36f, 1.5f, 0.60f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
+            list.Add(Spec("AirSlam_LLLH", 0.42f, 1.5f, 0.65f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
+
+            // Spark's clips decide when the next attack may start (light 0.10 into the recovery, heavy 0.18, L H L 0.20;
+            // finishers wait for the whole clip), and he can dash out of any attack at any moment and jump out of it
+            // outside the swing.
+            foreach (AttackSpec spec in list)
             {
-                new() { Name = "Light1", Startup = 0.06f, Active = 0.08f, Recovery = 0.15f, Damage = 1, Knockback = 3.5f, GroundMove = 0.5f, Center = light, Size = lightSize },
-                new() { Name = "Light2", Startup = 0.06f, Active = 0.08f, Recovery = 0.15f, Damage = 1, Knockback = 3.5f, GroundMove = 0.5f, Center = light, Size = lightSize },
-                new() { Name = "Light3", Startup = 0.06f, Active = 0.08f, Recovery = 0.15f, Damage = 1, Knockback = 2f, GroundMove = 0.5f, Center = light, Size = lightSize },
-                new() { Name = "Heavy1", Startup = 0.16f, Active = 0.10f, Recovery = 0.28f, Damage = 2, Knockback = 6f, Step = 0.3f,
-                    Center = new(1f, 1f), Size = new(1.4f, 1.2f), HitStop = 0.07f, Shake = 0.2f },
-                new() { Name = "Heavy2", Startup = 0.16f, Active = 0.10f, Recovery = 0.28f, Damage = 2, Knockback = 6f, Step = 0.3f,
-                    Center = new(1f, 1f), Size = new(1.4f, 1.2f), HitStop = 0.07f, Shake = 0.2f },
-                new() { Name = "LightFinisher", Startup = 0.10f, Active = 0.10f, Recovery = 0.30f, Damage = 2, Knockback = 9f, Step = 0.4f, GroundMove = 0.3f,
-                    Center = new(1.05f, 1f), Size = new(1.4f, 1.1f), HitStop = 0.09f, Shake = 0.3f },
-                new() { Name = "HeavyFinisher", Startup = 0.22f, Active = 0.12f, Recovery = 0.40f, Damage = 3, Knockback = 11f, Step = 0.5f,
-                    Center = new(1.1f, 1.05f), Size = new(1.7f, 1.4f), HitStop = 0.12f, Shake = 0.42f },
-                new() { Name = "Launcher", Startup = 0.12f, Active = 0.10f, Recovery = 0.30f, Damage = 2, Kind = AttackKind.Launcher, Step = 0.15f,
-                    Center = new(0.95f, 1.3f), Size = new(1.2f, 1.9f), HitStop = 0.07f, Shake = 0.2f },
-                new() { Name = "AirLight1", Startup = 0.06f, Active = 0.08f, Recovery = 0.15f, Damage = 1, Knockback = 1f, Kind = AttackKind.AirHold, AirMove = 0.4f, Center = air, Size = airSize },
-                new() { Name = "AirLight2", Startup = 0.06f, Active = 0.08f, Recovery = 0.15f, Damage = 1, Knockback = 1f, Kind = AttackKind.AirHold, AirMove = 0.4f, Center = air, Size = airSize },
-                new() { Name = "AirLight3", Startup = 0.06f, Active = 0.08f, Recovery = 0.15f, Damage = 1, Knockback = 1f, Kind = AttackKind.AirHold, AirMove = 0.4f, Center = air, Size = airSize },
-                new() { Name = "AirFinisher", Startup = 0.10f, Active = 0.10f, Recovery = 0.30f, Damage = 2, Knockback = 10f, KnockbackUp = 4f,
-                    Kind = AttackKind.AirKnockAway, AirMove = 0.4f, Center = air, Size = new(1.5f, 1.4f), HitStop = 0.09f, Shake = 0.3f },
-                new() { Name = "AirSlam", Startup = 0.12f, Active = 1.5f, Recovery = 0.30f, Damage = 3, Kind = AttackKind.AirSlam, AirMove = 0f,
-                    Center = new(0.2f, 0.45f), Size = new(1.5f, 1.2f), HitStop = 0.13f, Shake = 0.5f },
-            };
+                spec.NextAfter = SparkAnimator.NextAttackAt(spec.Name, spec.Startup, spec.Active, spec.Recovery) - spec.Startup - spec.Active;
+                spec.DodgeAnytime = true;
+                spec.JumpOutsideSwing = true;
+            }
+            return list;
+        }
+
+        static AttackSpec Spec(string name, float startup, float active, float recovery, float step, int damage, float knockback,
+            (Vector2 center, Vector2 size) box, float hitStop, float shake, AttackKind kind = AttackKind.Normal) => new()
+        {
+            Name = name, Startup = startup, Active = active, Recovery = recovery, Step = step, Damage = damage, Knockback = knockback,
+            Center = box.center, Size = box.size, HitStop = hitStop, Shake = shake, Kind = kind, GroundMove = 0f, AirMove = 0f,
+        };
+
+        /// <summary>
+        /// A hitbox from the reach table: forward reach and the height band of the live hit, in metres from Spark's feet.
+        /// It starts just in front of his body (or behind him for moves that hit both sides) and is padded a little up and
+        /// down, so a band of a few centimetres still catches an enemy.
+        /// </summary>
+        static (Vector2 center, Vector2 size) HitBox(float reach, float h0, float h1, float back = 0f)
+        {
+            float x0 = back > 0f ? -back : 0.25f, x1 = reach;
+            float y0 = Mathf.Max(0f, h0 - 0.2f), y1 = h1 + 0.2f;
+            if (y1 - y0 < 0.6f)
+            {
+                float mid = (y0 + y1) * 0.5f;
+                y0 = Mathf.Max(0f, mid - 0.3f);
+                y1 = y0 + 0.6f;
+            }
+            return (new Vector2((x0 + x1) * 0.5f, (y0 + y1) * 0.5f), new Vector2(x1 - x0, y1 - y0));
         }
 
         // ------------------------------------------------------------------ combo trees
@@ -286,13 +349,28 @@ namespace Metroidvania.EditorTools
                 attacks[spec.Name] = GetOrCreate<AttackDefinition>($"{AttackDir}/{character}/SO_Attack_{character}_{spec.Name}.asset",
                     a => Fill(a, spec));
 
-            return GetOrCreate<ComboDefinition>($"{CombatDir}/SO_Combo_{character}.asset", combo => FillTrees(combo, attacks));
+            return GetOrCreate<ComboDefinition>($"{CombatDir}/SO_Combo_{character}.asset", combo => FillTrees(combo, attacks, character));
         }
 
-        static void FillTrees(ComboDefinition combo, Dictionary<string, AttackDefinition> attacks)
+        /// <summary>
+        /// Which attack a step plays. Forge's steps share his 13 attacks (the table above); every Spark step has its own,
+        /// named after its clip: "LLH" plays Atk_LLH, "W+H" Atk_Launcher, "Air LL" AirAtk_LL, "Air LH" AirSlam_LH.
+        /// </summary>
+        static string AttackFor(string character, string stepId, string sharedAttack)
         {
-            combo.groundSteps = BuildSteps(GroundTree, attacks);
-            combo.airSteps = BuildSteps(AirTree, attacks);
+            if (character != "Spark")
+                return sharedAttack;
+            if (stepId == "W+H")
+                return "Atk_Launcher";
+            if (stepId.StartsWith("Air "))
+                return (sharedAttack == "AirSlam" ? "AirSlam_" : "AirAtk_") + stepId.Substring(4);
+            return "Atk_" + stepId;
+        }
+
+        static void FillTrees(ComboDefinition combo, Dictionary<string, AttackDefinition> attacks, string character)
+        {
+            combo.groundSteps = BuildSteps(GroundTree, attacks, character);
+            combo.airSteps = BuildSteps(AirTree, attacks, character);
             foreach (ComboStep step in combo.groundSteps)
                 if (step.id == "LHL")
                     step.completesCombo = true; // L H L is a full combo that can still go on to L H L L
@@ -314,7 +392,7 @@ namespace Metroidvania.EditorTools
                 attacks[spec.Name] = attack;
             }
             var combo = ScriptableObject.CreateInstance<ComboDefinition>();
-            FillTrees(combo, attacks);
+            FillTrees(combo, attacks, character);
             return combo;
         }
 
@@ -322,14 +400,14 @@ namespace Metroidvania.EditorTools
         internal const string SparkComboPath = CombatDir + "/SO_Combo_Spark.asset";
 
         static List<ComboStep> BuildSteps((string id, string attack, string light, string heavy, bool ends)[] tree,
-            Dictionary<string, AttackDefinition> attacks)
+            Dictionary<string, AttackDefinition> attacks, string character)
         {
             var steps = new List<ComboStep>();
             foreach (var row in tree)
                 steps.Add(new ComboStep
                 {
                     id = row.id,
-                    attack = attacks[row.attack],
+                    attack = attacks[AttackFor(character, row.id, row.attack)],
                     nextOnLight = row.light,
                     nextOnHeavy = row.heavy,
                     endsCombo = row.ends,
@@ -357,6 +435,9 @@ namespace Metroidvania.EditorTools
             a.animationClip = spec.Name;
             a.dodgeCancelsRecovery = true;
             a.jumpCancelsRecovery = true;
+            a.dodgeCancelsAnytime = spec.DodgeAnytime;
+            a.jumpCancelsOutsideSwing = spec.JumpOutsideSwing;
+            a.nextAttackAfter = spec.NextAfter;
         }
 
         static void Assign(string prefabPath, ComboDefinition combo, CombatTuning tuning)

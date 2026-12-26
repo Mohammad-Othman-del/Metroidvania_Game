@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dde959c1b12b9c3ac88eccb6373fbf3a, type: 3}
   m_Name: SO_Movement_Spark
   m_EditorClassIdentifier: 
-  maxRunSpeed: 9.6
+  maxRunSpeed: 7.9
   groundAcceleration: 110
   groundDeceleration: 120
   airAcceleration: 80
@@ -34,6 +34,8 @@ MonoBehaviour:
   airDodges: 1
   dodgeInvulnerableStart: 0
   dodgeInvulnerableTime: 0.2
-  hurtStunTime: 0.25
+  hurtStunTime: 0.2
+  heavyHurtStunTime: 0.5
+  wallJumpWindup: 0.2
   hurtKnockback: 6
   hurtPopUp: 6

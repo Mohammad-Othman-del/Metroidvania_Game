@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Metroidvania.Input;
 using UnityEngine;
 
@@ -24,6 +25,14 @@ namespace Metroidvania.Abilities
 
         float chargedUntil = -1f;
         float lastChargedAt = -100f;
+
+        static readonly List<ChargedFistsAbility> all = new();
+
+        /// <summary>Every Forge in the scene with this ability (Spark's Charged Fists move looks for one in front of him).</summary>
+        public static IReadOnlyList<ChargedFistsAbility> All => all;
+
+        void OnEnable() => all.Add(this);
+        void OnDisable() => all.Remove(this);
 
         public int BonusDamage => bonusDamage;
         public float KnockbackScale => knockbackScale;

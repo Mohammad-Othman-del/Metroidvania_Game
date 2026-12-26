@@ -1,5 +1,6 @@
 using Metroidvania.Combat;
 using Metroidvania.Input;
+using Metroidvania.Player;
 using Metroidvania.Player.States;
 using UnityEngine;
 
@@ -22,6 +23,10 @@ namespace Metroidvania.Abilities
     ///  - spike away: press again to call it back. It also comes back by itself after 8 s;
     ///  - in a fight it deals 1 damage and pins an enemy that can be launched for 1 s.
     /// While the spike is away Spark has no light attacks (heavies, Power Surge, dodge and Wall Cling still work).
+    /// Cut Through needs it in his hand too.
+    /// With his animated model the throw plays SpikeThrow on the ground or SpikeThrow_Air in the air (the sword leaves his
+    /// hand 0.38 s in; moving or jumping can end it from 0.48 s; a dodge before the release keeps it), and he plays the
+    /// catch as it comes back while he stands still or is in the air. From a wall the throw is instant.
     /// </summary>
     public class SpikeThrowAbility : AbilityBehaviour
     {
@@ -37,13 +42,30 @@ namespace Metroidvania.Abilities
         [SerializeField, Min(0f)] float knockback = 3f;
         [Tooltip("Seconds an enemy that can be launched stays pinned. Others only take the damage.")]
         [SerializeField, Min(0f)] float pinTime = 1f;
-        [Tooltip("Where the spike leaves and returns, from Spark's feet, facing right (the left hand).")]
-        [SerializeField] Vector2 handOffset = new(0.35f, 1.1f);
+        [Tooltip("Where the sword leaves his hand, from Spark's feet, facing right: on the ground, and in the air.")]
+        [SerializeField] Vector2 throwFrom = new(0.77f, 1.76f);
+        [SerializeField] Vector2 airThrowFrom = new(0.76f, 1.64f);
+        [Tooltip("Where it comes back to: on the ground, and in the air.")]
+        [SerializeField] Vector2 catchAt = new(0.94f, 1.49f);
+        [SerializeField] Vector2 airCatchAt = new(0.93f, 1.67f);
         [SerializeField] AudioClip throwClip;
         [SerializeField] AudioClip stickClip;
 
+        [Header("Spark's clips")]
+        [Tooltip("Seconds the throw lasts: SpikeThrow on the ground, SpikeThrow_Air in the air.")]
+        [SerializeField, Min(0f)] float throwTime = 1.0f;
+        [SerializeField, Min(0f)] float airThrowTime = 0.85f;
+        [Tooltip("Seconds in when the sword leaves his hand.")]
+        [SerializeField, Min(0f)] float releaseAt = 0.38f;
+        [Tooltip("From this many seconds in, moving or jumping ends the throw early.")]
+        [SerializeField, Min(0f)] float cancelFrom = 0.48f;
+        [Tooltip("He starts the catch clip when the returning spike is this many seconds from his hand (it is in his hand 0.25 s into the clip).")]
+        [SerializeField, Min(0f)] float catchLead = 0.25f;
+
         ThrownSpike spike;
         ISpikeSync sync;
+        SparkAnimator model;
+        Vector2 pendingDirection;
 
         public ThrownSpike Spike => spike;
         public bool SpikeInHand => spike == null || spike.State == ThrownSpike.SpikeState.Held;
@@ -52,14 +74,21 @@ namespace Metroidvania.Abilities
         public float ReturnSpeed => returnSpeed;
         public float AutoReturnTime => autoReturnTime;
 
-        /// <summary>Spark's hand, where the spike leaves from and flies back to.</summary>
-        public Vector3 HandPosition =>
-            transform.position + new Vector3((Player != null ? Player.Facing : 1) * handOffset.x, handOffset.y, 0f);
+        /// <summary>Spark's hand, where the sword flies back to (on the ground or in the air).</summary>
+        public Vector3 HandPosition => Offset(Grounded ? catchAt : airCatchAt);
+
+        /// <summary>Where the sword leaves his hand when he throws it now.</summary>
+        public Vector3 ThrowPosition => Offset(Grounded ? throwFrom : airThrowFrom);
+
+        bool Grounded => Player == null || Player.IsGrounded || Player.ObservedState is PlayerStateId.Idle or PlayerStateId.Run;
+
+        Vector3 Offset(Vector2 offset) => transform.position + new Vector3((Player != null ? Player.Facing : 1) * offset.x, offset.y, 0f);
 
         protected override void Awake()
         {
             base.Awake();
             sync = GetComponent<ISpikeSync>();
+            model = GetComponentInChildren<SparkAnimator>(true);
             if (spikePrefab != null)
             {
                 spike = Instantiate(spikePrefab);
@@ -95,7 +124,7 @@ namespace Metroidvania.Abilities
             if (spike.State is ThrownSpike.SpikeState.Flying or ThrownSpike.SpikeState.Stuck)
                 return true; // call it back
             return spike.State == ThrownSpike.SpikeState.Held
-                   && Player.State is PlayerStateId.Idle or PlayerStateId.Run or PlayerStateId.Jump or PlayerStateId.Fall or PlayerStateId.WallCling;
+                   && (Player.CanStartCast(allowAir: true) || Player.State == PlayerStateId.WallCling);
         }
 
         public override void Activate(in PlayerInputFrame input)
@@ -108,10 +137,58 @@ namespace Metroidvania.Abilities
             }
 
             Vector2 dir = input.UpHeld ? new Vector2(Player.Facing, 1f).normalized : new Vector2(Player.Facing, 0f);
-            Vector2 origin = HandPosition;
+            if (model != null && Player.State != PlayerStateId.WallCling)
+            {
+                // The clip: the spike leaves his hand at the release moment.
+                pendingDirection = dir;
+                if (Player.EnterCast(Player.IsGrounded ? throwTime : airThrowTime, releaseAt, cancelFrom, ReleaseSpike, allowAir: true))
+                {
+                    model.ThrowSpike(Player.Facing);
+                    return;
+                }
+            }
+            ThrowNow(dir);
+        }
+
+        void ReleaseSpike() => ThrowNow(pendingDirection);
+
+        void ThrowNow(Vector2 dir)
+        {
+            if (spike == null || spike.State != ThrownSpike.SpikeState.Held)
+                return;
+            Vector2 origin = ThrowPosition;
             spike.Throw(origin, dir, speed, range);
             sync?.SendThrow(origin, dir);
             Play(throwClip, 1.15f);
+        }
+
+        /// <summary>Partner's machine: show the throw clip (a recall needs nothing here; the host's spike flies back).</summary>
+        public override void ActivateRemote()
+        {
+            if (model != null && spike != null && spike.State == ThrownSpike.SpikeState.Held
+                && Player.ObservedState != PlayerStateId.WallCling)
+                model.ThrowSpike(Player.Facing);
+        }
+
+        // Every machine: the spike in his hand follows the real spike, and he catches it as it comes back.
+        void LateUpdate()
+        {
+            if (model == null || spike == null || Player == null)
+                return;
+            bool inHand = SpikeInHand;
+            string clip = model.Clip;
+            bool clipDecides = model.IsAttacking && (clip == "SpikeThrow" || clip == "SpikeCatch");
+            if (!clipDecides && model.HasSpike != inHand)
+                model.SetSpike(inHand);
+
+            // Standing still or in the air (the model picks the clip); not while running, where the catch would plant him.
+            if (spike.State == ThrownSpike.SpikeState.Returning && !model.HasSpike
+                && Player.ObservedState is PlayerStateId.Idle or PlayerStateId.Jump or PlayerStateId.Fall)
+            {
+                float secondsLeft = Vector3.Distance(spike.transform.position, HandPosition) / returnSpeed;
+                if (secondsLeft <= catchLead)
+                    model.CatchSpike(Player.Facing);
+            }
         }
 
         // ------------------------------------------------------------------ called by the spike

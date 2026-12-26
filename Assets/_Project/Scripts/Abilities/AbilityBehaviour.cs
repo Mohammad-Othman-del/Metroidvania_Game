@@ -41,6 +41,19 @@ namespace Metroidvania.Abilities
         public virtual void ActivateRemote() { }
 
         /// <summary>
+        /// Online, on the partner's machine: a moment of this ability that the owner announced with
+        /// <see cref="SendRemoteEvent"/> (e.g. Cut Through released). Codes are up to each ability.
+        /// </summary>
+        public virtual void OnRemoteEvent(byte code) { }
+
+        /// <summary>Tells the partner's machine about a moment of this ability (nothing happens offline).</summary>
+        protected void SendRemoteEvent(byte code)
+        {
+            if (Abilities != null)
+                Abilities.RaiseRemoteEvent(this, code);
+        }
+
+        /// <summary>
         /// When two abilities want the same press, the higher priority is offered it first (e.g. a contextual use of a
         /// button before its everyday use). Unlock, cooldown and cost still apply.
         /// </summary>

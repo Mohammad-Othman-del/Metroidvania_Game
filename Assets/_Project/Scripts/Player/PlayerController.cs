@@ -9,6 +9,28 @@ using UnityEngine;
 namespace Metroidvania.Player
 {
     /// <summary>The three ability buttons: Q / RT, R / RB, F / R3 (the same for both characters).</summary>
+    /// <summary>
+    /// What drives a held move in the Surge state (Spark's Power Surge): the ability decides when it fires and when it is
+    /// over; the controller moves the character.
+    /// </summary>
+    public interface IHeldMove
+    {
+        /// <summary>One step, <paramref name="time"/> seconds after the move started. Returns true when it's over.</summary>
+        bool Step(in PlayerInputFrame input, float time);
+
+        /// <summary>Still charging (the button is held): planted on the ground, hanging in the air.</summary>
+        bool Charging { get; }
+
+        /// <summary>From now on moving or jumping may end it early.</summary>
+        bool Cancellable { get; }
+
+        /// <summary>Horizontal speed on the ground right now, m/s (a big shot's recoil). 0 = planted.</summary>
+        float Push { get; }
+
+        /// <summary>The state was left (done, dodged, hit...).</summary>
+        void Ended();
+    }
+
     public enum AbilityButton : byte { Ability, Ability2, Ability3 }
 
     /// <summary>
@@ -33,8 +55,10 @@ namespace Metroidvania.Player
         [SerializeField] Transform visual;
         [Tooltip("For 3D character models: turn the visuals around (180° on Y) instead of mirroring them, so the model's left and right hands stay the same.")]
         [SerializeField] bool turnToFace;
-        [Tooltip("The model turns itself (e.g. SparkAnimator): leave the visuals' facing alone.")]
+        [Tooltip("The model turns itself (e.g. SparkAnimator): leave the visuals' facing alone. It also animates being down, so it isn't squashed.")]
         [SerializeField] bool modelTurnsItself;
+        [Tooltip("After a revive: seconds getting up, out of control and invulnerable (Spark's get-up clip: 2.0). 0 = at once.")]
+        [SerializeField, Min(0f)] float getUpTime;
 
         CharacterMotor motor;
         IInputProvider input;
@@ -57,6 +81,7 @@ namespace Metroidvania.Player
         int airDashDirection = 1;
         float airDashSpeed = 24f;
         float airDashDuration = 0.3f;
+        float airDashWindup;
         Health health;
         bool hurtPending;
         bool deathPending;
@@ -115,6 +140,8 @@ namespace Metroidvania.Player
             {
                 if (stateMachine == null)
                     return false;
+                if (IsGettingUp)
+                    return true; // revived and getting up
                 if (State == PlayerStateId.Slam)
                     return slamPlunging; // can't be hit while diving down
                 if (State != PlayerStateId.Dodge)
@@ -139,6 +166,7 @@ namespace Metroidvania.Player
             velocity = Vector2.zero;
             isJumping = false;
             coyoteTimer = jumpBufferTimer = dodgeBufferTimer = attackBufferTimer = 0f;
+            gettingUpUntil = 0f;
             comboRunner?.Reset(); // respawn or room change: the combo ends
             if (State != PlayerStateId.Fall)
                 stateMachine.ChangeState(PlayerStateId.Fall);
@@ -214,10 +242,18 @@ namespace Metroidvania.Player
 
         // ------------------------------------------------------------------ charged actions (Cut Through)
 
-        Action chargeCompleted;
+        Action chargeReleased;
+        Action chargeFired;
         Action<bool> chargeEnded;
+        bool chargeHoldUntilRelease;
+        float chargeFireDelay;
+        float chargeAfterFire;
+        float chargeReleasedAt = -1f;
+        bool chargeFiredYet;
 
         internal float ChargeTime { get; private set; }
+
+        /// <summary>Charged far enough to fire (it may still be held, waiting for the release).</summary>
         internal bool ChargeDone { get; private set; }
 
         /// <summary>The button that keeps the charge going while held.</summary>
@@ -236,38 +272,170 @@ namespace Metroidvania.Player
             stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
 
         /// <summary>
-        /// Stand still and charge for <paramref name="chargeTime"/> while <paramref name="button"/> is held, then
-        /// <paramref name="onCompleted"/> runs. <paramref name="onEnded"/> runs when it's over (true if it completed,
-        /// false if cancelled by letting go, a dodge, a hit...). Returns false if it can't start now.
+        /// Stand still and charge for <paramref name="chargeTime"/> while <paramref name="button"/> is held (letting go
+        /// earlier cancels it). Once charged it fires at once, or, with <paramref name="holdUntilRelease"/>, keeps holding
+        /// until the button is let go. Then <paramref name="onReleased"/> runs, <paramref name="onFired"/> runs
+        /// <paramref name="fireDelay"/> s later (the hit), and the action ends <paramref name="afterFire"/> s after that.
+        /// <paramref name="onEnded"/> runs when it's over (true if it fired). Returns false if it can't start now.
         /// </summary>
-        public bool EnterChargedAction(float chargeTime, AbilityButton button, Action onCompleted, Action<bool> onEnded)
+        public bool EnterChargedAction(float chargeTime, AbilityButton button, bool holdUntilRelease, float fireDelay, float afterFire,
+            Action onReleased, Action onFired, Action<bool> onEnded)
         {
             if (!CanStartChargedAction)
                 return false;
             ChargeTime = chargeTime;
             ChargeButton = button;
             ChargeDone = false;
-            chargeCompleted = onCompleted;
+            chargeHoldUntilRelease = holdUntilRelease;
+            chargeFireDelay = fireDelay;
+            chargeAfterFire = afterFire;
+            chargeReleasedAt = -1f;
+            chargeFiredYet = false;
+            chargeReleased = onReleased;
+            chargeFired = onFired;
             chargeEnded = onEnded;
             stateMachine.ChangeState(PlayerStateId.Cut);
             return true;
         }
 
-        internal void CompleteChargedAction()
+        /// <summary>
+        /// One step of the charged action, <paramref name="time"/> s after it started. Returns true when it's over (let go
+        /// too early, or done firing).
+        /// </summary>
+        internal bool ChargeStep(in PlayerInputFrame input, float time)
         {
-            if (ChargeDone)
-                return;
-            ChargeDone = true;
-            chargeCompleted?.Invoke();
+            bool held = IsHeld(input, ChargeButton);
+            if (!ChargeDone)
+            {
+                if (time < ChargeTime)
+                    return !held; // let go before it was charged: cancelled
+                ChargeDone = true;
+            }
+            if (chargeReleasedAt < 0f)
+            {
+                if (chargeHoldUntilRelease && held)
+                    return false; // charged, holding
+                chargeReleasedAt = time;
+                chargeReleased?.Invoke();
+            }
+            if (!chargeFiredYet && time >= chargeReleasedAt + chargeFireDelay)
+            {
+                chargeFiredYet = true;
+                chargeFired?.Invoke();
+            }
+            return chargeFiredYet && time >= chargeReleasedAt + chargeFireDelay + chargeAfterFire;
         }
 
         internal void EndChargedAction()
         {
             Action<bool> ended = chargeEnded;
-            chargeCompleted = null;
+            chargeReleased = null;
+            chargeFired = null;
             chargeEnded = null;
-            ended?.Invoke(ChargeDone);
+            ended?.Invoke(chargeFiredYet);
         }
+
+        // ------------------------------------------------------------------ held moves (Spark's Power Surge)
+
+        const float HeldMoveSinkSpeed = 1.2f; // charging in the air: he hangs, sinking at most this fast
+
+        IHeldMove heldMove;
+
+        internal IHeldMove HeldMove => heldMove;
+
+        /// <summary>
+        /// Starts a held move (charge while the button is held, then fire): <paramref name="move"/> decides when it fires and
+        /// ends; the controller keeps him planted on the ground, or hanging and sinking slowly in the air while he charges.
+        /// </summary>
+        public bool EnterHeldMove(IHeldMove move, bool allowAir)
+        {
+            if (move == null || !CanStartCast(allowAir))
+                return false;
+            heldMove = move;
+            stateMachine.ChangeState(PlayerStateId.Surge);
+            return true;
+        }
+
+        internal void HeldMoveMovement(float dt)
+        {
+            bool grounded = motor.IsGrounded;
+            float push = heldMove != null ? heldMove.Push : 0f;
+            if (heldMove != null && heldMove.Charging && !grounded)
+            {
+                // Hang in the air: what was left of the jump fades, then he sinks slowly.
+                velocity.x = Mathf.MoveTowards(velocity.x, 0f, 30f * dt);
+                velocity.y = Mathf.Max(velocity.y - settings.Gravity * dt, -HeldMoveSinkSpeed);
+                MoveMotor(dt, 0f);
+                return;
+            }
+            if (grounded)
+                velocity.x = push; // planted, except for a shot's recoil
+            else
+                velocity.x = Mathf.MoveTowards(velocity.x, 0f, 4f * dt); // a recoil in the air carries on and fades
+            float verticalBefore = velocity.y;
+            ApplyGravity(false, dt);
+            MoveMotor(dt, verticalBefore);
+        }
+
+        internal void EndHeldMove()
+        {
+            IHeldMove ended = heldMove;
+            heldMove = null;
+            ended?.Ended();
+        }
+
+        // ------------------------------------------------------------------ hard landing (Spark's hero landing)
+
+        /// <summary>
+        /// Set every frame by whatever plays the landing (SparkAnimationLink, from SparkAnimator.IsLandingHard): while true,
+        /// a character standing on the ground is held in place and ignores jump, dodge and attack.
+        /// </summary>
+        public bool HardLandingHeld { get; set; }
+
+        // ------------------------------------------------------------------ casts (Spike Throw, Spark's Charged Fists)
+
+        float castDuration;
+        float castEventTime;
+        float castCancelFrom;
+        Action castEvent;
+        bool castFired;
+
+        internal float CastDuration => castDuration;
+        internal float CastCancelFrom => castCancelFrom;
+
+        /// <summary>Free to start a cast: idle or running (or, if allowed, jumping or falling).</summary>
+        public bool CanStartCast(bool allowAir) =>
+            stateMachine != null && (State is PlayerStateId.Idle or PlayerStateId.Run
+                                     || allowAir && State is PlayerStateId.Jump or PlayerStateId.Fall);
+
+        /// <summary>
+        /// A timed move that plays out on its own (its clip has a fixed timing): no steering for
+        /// <paramref name="duration"/> s, <paramref name="onEvent"/> runs at <paramref name="eventTime"/> (the bolt leaves,
+        /// the spike flies). From <paramref name="cancelFrom"/> on, moving, jumping or dodging ends it early; a dodge or a
+        /// hit before the event cancels the move. On the ground he is planted; in the air he falls as usual.
+        /// </summary>
+        public bool EnterCast(float duration, float eventTime, float cancelFrom, Action onEvent, bool allowAir)
+        {
+            if (!CanStartCast(allowAir))
+                return false;
+            castDuration = duration;
+            castEventTime = eventTime;
+            castCancelFrom = cancelFrom;
+            castEvent = onEvent;
+            castFired = false;
+            stateMachine.ChangeState(PlayerStateId.Cast);
+            return true;
+        }
+
+        internal void CastStep(float time)
+        {
+            if (castFired || time < castEventTime)
+                return;
+            castFired = true;
+            castEvent?.Invoke();
+        }
+
+        internal void EndCast() => castEvent = null;
 
         /// <summary>Standing on the ground and free to raise a shield.</summary>
         public bool CanStartBrace =>
@@ -348,8 +516,11 @@ namespace Metroidvania.Player
             stateMachine != null && !motor.IsGrounded && airDashAvailable
             && (State == PlayerStateId.Jump || State == PlayerStateId.Fall || State == PlayerStateId.WallCling);
 
-        /// <summary>Starts an Air Dash. It replaces this airtime's air dodge, and uses up the dodge press.</summary>
-        public void EnterAirDash(int direction, float speed, float duration)
+        /// <summary>
+        /// Starts an Air Dash: held still for <paramref name="windup"/> s, then <paramref name="duration"/> s at
+        /// <paramref name="speed"/>. It replaces this airtime's air dodge, and uses up the dodge press.
+        /// </summary>
+        public void EnterAirDash(int direction, float speed, float duration, float windup = 0f)
         {
             if (!CanStartAirDash)
                 return;
@@ -360,21 +531,41 @@ namespace Metroidvania.Player
             airDashDirection = direction >= 0 ? 1 : -1;
             airDashSpeed = speed;
             airDashDuration = duration;
+            airDashWindup = windup;
             Facing = airDashDirection;
             stateMachine.ChangeState(PlayerStateId.AirDash);
         }
 
         internal float AirDashDuration => airDashDuration;
+        internal float AirDashWindup => airDashWindup;
 
-        /// <summary>Level, fast, no gravity.</summary>
-        internal void AirDashMove(float dt)
+        /// <summary>Wind-up: held still in the air. Then the dash: level, fast, no gravity.</summary>
+        internal void AirDashMove(float dt, bool dashing)
         {
-            velocity = new Vector2(airDashDirection * airDashSpeed, 0f);
+            velocity = dashing ? new Vector2(airDashDirection * airDashSpeed, 0f) : Vector2.zero;
             MoveMotor(dt, 0f);
         }
 
         /// <summary>After an Air Dash, keep only normal run speed so it doesn't fling the character on.</summary>
         internal void EndAirDash() => velocity.x = Mathf.Clamp(velocity.x, -settings.maxRunSpeed, settings.maxRunSpeed);
+
+        /// <summary>Coiling on the wall before a wall jump (Spark's clip pushes off after 0.2 s).</summary>
+        public bool IsWallJumpCoiling { get; private set; }
+
+        internal void StartWallCoil()
+        {
+            IsWallJumpCoiling = true;
+            jumpBufferTimer = 0f;
+        }
+
+        /// <summary>Held on the wall while coiling.</summary>
+        internal void WallCoilHold(float dt)
+        {
+            velocity = Vector2.zero;
+            MoveMotor(dt, 0f);
+        }
+
+        internal void EndWallCoil() => IsWallJumpCoiling = false;
 
         /// <summary>Grabbing the wall: stop rising, face away from it, and get the air dodge back.</summary>
         internal void BeginWallCling()
@@ -393,18 +584,39 @@ namespace Metroidvania.Player
             MoveMotor(dt, velocity.y);
         }
 
-        /// <summary>The next Jump starts as a wall jump away from the current wall.</summary>
-        internal void PrepareWallJump() => pendingWallJump = wallClingDirection;
+        /// <summary>
+        /// The next Jump starts as a wall jump away from the current wall. <paramref name="fullHeight"/>: after the coil the
+        /// button may already be let go, so letting go doesn't cut this jump short.
+        /// </summary>
+        internal void PrepareWallJump(bool fullHeight = false)
+        {
+            pendingWallJump = wallClingDirection;
+            pendingFullHeight = fullHeight;
+        }
+
+        bool pendingFullHeight, fullHeightJump;
 
         /// <summary>Sets horizontal speed, e.g. sliding back after a blocked hit.</summary>
         public void Push(float horizontalSpeed) => velocity.x = horizontalSpeed;
 
-        /// <summary>Gets up after being revived (leaves the Dead state where it lies).</summary>
+        /// <summary>
+        /// Gets up after being revived (leaves the Dead state where it lies). With a get-up time it first stays down that
+        /// long, out of control and invulnerable, while the model plays its get-up.
+        /// </summary>
         public void StandUp()
         {
-            if (stateMachine != null && State == PlayerStateId.Dead)
+            if (stateMachine == null || State != PlayerStateId.Dead)
+                return;
+            if (getUpTime > 0f)
+                gettingUpUntil = Time.time + getUpTime;
+            else
                 stateMachine.ChangeState(PlayerStateId.Fall);
         }
+
+        float gettingUpUntil;
+
+        /// <summary>Revived and still getting up: no control, can't be hurt.</summary>
+        public bool IsGettingUp => gettingUpUntil > 0f;
 
         /// <summary>
         /// Shows the character facing a direction without simulating it. Used when something else
@@ -466,6 +678,9 @@ namespace Metroidvania.Player
             stateMachine.Add(new AirDashState(this));
             stateMachine.Add(new CutState(this));
             stateMachine.Add(new ShoulderChargeState(this));
+            stateMachine.Add(new CastState(this));
+            stateMachine.Add(new SurgeState(this));
+            stateMachine.Add(new HardLandingState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);
@@ -507,10 +722,17 @@ namespace Metroidvania.Player
             if (frame.AttackPressed && !LightAttacksBlocked)
                 attackBufferTimer = AttackBufferTime;
 
+            // A hard landing (Spark's hero landing) holds him in place for a moment: presses made now don't count.
+            if (HardLandingHeld && motor.IsGrounded && State is PlayerStateId.Idle or PlayerStateId.Run)
+                stateMachine.ChangeState(PlayerStateId.HardLanding);
+            bool landingHard = State == PlayerStateId.HardLanding;
+            if (landingHard)
+                jumpBufferTimer = dodgeBufferTimer = attackBufferTimer = 0f;
+
             if (comboRunner != null)
             {
-                // Carrying (Heavy Throw) or downed: attack presses don't count.
-                if (!HandsBusy && State != PlayerStateId.Dead)
+                // Carrying (Heavy Throw), downed or landing hard: attack presses don't count.
+                if (!HandsBusy && State != PlayerStateId.Dead && !landingHard)
                 {
                     if (frame.AttackPressed && !LightAttacksBlocked)
                         comboRunner.Press(ComboButton.Light, frame.UpHeld);
@@ -520,8 +742,16 @@ namespace Metroidvania.Player
                 comboRunner.Tick(dt, motor.IsGrounded);
             }
 
-            if (abilities != null && State != PlayerStateId.Dead)
+            if (abilities != null && State != PlayerStateId.Dead && !landingHard)
                 abilities.Tick(frame, dt);
+
+            // Revived: once the get-up is over, back on his feet.
+            if (gettingUpUntil > 0f && Time.time >= gettingUpUntil)
+            {
+                gettingUpUntil = 0f;
+                if (State == PlayerStateId.Dead && health != null && !health.IsDead)
+                    stateMachine.ChangeState(PlayerStateId.Fall);
+            }
 
             // Getting hit overrides whatever we were doing (and ends the combo).
             if (deathPending || hurtPending)
@@ -806,6 +1036,8 @@ namespace Metroidvania.Player
         internal void StartJump()
         {
             velocity.y = settings.JumpVelocity;
+            fullHeightJump = pendingWallJump != 0 && pendingFullHeight;
+            pendingFullHeight = false;
             if (pendingWallJump != 0)
             {
                 // Wall jump: pushed away from the wall, with steering ignored for a moment so the push carries.
@@ -844,9 +1076,18 @@ namespace Metroidvania.Player
             Dodged?.Invoke();
         }
 
+        /// <summary>The last hit was heavy (2+ damage or strong knockback): a longer stagger and the heavy hit clip.</summary>
+        public bool LastHitHeavy { get; private set; }
+
+        internal float HurtStunTime => LastHitHeavy ? Mathf.Max(settings.hurtStunTime, settings.heavyHurtStunTime) : settings.hurtStunTime;
+
+        /// <summary>Heavy hit: 2+ damage or strong knockback (a longer stagger, and the heavy hit clip).</summary>
+        public static bool IsHeavyHit(in DamageInfo info) => info.Amount >= 2 || info.Knockback >= 9f;
+
         /// <summary>Knockback away from the attacker. Called when the Hurt state starts.</summary>
         internal void BeginHurt()
         {
+            LastHitHeavy = IsHeavyHit(pendingHit);
             float side = Mathf.Abs(pendingHit.Direction.x) > 0.01f ? Mathf.Sign(pendingHit.Direction.x) : -Facing;
             float push = Mathf.Max(pendingHit.Knockback, settings.hurtKnockback);
             velocity = new Vector2(side * push, settings.hurtPopUp);
@@ -914,6 +1155,12 @@ namespace Metroidvania.Player
             velocity.x = Mathf.MoveTowards(velocity.x, target, rate * dt);
         }
 
+        /// <summary>
+        /// Set by the Attack state: 0.25 during an air attack's wind-up and swing (if it hasn't connected), so the swing
+        /// finishes before he lands; 1 otherwise.
+        /// </summary>
+        internal float AirAttackGravityScale { get; set; } = 1f;
+
         void ApplyGravity(bool jumpHeld, float dt)
         {
             if (IsComboHolding)
@@ -927,10 +1174,10 @@ namespace Metroidvania.Player
                 return;
             }
 
-            float gravity = settings.Gravity;
+            float gravity = settings.Gravity * AirAttackGravityScale;
             if (velocity.y < 0f)
                 gravity *= settings.fallGravityMultiplier;
-            else if (isJumping && !jumpHeld)
+            else if (isJumping && !jumpHeld && !fullHeightJump)
                 gravity *= settings.jumpCutGravityMultiplier;
 
             velocity.y = Mathf.Max(velocity.y - gravity * dt, -settings.maxFallSpeed);
@@ -945,8 +1192,8 @@ namespace Metroidvania.Player
         /// <summary>Squashes the visuals flat while dead.</summary>
         internal void SetCollapsed(bool collapsed)
         {
-            if (visual == null)
-                return;
+            if (visual == null || modelTurnsItself)
+                return; // a model that turns itself also plays its own knock-down
             Vector3 scale = visual.localScale;
             scale.y = collapsed ? visualRestHeight * 0.35f : visualRestHeight;
             visual.localScale = scale;

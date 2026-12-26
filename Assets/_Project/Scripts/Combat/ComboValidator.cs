@@ -65,14 +65,15 @@ namespace Metroidvania.Combat
                 if (follows)
                 {
                     // Continuing: not before the opening in recovery (a launcher's rise only needs its wind-up).
-                    float opening = a.kind == AttackKind.Launcher ? a.startup : a.startup + a.active + a.recovery * tuning.nextAttackOpensAt;
+                    float opening = a.kind == AttackKind.Launcher ? a.startup : a.NextOpensAt(tuning);
                     valid = gap >= opening - Slack;
                 }
                 else if (isStart)
                 {
                     // A new combo: not before the previous attack at least reached its recovery (dodge cancels,
                     // landings and launcher rises can start one before the full recovery).
-                    valid = gap >= a.startup + (a.kind == AttackKind.Launcher ? 0f : a.active) - Slack;
+                    // Attacks a dash may cut short at any moment (Spark) can be followed by a new combo at any time.
+                    valid = a.dodgeCancelsAnytime || gap >= a.startup + (a.kind == AttackKind.Launcher ? 0f : a.active) - Slack;
                 }
                 else
                     valid = false; // a mid-combo step that can't follow this one
@@ -131,8 +132,8 @@ namespace Metroidvania.Combat
         }
 
         bool IsStartStep(ComboStep step) =>
-            step == combo.Start(ComboButton.Light, false) || step == combo.Start(ComboButton.Heavy, false)
+            step == combo.FirstStep(ComboButton.Light, false) || step == combo.FirstStep(ComboButton.Heavy, false)
             || step == combo.Launcher
-            || step == combo.Start(ComboButton.Light, true) || step == combo.Start(ComboButton.Heavy, true);
+            || step == combo.FirstStep(ComboButton.Light, true) || step == combo.FirstStep(ComboButton.Heavy, true);
     }
 }

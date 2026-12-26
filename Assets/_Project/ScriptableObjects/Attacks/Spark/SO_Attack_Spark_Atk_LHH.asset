@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcb10d089ecdcc1f19d033384f86d432, type: 3}
+  m_Name: SO_Attack_Spark_Atk_LHH
+  m_EditorClassIdentifier: 
+  startup: 0.42
+  active: 0.22
+  recovery: 0.8
+  damage: 3
+  knockback: 11
+  hitboxCenter: {x: 0.875, y: 1.325}
+  hitboxSize: {x: 1.25, y: 1.4499999}
+  groundMoveMultiplier: 0
+  airMoveMultiplier: 0
+  dodgeCancelsRecovery: 1
+  jumpCancelsRecovery: 1
+  dodgeCancelsAnytime: 1
+  jumpCancelsOutsideSwing: 1
+  nextAttackAfter: 0.8000001
+  kind: 0
+  forwardStep: 0.45
+  knockbackUp: 0
+  hitStop: 0.12
+  cameraShake: 0.42
+  swingClip: {fileID: 0}
+  hitClip: {fileID: 0}
+  animationClip: Atk_LHH

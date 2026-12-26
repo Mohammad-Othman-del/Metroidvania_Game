@@ -40,7 +40,7 @@ namespace Metroidvania.EditorTools
 
             ConfigureCharacter(TestPlayerSetup.PrefabPath, CharacterSlot.None);
             ConfigureCharacter(ForgePath, CharacterSlot.Forge, shieldBrace, groundSlam, heavyThrow, furnaceCharge, heatShield, chargedFists);
-            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash, spikeThrow, cutThrough);
+            ConfigureCharacter(SparkPath, CharacterSlot.Spark, wallCling, powerSurge, airDash, spikeThrow, cutThrough, chargedFists);
 
             AssetDatabase.SaveAssets();
             Debug.Log("[AbilitySetup] Abilities created. Forge: Shield Brace, Ground Slam, Heavy Throw. Spark: Wall Cling, Power Surge, Air Dash.");
@@ -590,6 +590,28 @@ namespace Metroidvania.EditorTools
                 so.ApplyModifiedPropertiesWithoutUndo();
             });
 
+            // Spark's side: facing Forge up close, Ability sends the charge over (same unlock as Forge's).
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(SparkPath) != null)
+            {
+                GameObject spark = PrefabUtility.LoadPrefabContents(SparkPath);
+                try
+                {
+                    AddAbilityToCharacter(spark, definition);
+                    if (!spark.TryGetComponent(out ChargeTransferAbility transfer))
+                        transfer = spark.AddComponent<ChargeTransferAbility>();
+                    var transferSo = new SerializedObject(transfer);
+                    transferSo.FindProperty("definition").objectReferenceValue = definition;
+                    transferSo.FindProperty("arcMaterial").objectReferenceValue = ParticleMaterial("M_DashTrail");
+                    transferSo.FindProperty("transferClip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>(ZapClipPath);
+                    transferSo.ApplyModifiedPropertiesWithoutUndo();
+                    PrefabUtility.SaveAsPrefabAsset(spark, SparkPath);
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(spark);
+                }
+            }
+
             var feedback = AssetDatabase.LoadAssetAtPath<Metroidvania.Combat.HitFeedbackSettings>(FeedbackSettingsPath);
             if (feedback != null && feedback.shockClip == null)
             {
@@ -597,8 +619,9 @@ namespace Metroidvania.EditorTools
                 EditorUtility.SetDirty(feedback);
             }
             AssetDatabase.SaveAssets();
-            Debug.Log("[AbilitySetup] Forge has Charged Fists (locked until its shrine): Spark's Power Surge on Forge charges his gauntlets " +
-                      "for 5 s; the next punch breaks enemy shields. Offline: F1 panel > Charge fists (test).");
+            Debug.Log("[AbilitySetup] Forge has Charged Fists (locked until its shrine): Spark's Power Surge on Forge, or Spark's Ability " +
+                      "(Q) while facing him up close, charges his gauntlets for 5 s; the next punch breaks enemy shields. " +
+                      "Offline: F1 panel > Charge fists (test).");
         }
 
         static bool ForgeExists()

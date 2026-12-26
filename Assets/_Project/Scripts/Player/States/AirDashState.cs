@@ -3,8 +3,8 @@ using Metroidvania.Input;
 namespace Metroidvania.Player.States
 {
     /// <summary>
-    /// Spark's Air Dash: a long, level dash through the air with no gravity, for crossing wide gaps.
-    /// Ends after its duration (or when it hits a wall, so Wall Cling can grab it).
+    /// Spark's Air Dash: a short wind-up held still in the air, then a long, level dash with no gravity, for crossing
+    /// wide gaps. Ends after its duration (or when it hits a wall, so Wall Cling can grab it).
     /// </summary>
     public class AirDashState : PlayerState
     {
@@ -16,7 +16,9 @@ namespace Metroidvania.Player.States
 
         public override PlayerStateId? CheckTransitions(in PlayerInputFrame input)
         {
-            bool done = TimeInState >= Player.AirDashDuration || Player.Motor.WallDirection == Player.Facing;
+            float windup = Player.AirDashWindup;
+            bool done = TimeInState >= windup + Player.AirDashDuration
+                        || TimeInState > windup && Player.Motor.WallDirection == Player.Facing;
             if (!done)
                 return null;
             if (Player.Motor.IsGrounded)
@@ -24,6 +26,7 @@ namespace Metroidvania.Player.States
             return PlayerStateId.Fall;
         }
 
-        public override void Tick(in PlayerInputFrame input, float dt) => Player.AirDashMove(dt);
+        public override void Tick(in PlayerInputFrame input, float dt) =>
+            Player.AirDashMove(dt, TimeInState >= Player.AirDashWindup);
     }
 }

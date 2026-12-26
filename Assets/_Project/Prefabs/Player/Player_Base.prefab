@@ -285,6 +285,7 @@ MonoBehaviour:
   visual: {fileID: 1971267618928327798}
   turnToFace: 0
   modelTurnsItself: 0
+  getUpTime: 0
 --- !u!114 &6633853137037496148
 MonoBehaviour:
   m_ObjectHideFlags: 0

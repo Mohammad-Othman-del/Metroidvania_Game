@@ -17,6 +17,8 @@ namespace Metroidvania.Abilities
 
         [Tooltip("What it meets: walls (Default, Ground), hurtboxes, and cuttable objects (their sensors are triggers).")]
         [SerializeField] LayerMask hitLayers;
+        [Tooltip("Height of the prefab's look at scale 1, in metres: it is stretched to the wave's height.")]
+        [SerializeField, Min(0.1f)] float visualHeight = 1.9f;
 
         readonly HashSet<IDamageable> alreadyHit = new();
         Vector3 direction;
@@ -41,7 +43,7 @@ namespace Metroidvania.Abilities
             knockback = hitKnockback;
             owner = slasher;
             visualOnly = showOnly;
-            transform.localScale = new Vector3(direction.x * Mathf.Abs(transform.localScale.x), transform.localScale.y, transform.localScale.z);
+            transform.localScale = new Vector3(direction.x * Mathf.Abs(transform.localScale.x), height / visualHeight, transform.localScale.z);
         }
 
         void Update()

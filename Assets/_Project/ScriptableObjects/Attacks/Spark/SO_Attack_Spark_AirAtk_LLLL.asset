@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fcb10d089ecdcc1f19d033384f86d432, type: 3}
+  m_Name: SO_Attack_Spark_AirAtk_LLLL
+  m_EditorClassIdentifier: 
+  startup: 0.48
+  active: 0.2
+  recovery: 0.7
+  damage: 2
+  knockback: 10
+  hitboxCenter: {x: 1.175, y: 1.6}
+  hitboxSize: {x: 1.8499999, y: 2.8999999}
+  groundMoveMultiplier: 0
+  airMoveMultiplier: 0
+  dodgeCancelsRecovery: 1
+  jumpCancelsRecovery: 1
+  dodgeCancelsAnytime: 1
+  jumpCancelsOutsideSwing: 1
+  nextAttackAfter: 0.7
+  kind: 3
+  forwardStep: 0
+  knockbackUp: 4
+  hitStop: 0.09
+  cameraShake: 0.3
+  swingClip: {fileID: 0}
+  hitClip: {fileID: 0}
+  animationClip: AirAtk_LLLL

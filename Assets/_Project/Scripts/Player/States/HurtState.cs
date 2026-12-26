@@ -16,7 +16,7 @@ namespace Metroidvania.Player.States
 
         public override PlayerStateId? CheckTransitions(in PlayerInputFrame input)
         {
-            if (TimeInState < Player.Settings.hurtStunTime)
+            if (TimeInState < Player.HurtStunTime)
                 return null;
             if (!Player.Motor.IsGrounded)
                 return PlayerStateId.Fall;

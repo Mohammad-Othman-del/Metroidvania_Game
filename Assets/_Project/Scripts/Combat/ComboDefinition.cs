@@ -73,7 +73,7 @@ namespace Metroidvania.Combat
         }
 
         /// <summary>The step a button starts with, on the ground or in the air.</summary>
-        public ComboStep Start(ComboButton button, bool air) =>
+        public ComboStep FirstStep(ComboButton button, bool air) =>
             Find(air ? (button == ComboButton.Light ? airLightStart : airHeavyStart)
                      : (button == ComboButton.Light ? groundLightStart : groundHeavyStart));
 

@@ -34,9 +34,18 @@ namespace Metroidvania.Combat
         [Tooltip("Share of air control kept while attacking in the air.")]
         [Range(0f, 1f)] public float airMoveMultiplier = 0.8f;
 
-        [Header("Cancels (during recovery only)")]
+        [Header("Cancels (during recovery, unless allowed below)")]
         public bool dodgeCancelsRecovery = true;
         public bool jumpCancelsRecovery = true;
+        [Tooltip("A dodge (dash) can cut the attack short at any moment, wind-up and swing included (Spark). Never during an air slam's dive.")]
+        public bool dodgeCancelsAnytime;
+        [Tooltip("On the ground, a jump can cut the attack short during its wind-up and anywhere in its recovery, finishers included, "
+                 + "but not during the swing (Spark).")]
+        public bool jumpCancelsOutsideSwing;
+
+        [Header("Combo window")]
+        [Tooltip("Seconds into the recovery at which the next attack of the combo may start. -1 = the shared share in SO_CombatTuning.")]
+        public float nextAttackAfter = -1f;
 
         [Header("Combo behaviour")]
         [Tooltip("What the attack does beyond hitting: Normal, Launcher (W+H), AirHold (air lights keep both up), "
@@ -63,6 +72,10 @@ namespace Metroidvania.Combat
         public string animationClip = "";
 
         public float TotalTime => startup + active + recovery;
+
+        /// <summary>Seconds after the start of this attack at which the next step of the combo may start.</summary>
+        public float NextOpensAt(CombatTuning tuning) =>
+            startup + active + (nextAttackAfter >= 0f ? Mathf.Min(nextAttackAfter, recovery) : recovery * (tuning != null ? tuning.nextAttackOpensAt : 0.5f));
 
         /// <summary>Hits that stay in the air with the target (air lights, launcher rise).</summary>
         public bool IsAirHold => kind == AttackKind.AirHold;

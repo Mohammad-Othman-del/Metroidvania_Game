@@ -12,14 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6568a427d78e7e7c885d804f2444db83, type: 3}
   m_Name: SO_CombatTuning
   m_EditorClassIdentifier: 
-  nextAttackOpensAt: 0.4
-  comboResetDelay: 0.35
+  nextAttackOpensAt: 0.5
+  comboResetDelay: 0.55
+  pressBufferTime: 0.35
   finisherCancelFrom: 0.5
   launchHeight: 2.5
   launchRiseTime: 0.3
   maxAirFloats: 4
   airFollowMax: 1
-  airSlamSpeed: 25
+  airSlamSpeed: 18
+  airAttackGravityScale: 0.25
   slamStunTime: 0.6
   enemyMaxAirTime: 4
   relaunchCooldown: 0.5

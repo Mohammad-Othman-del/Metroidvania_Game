@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace Metroidvania.EditorTools
 {
     /// <summary>
-    /// Tools > Metroidvania > Combat > Create Combo Assets: the 13 attacks for each character, both
+    /// Tools > Metroidvania > Combat > Create Combo Assets: one attack per combo step for each character, both
     /// characters' combo trees (9 ground combos + launcher, 5 air combos) and the shared SO_CombatTuning,
     /// then plugs them into Forge and Spark. Assets that already exist are kept as they are, so tuning
     /// done in the Inspector is never overwritten. Delete an asset and run it again to get the default back.
@@ -39,39 +39,80 @@ namespace Metroidvania.EditorTools
             public bool DodgeAnytime, JumpOutsideSwing; // Spark's cancels
         }
 
+        /// <summary>
+        /// Forge: one attack per combo step, named after his clips, with the timings, forward steps and reach from
+        /// Forge_timing_table.md. He never moves while he swings (ground or air move 0): only the forward step moves him.
+        /// </summary>
         static List<AttackSpec> ForgeAttacks()
         {
-            // Forge: slow, planted, hits hard. Short steps on heavies and finishers only.
-            var light = new Vector2(1.15f, 1.15f);
-            var lightSize = new Vector2(1.5f, 1.3f);
-            var air = new Vector2(1f, 1f);
-            var airSize = new Vector2(1.6f, 1.6f);
-            return new List<AttackSpec>
+            var list = new List<AttackSpec>();
+
+            // Kinds of hit, for damage, knockback and feel.
+            void Light(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float knock = 4f) =>
+                list.Add(Spec(clip, s, a, r, step, 2, knock, ForgeBox(reach, h0, h1), -1f, -1f));
+            void Heavy(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
+                list.Add(Spec(clip, s, a, r, step, 4, 7f, ForgeBox(reach, h0, h1), 0.09f, 0.28f));
+            void LightFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
+                list.Add(Spec(clip, s, a, r, step, 3, 10f, ForgeBox(reach, h0, h1), 0.11f, 0.38f));
+            void HeavyFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float back = 0f) =>
+                list.Add(Spec(clip, s, a, r, step, 6, 13f, ForgeBox(reach, h0, h1, back), 0.14f, 0.55f));
+
+            //            clip          startup active recovery step  reach  height (Forge_timing_table.md)
+            Light("Atk_L",              0.20f, 0.15f, 0.44f, 0.32f, 1.70f, 0.70f, 1.35f);
+            Light("Atk_LL",             0.20f, 0.15f, 0.44f, 0.20f, 1.85f, 0.70f, 1.40f);
+            Light("Atk_LLL",            0.20f, 0.15f, 0.44f, 0.32f, 1.50f, 0.95f, 1.05f);
+            LightFinisher("Atk_LLLL",   0.42f, 0.23f, 0.82f, 0.50f, 1.65f, 0.70f, 1.40f);
+            HeavyFinisher("Atk_LLLH",   0.54f, 0.25f, 0.95f, 0.46f, 1.85f, 0.55f, 1.45f);
+            Heavy("Atk_LLH",            0.34f, 0.19f, 0.60f, 0.34f, 1.70f, 0.45f, 2.35f);
+            LightFinisher("Atk_LLHL",   0.42f, 0.23f, 0.82f, 0.36f, 1.15f, 1.15f, 2.80f);
+            Heavy("Atk_LH",             0.34f, 0.19f, 0.60f, 0.36f, 1.50f, 0.85f, 0.95f);
+            Light("Atk_LHL",            0.42f, 0.23f, 0.82f, 0.30f, 1.35f, 1.65f, 1.75f, knock: 2.5f); // light knockback: L H L L must connect
+            LightFinisher("Atk_LHLL",   0.56f, 0.23f, 0.90f, 0.72f, 2.00f, 0.50f, 2.40f);
+            HeavyFinisher("Atk_LHH",    0.66f, 0.35f, 0.95f, 0.30f, 1.80f, 1.45f, 1.55f, back: 1.60f); // all the way round
+            Heavy("Atk_H",              0.34f, 0.19f, 0.60f, 0.36f, 1.65f, 1.25f, 1.60f);
+            Heavy("Atk_HH",             0.34f, 0.19f, 0.60f, 0.34f, 1.55f, 1.40f, 1.90f);
+            HeavyFinisher("Atk_HHH",    0.56f, 0.25f, 0.95f, 0.34f, 1.30f, 0.35f, 2.35f);
+            Light("Atk_HHL",            0.20f, 0.15f, 0.44f, 0.24f, 1.80f, 0.50f, 0.80f);
+            Light("Atk_HHLL",           0.20f, 0.15f, 0.44f, 0.24f, 1.45f, 0.95f, 2.00f);
+            LightFinisher("Atk_HHLLL",  0.54f, 0.23f, 0.88f, 0.55f, 1.50f, 0.90f, 2.40f);
+            HeavyFinisher("Atk_HHLLH",  0.62f, 0.25f, 0.95f, 0.40f, 1.80f, 0.35f, 2.50f);
+
+            list.Add(Spec("Atk_Launcher", 0.34f, 0.19f, 0.60f, 0.30f, 3, 0f, ForgeBox(1.20f, 0.65f, 2.65f), 0.09f, 0.28f, AttackKind.Launcher));
+
+            void AirLight(string clip, float s, float a, float r, float reach, float h0, float h1) =>
+                list.Add(Spec(clip, s, a, r, 0f, 2, 1f, ForgeBox(reach, h0, h1), -1f, -1f, AttackKind.AirHold));
+            AirLight("AirAtk_L",   0.20f, 0.15f, 0.38f, 1.90f, 0.85f, 1.45f);
+            AirLight("AirAtk_LL",  0.24f, 0.17f, 0.38f, 1.70f, 1.40f, 1.60f);
+            AirLight("AirAtk_LLL", 0.26f, 0.17f, 0.38f, 1.25f, 0.70f, 2.75f);
+            AttackSpec airFinisher = Spec("AirAtk_LLLL", 0.60f, 0.23f, 0.82f, 0f, 3, 12f, ForgeBox(1.85f, 1.45f, 1.85f), 0.11f, 0.38f, AttackKind.AirKnockAway);
+            airFinisher.KnockbackUp = 4f;
+            list.Add(airFinisher);
+
+            // The four slams: startup, then a dive until landing (active is only a safety limit), then the landing recovery.
+            void Slam(string clip, float s, float land, float front, float back) =>
+                list.Add(Spec(clip, s, 1.5f, land, 0f, 5, 0f, HitBox(front + 0.2f, 0f, 1.1f, back + 0.2f), 0.15f, 0.6f, AttackKind.AirSlam));
+            Slam("AirSlam_H",    0.34f, 0.70f, 0.95f, 0.4f);
+            Slam("AirSlam_LH",   0.40f, 0.70f, 1.00f, 0.4f);
+            Slam("AirSlam_LLH",  0.42f, 0.86f, 1.20f, 1.0f); // the whole body
+            Slam("AirSlam_LLLH", 0.59f, 0.80f, 1.30f, 0.4f);
+
+            // When the next attack may start comes from the clips (light 0.14 into the recovery, heavy 0.24, L H L 0.26;
+            // finishers wait for the whole clip). He can dash out of any attack at any moment, and jump outside the swing.
+            foreach (AttackSpec spec in list)
             {
-                new() { Name = "Light1", Startup = 0.12f, Active = 0.10f, Recovery = 0.25f, Damage = 2, Knockback = 4f, Center = light, Size = lightSize },
-                new() { Name = "Light2", Startup = 0.12f, Active = 0.10f, Recovery = 0.25f, Damage = 2, Knockback = 4f, Center = light, Size = lightSize },
-                // Light knockback: L H L uses it as its third hit, and the fourth must still connect.
-                new() { Name = "Light3", Startup = 0.12f, Active = 0.10f, Recovery = 0.25f, Damage = 2, Knockback = 2.5f, Center = light, Size = lightSize },
-                new() { Name = "Heavy1", Startup = 0.28f, Active = 0.12f, Recovery = 0.40f, Damage = 4, Knockback = 7f, Step = 0.35f,
-                    Center = new(1.3f, 1.15f), Size = new(1.9f, 1.5f), HitStop = 0.09f, Shake = 0.28f },
-                new() { Name = "Heavy2", Startup = 0.28f, Active = 0.12f, Recovery = 0.40f, Damage = 4, Knockback = 7f, Step = 0.35f,
-                    Center = new(1.3f, 1.15f), Size = new(1.9f, 1.5f), HitStop = 0.09f, Shake = 0.28f },
-                new() { Name = "LightFinisher", Startup = 0.16f, Active = 0.12f, Recovery = 0.40f, Damage = 3, Knockback = 10f, Step = 0.5f,
-                    Center = new(1.3f, 1.15f), Size = new(1.8f, 1.4f), HitStop = 0.11f, Shake = 0.38f },
-                new() { Name = "HeavyFinisher", Startup = 0.35f, Active = 0.14f, Recovery = 0.55f, Damage = 6, Knockback = 13f, Step = 0.6f,
-                    Center = new(1.4f, 1.2f), Size = new(2.1f, 1.7f), HitStop = 0.14f, Shake = 0.55f },
-                new() { Name = "Launcher", Startup = 0.22f, Active = 0.12f, Recovery = 0.45f, Damage = 3, Kind = AttackKind.Launcher, Step = 0.2f,
-                    Center = new(1.1f, 1.5f), Size = new(1.5f, 2.2f), HitStop = 0.09f, Shake = 0.28f },
-                new() { Name = "AirLight1", Startup = 0.12f, Active = 0.10f, Recovery = 0.25f, Damage = 2, Knockback = 1f, Kind = AttackKind.AirHold, AirMove = 0.3f, Center = air, Size = airSize },
-                new() { Name = "AirLight2", Startup = 0.12f, Active = 0.10f, Recovery = 0.25f, Damage = 2, Knockback = 1f, Kind = AttackKind.AirHold, AirMove = 0.3f, Center = air, Size = airSize },
-                new() { Name = "AirLight3", Startup = 0.12f, Active = 0.10f, Recovery = 0.25f, Damage = 2, Knockback = 1f, Kind = AttackKind.AirHold, AirMove = 0.3f, Center = air, Size = airSize },
-                new() { Name = "AirFinisher", Startup = 0.16f, Active = 0.12f, Recovery = 0.40f, Damage = 3, Knockback = 12f, KnockbackUp = 4f,
-                    Kind = AttackKind.AirKnockAway, AirMove = 0.3f, Center = air, Size = new(1.8f, 1.7f), HitStop = 0.11f, Shake = 0.38f },
-                // Active is only a safety limit for the slam: it lasts until landing.
-                new() { Name = "AirSlam", Startup = 0.20f, Active = 1.5f, Recovery = 0.45f, Damage = 5, Kind = AttackKind.AirSlam, AirMove = 0f,
-                    Center = new(0.3f, 0.5f), Size = new(1.8f, 1.4f), HitStop = 0.15f, Shake = 0.6f },
-            };
+                spec.NextAfter = ForgeAnimator.NextAttackAt(spec.Name, spec.Startup, spec.Active, spec.Recovery) - spec.Startup - spec.Active;
+                spec.DodgeAnytime = true;
+                spec.JumpOutsideSwing = true;
+            }
+            return list;
         }
+
+        /// <summary>
+        /// Forge's reach table gives the front of the fist; his gauntlets are thick, so the box is 0.20 m bigger all round. It
+        /// always reaches down to 0.90 m, so a high punch still catches a small enemy (the Walker is 1.6 m tall).
+        /// </summary>
+        static (Vector2 center, Vector2 size) ForgeBox(float reach, float h0, float h1, float back = 0f) =>
+            HitBox(reach + 0.2f, Mathf.Min(h0, 1.1f), h1, back > 0f ? back + 0.2f : 0f); // HitBox adds the 0.20 up and down
 
         /// <summary>
         /// Spark: one attack per combo step, named after his clips (Spark_v3), with the timings, forward steps and reach
@@ -168,7 +209,7 @@ namespace Metroidvania.EditorTools
 
         // ------------------------------------------------------------------ combo trees
 
-        /// <summary>Ground steps: (id, attack, next on Light, next on Heavy, ends combo). "" = not part of the combo.</summary>
+        /// <summary>Ground steps: (id, kind of attack, next on Light, next on Heavy, ends combo). "" = not part of the combo.</summary>
         static readonly (string id, string attack, string light, string heavy, bool ends)[] GroundTree =
         {
             ("L", "Light1", "LL", "LH", false),
@@ -244,8 +285,22 @@ namespace Metroidvania.EditorTools
             foreach (ComboDefinition combo in new[] { forge, spark })
                 foreach (string problem in combo.Validate())
                     Debug.LogWarning($"[ComboSetup] {combo.name}: {problem}", combo);
-            Debug.Log($"[ComboSetup] Combo assets ready: 13 attacks each in {AttackDir}/Forge and /Spark, " +
+            Debug.Log($"[ComboSetup] Combo assets ready: one attack per step in {AttackDir}/Forge and /Spark, " +
                       $"SO_Combo_Forge and SO_Combo_Spark in {CombatDir}, shared {TuningPath}. Assigned to Forge and Spark.");
+        }
+
+        /// <summary>
+        /// Gives every step of Forge's combos its own attack, made for his clips (part of Art > Apply Forge Model). His combo asset
+        /// is only rebuilt while it still uses the old shared attacks, so tuning done afterwards is kept. Spark isn't touched.
+        /// </summary>
+        internal static void UseForgeClipAttacks()
+        {
+            ComboDefinition combo = CreateCharacter("Forge", ForgeAttacks(), out Dictionary<string, AttackDefinition> attacks);
+            if (combo.groundSteps.Exists(step => step.id == "L" && step.attack != null && step.attack.animationClip == "Atk_L"))
+                return;
+            FillTrees(combo, attacks);
+            EditorUtility.SetDirty(combo);
+            Debug.Log("[ComboSetup] SO_Combo_Forge now plays one attack per step, timed for his clips.");
         }
 
         // ------------------------------------------------------------------ launchable enemies
@@ -342,35 +397,35 @@ namespace Metroidvania.EditorTools
             }
         }
 
-        static ComboDefinition CreateCharacter(string character, List<AttackSpec> specs)
+        static ComboDefinition CreateCharacter(string character, List<AttackSpec> specs) => CreateCharacter(character, specs, out _);
+
+        static ComboDefinition CreateCharacter(string character, List<AttackSpec> specs, out Dictionary<string, AttackDefinition> made)
         {
-            var attacks = new Dictionary<string, AttackDefinition>();
+            var attacks = made = new Dictionary<string, AttackDefinition>();
             foreach (AttackSpec spec in specs)
                 attacks[spec.Name] = GetOrCreate<AttackDefinition>($"{AttackDir}/{character}/SO_Attack_{character}_{spec.Name}.asset",
                     a => Fill(a, spec));
 
-            return GetOrCreate<ComboDefinition>($"{CombatDir}/SO_Combo_{character}.asset", combo => FillTrees(combo, attacks, character));
+            return GetOrCreate<ComboDefinition>($"{CombatDir}/SO_Combo_{character}.asset", combo => FillTrees(combo, attacks));
         }
 
         /// <summary>
-        /// Which attack a step plays. Forge's steps share his 13 attacks (the table above); every Spark step has its own,
-        /// named after its clip: "LLH" plays Atk_LLH, "W+H" Atk_Launcher, "Air LL" AirAtk_LL, "Air LH" AirSlam_LH.
+        /// Which attack a step plays: every step has its own, named after its clip. "LLH" plays Atk_LLH, "W+H" Atk_Launcher,
+        /// "Air LL" AirAtk_LL, "Air LH" AirSlam_LH. (The attack in the tree tables only says what kind of step it is.)
         /// </summary>
-        static string AttackFor(string character, string stepId, string sharedAttack)
+        static string AttackFor(string stepId, string kind)
         {
-            if (character != "Spark")
-                return sharedAttack;
             if (stepId == "W+H")
                 return "Atk_Launcher";
             if (stepId.StartsWith("Air "))
-                return (sharedAttack == "AirSlam" ? "AirSlam_" : "AirAtk_") + stepId.Substring(4);
+                return (kind == "AirSlam" ? "AirSlam_" : "AirAtk_") + stepId.Substring(4);
             return "Atk_" + stepId;
         }
 
-        static void FillTrees(ComboDefinition combo, Dictionary<string, AttackDefinition> attacks, string character)
+        static void FillTrees(ComboDefinition combo, Dictionary<string, AttackDefinition> attacks)
         {
-            combo.groundSteps = BuildSteps(GroundTree, attacks, character);
-            combo.airSteps = BuildSteps(AirTree, attacks, character);
+            combo.groundSteps = BuildSteps(GroundTree, attacks);
+            combo.airSteps = BuildSteps(AirTree, attacks);
             foreach (ComboStep step in combo.groundSteps)
                 if (step.id == "LHL")
                     step.completesCombo = true; // L H L is a full combo that can still go on to L H L L
@@ -392,7 +447,7 @@ namespace Metroidvania.EditorTools
                 attacks[spec.Name] = attack;
             }
             var combo = ScriptableObject.CreateInstance<ComboDefinition>();
-            FillTrees(combo, attacks, character);
+            FillTrees(combo, attacks);
             return combo;
         }
 
@@ -400,14 +455,14 @@ namespace Metroidvania.EditorTools
         internal const string SparkComboPath = CombatDir + "/SO_Combo_Spark.asset";
 
         static List<ComboStep> BuildSteps((string id, string attack, string light, string heavy, bool ends)[] tree,
-            Dictionary<string, AttackDefinition> attacks, string character)
+            Dictionary<string, AttackDefinition> attacks)
         {
             var steps = new List<ComboStep>();
             foreach (var row in tree)
                 steps.Add(new ComboStep
                 {
                     id = row.id,
-                    attack = attacks[AttackFor(character, row.id, row.attack)],
+                    attack = attacks[AttackFor(row.id, row.attack)],
                     nextOnLight = row.light,
                     nextOnHeavy = row.heavy,
                     endsCombo = row.ends,

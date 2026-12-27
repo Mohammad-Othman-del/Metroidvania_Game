@@ -135,12 +135,13 @@ namespace Metroidvania.World
                 return;
             }
 
-            // Drops go right in front (or behind, if a wall is in the way); throws leave from overhead.
+            // Drops go right in front (or behind, if a wall is in the way); throws leave his hands
+            // in front of his head, or from overhead if there is no room.
             // If there is no room anywhere, he keeps holding it.
             Vector3 overhead = carrier.HoldPosition(this);
             Vector3 inFront = carrier.BesidePosition(this, facing);
             Vector3 behind = carrier.BesidePosition(this, -facing);
-            Vector3? spot = drop ? FirstFree(inFront, behind, overhead) : FirstFree(overhead, inFront);
+            Vector3? spot = drop ? FirstFree(inFront, behind, overhead) : FirstFree(carrier.ThrowPosition(facing), overhead, inFront);
             if (spot == null)
                 return;
 

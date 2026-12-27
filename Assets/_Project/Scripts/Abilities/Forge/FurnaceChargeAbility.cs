@@ -30,6 +30,7 @@ namespace Metroidvania.Abilities
         [SerializeField] AudioClip chargeClip;
 
         readonly HashSet<IDamageable> hitThisCharge = new();
+        float sinceStart;
 
         public override bool WantsActivation(in PlayerInputFrame input) => input.Ability2Pressed && Player.CanStartShoulderCharge;
 
@@ -38,6 +39,7 @@ namespace Metroidvania.Abilities
             if (!Player.EnterShoulderCharge(windup, speed, duration))
                 return;
             hitThisCharge.Clear();
+            sinceStart = 0f;
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null)
             {
@@ -52,6 +54,9 @@ namespace Metroidvania.Abilities
         {
             if (Player.State != PlayerStateId.ShoulderCharge)
                 return;
+            sinceStart += dt;
+            if (sinceStart + dt < windup)
+                return; // still winding up on the spot: nothing breaks yet
             SmashWallsAhead(speed * Mathf.Max(dt, 1f / 60f) + 0.25f);
             HitEnemies();
         }

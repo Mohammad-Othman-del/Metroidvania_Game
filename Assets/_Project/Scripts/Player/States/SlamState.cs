@@ -5,7 +5,7 @@ namespace Metroidvania.Player.States
     /// <summary>
     /// Forge's Ground Slam: a short hang in the air (wind-up), a straight dive down (can't be hit),
     /// the impact (shockwave and floor-breaking happen in GroundSlamAbility), then a brief recovery.
-    /// If the floor breaks under the impact, the character simply keeps falling.
+    /// A dodge or a jump cuts the recovery short. If the floor breaks under the impact, the character simply keeps falling.
     /// </summary>
     public class SlamState : PlayerState
     {
@@ -13,6 +13,7 @@ namespace Metroidvania.Player.States
 
         Phase phase;
         float recoverStarted;
+        bool struck;
 
         public SlamState(PlayerController player) : base(player) { }
 
@@ -21,6 +22,7 @@ namespace Metroidvania.Player.States
         public override void Enter()
         {
             phase = Phase.Windup;
+            struck = false;
             Player.HoldInAir();
         }
 
@@ -28,10 +30,14 @@ namespace Metroidvania.Player.States
 
         public override PlayerStateId? CheckTransitions(in PlayerInputFrame input)
         {
-            if (phase != Phase.Recover)
+            if (phase != Phase.Recover || !struck)
                 return null;
             if (!Player.Motor.IsGrounded)
                 return PlayerStateId.Fall; // the floor broke: keep falling
+            if (Player.DodgeRequested && Player.CanDodge)
+                return PlayerStateId.Dodge;
+            if (Player.JumpBuffered)
+                return PlayerStateId.Jump;
             if (TimeInState - recoverStarted < Player.SlamRecovery)
                 return null;
             return Player.IsMovingOrTryingTo(input) ? PlayerStateId.Run : PlayerStateId.Idle;
@@ -56,15 +62,25 @@ namespace Metroidvania.Player.States
                     {
                         phase = Phase.Recover;
                         recoverStarted = TimeInState;
-                        Player.SetSlamPlunging(false);
-                        Player.NotifySlamImpact();
+                        StrikeWhenDue();
                     }
                     break;
 
                 case Phase.Recover:
                     Player.StandardMovement(input, dt, 0f); // planted for a moment after the impact
+                    StrikeWhenDue();
                     break;
             }
+        }
+
+        /// <summary>The impact, once the fists have reached the floor (a moment after the feet).</summary>
+        void StrikeWhenDue()
+        {
+            if (struck || TimeInState - recoverStarted < Player.SlamImpactDelay)
+                return;
+            struck = true;
+            Player.SetSlamPlunging(false);
+            Player.NotifySlamImpact();
         }
     }
 }

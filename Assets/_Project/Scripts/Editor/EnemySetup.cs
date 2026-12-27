@@ -15,6 +15,7 @@ namespace Metroidvania.EditorTools
     public static class EnemySetup
     {
         const string WalkerPrefabPath = "Assets/_Project/Prefabs/Enemies/Walker.prefab";
+        const string WalkerDataPath = "Assets/_Project/ScriptableObjects/Enemies/SO_Enemy_LineWorker.asset";
         const string MaterialDir = "Assets/_Project/Art/Materials/Placeholder";
         const float Radius = 0.45f;
         const float Height = 1.6f;
@@ -68,7 +69,6 @@ namespace Metroidvania.EditorTools
                 var health = root.AddComponent<Health>();
                 var healthSo = new SerializedObject(health);
                 healthSo.FindProperty("team").enumValueIndex = (int)Team.Enemies;
-                healthSo.FindProperty("maxHealth").intValue = 4;
                 healthSo.ApplyModifiedPropertiesWithoutUndo();
 
                 // Visual (mirrored for facing) > Body (squashed during the wind-up) > meshes.
@@ -125,6 +125,7 @@ namespace Metroidvania.EditorTools
 
                 var walker = root.AddComponent<Walker>();
                 var walkerSo = new SerializedObject(walker);
+                walkerSo.FindProperty("data").objectReferenceValue = AssetDatabase.LoadAssetAtPath<EnemyData>(WalkerDataPath);
                 walkerSo.FindProperty("floorLayers").intValue =
                     (1 << 0) | (1 << TestLevelBuilder.GroundLayer) | (1 << TestLevelBuilder.OneWayPlatformLayer);
                 walkerSo.FindProperty("visual").objectReferenceValue = visual;

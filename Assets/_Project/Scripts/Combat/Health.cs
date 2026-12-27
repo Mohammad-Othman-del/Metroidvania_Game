@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Metroidvania.Combat
@@ -25,6 +26,11 @@ namespace Metroidvania.Combat
         IInvulnerabilitySource[] invulnerabilitySources;
         IDamageFilter[] damageFilters;
         IHealthAuthority authority;
+
+        static readonly List<Health> active = new();
+
+        /// <summary>Every enabled Health in the game, so enemies can find players without searching the scene.</summary>
+        public static IReadOnlyList<Health> Active => active;
 
         public Team Team => team;
         public int Max => maxHealth;
@@ -69,6 +75,10 @@ namespace Metroidvania.Combat
             invulnerabilitySources = GetComponents<IInvulnerabilitySource>();
             damageFilters = GetComponents<IDamageFilter>();
         }
+
+        void OnEnable() => active.Add(this);
+
+        void OnDisable() => active.Remove(this);
 
         /// <summary>A hit was blocked (e.g. by Shield Brace): no damage was taken.</summary>
         public event Action<DamageInfo> Blocked;

@@ -17,12 +17,12 @@ namespace Metroidvania.Combat
         [Tooltip("Shown on the shielded side (a slab in front of the enemy).")]
         [SerializeField] Transform shieldVisual;
 
-        Walker walker;
+        EnemyBase enemy;
 
         /// <summary>+1: shield on the right, -1: on the left.</summary>
-        public int Side => walker != null ? walker.Facing : (fixedSide >= 0 ? 1 : -1);
+        public int Side => enemy != null ? enemy.Facing : (fixedSide >= 0 ? 1 : -1);
 
-        void Awake() => walker = GetComponent<Walker>();
+        void Awake() => enemy = GetComponent<EnemyBase>();
 
         public bool Blocks(in DamageInfo info)
         {

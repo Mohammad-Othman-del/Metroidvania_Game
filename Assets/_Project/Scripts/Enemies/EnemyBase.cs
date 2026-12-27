@@ -1,0 +1,334 @@
+using System;
+using Metroidvania.Combat;
+using UnityEngine;
+
+namespace Metroidvania.Enemies
+{
+    /// <summary>
+    /// What every enemy shares (GDD section 5, "Enemy state machine"): idle or patrol, notice, telegraph, attack,
+    /// recover; being hit, dying and coming back; choosing the nearest player; and waiting while a combo has it.
+    /// An enemy type overrides <see cref="Think"/> for how it patrols and approaches, and <see cref="Act"/> for
+    /// how it moves. Its numbers come from its <see cref="EnemyData"/>.
+    /// Online, only the host runs this AI; other machines turn it off and show the host's state
+    /// through <see cref="ShowRemote"/>.
+    /// </summary>
+    [RequireComponent(typeof(Health))]
+    public abstract class EnemyBase : MonoBehaviour
+    {
+        // Keep new states at the end: the number is what gets sent over the network.
+        public enum State : byte { Patrol, TurnPause, Notice, Chase, Telegraph, Attack, Recover, Stagger, Dead, Airborne }
+
+        const float MaxStep = 1f / 30f;
+        const float TargetSearchInterval = 0.25f;
+
+        [Tooltip("Health, speeds, wind-up, damage and launch rules for this enemy type.")]
+        [SerializeField] protected EnemyData data;
+
+        [Header("Senses")]
+        [Tooltip("Horizontal distance at which it notices a player.")]
+        [SerializeField, Min(0f)] float detectRange = 7f;
+        [Tooltip("Players further above or below than this are ignored.")]
+        [SerializeField, Min(0f)] protected float verticalRange = 2.5f;
+        [Tooltip("Gives up the chase beyond this distance.")]
+        [SerializeField, Min(0f)] protected float loseRange = 10f;
+        [Tooltip("Delay between noticing a player and reacting (GDD: short reaction delay).")]
+        [SerializeField, Min(0f)] float reactionTime = 0.3f;
+
+        [Header("Attack")]
+        [SerializeField, Min(0.01f)] float attackActiveTime = 0.15f;
+
+        [Header("Getting hit")]
+        [SerializeField, Min(0f)] float staggerTime = 0.25f;
+        [SerializeField, Min(0f)] float hitPopUp = 3f;
+        [Tooltip("Seconds after dying before respawning where it started. 0 = stays dead.")]
+        [SerializeField, Min(0f)] float respawnDelay = 3f;
+
+        [Header("Parts")]
+        [Tooltip("Mirrored to face left/right. The hitbox lives under it.")]
+        [SerializeField] Transform visual;
+        [Tooltip("Squashed during the wind-up so the telegraph reads as a pose, not just a colour.")]
+        [SerializeField] Transform body;
+        [SerializeField] Hitbox hitbox;
+        [Tooltip("Shown only during the wind-up.")]
+        [SerializeField] GameObject telegraphGlow;
+
+        protected Health health;
+        protected Vector2 velocity;
+        protected int facing = 1;
+        protected State state;
+        protected float stateTime;
+        protected Health target;
+
+        AirborneBody airborne;
+        float nextTargetSearch;
+        Vector3 spawnPosition;
+        Vector3 bodyRestScale = Vector3.one;
+
+        public State CurrentState => state;
+        public int Facing => facing;
+
+        /// <summary>(previous, next) whenever the state changes. Used to sync it online.</summary>
+        public event Action<State, State> StateChanged;
+
+        protected virtual void Awake()
+        {
+            health = GetComponent<Health>();
+            airborne = GetComponent<AirborneBody>();
+            spawnPosition = transform.position;
+            ApplyData();
+            if (body != null)
+                bodyRestScale = body.localScale;
+            Enter(State.Patrol);
+        }
+
+        void ApplyData()
+        {
+            if (data == null)
+            {
+                Debug.LogWarning($"[Enemy] {name} has no EnemyData assigned; using the defaults.", this);
+                data = ScriptableObject.CreateInstance<EnemyData>();
+            }
+            health.SetMax(data.MaxHealth, refill: true); // on clients the host's value arrives instead
+            if (airborne != null)
+                airborne.SetLaunchRules(data.CanBeLaunched, data.Flying);
+        }
+
+        void OnEnable()
+        {
+            health.Damaged += OnDamaged;
+            health.Died += OnDied;
+        }
+
+        void OnDisable()
+        {
+            health.Damaged -= OnDamaged;
+            health.Died -= OnDied;
+        }
+
+        void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, MaxStep);
+            if (dt <= 0f || state == State.Dead)
+                return;
+
+            // A combo has it (launched, held, slammed, getting up): its body moves it, its attack is cancelled.
+            if (airborne != null && airborne.IsBusy)
+            {
+                if (state != State.Airborne)
+                    Enter(State.Airborne);
+                velocity = Vector2.zero;
+                return;
+            }
+            if (state == State.Airborne)
+                Enter(AlertOrCalm()); // back on its feet
+
+            stateTime += dt;
+            if (Time.time >= nextTargetSearch)
+            {
+                nextTargetSearch = Time.time + TargetSearchInterval;
+                target = FindNearestPlayer();
+            }
+
+            Think();
+            Act(dt);
+            ApplyFacing();
+        }
+
+        // ------------------------------------------------------------------ what each enemy type adds
+
+        /// <summary>
+        /// Picks the next state. This handles the steps every enemy shares; an enemy type overrides it for
+        /// Patrol and Chase (and any step it does differently) and calls this for the rest.
+        /// </summary>
+        protected virtual void Think()
+        {
+            switch (state)
+            {
+                case State.Notice:
+                    FaceTarget();
+                    if (stateTime >= reactionTime)
+                        Enter(State.Chase);
+                    break;
+
+                case State.Telegraph:
+                    if (stateTime >= data.TelegraphTime)
+                        Enter(State.Attack);
+                    break;
+
+                case State.Attack:
+                    if (stateTime >= attackActiveTime)
+                        Enter(State.Recover);
+                    break;
+
+                case State.Recover:
+                    if (stateTime >= data.RecoverTime)
+                        Enter(AlertOrCalm());
+                    break;
+
+                case State.Stagger:
+                    if (stateTime >= staggerTime)
+                        Enter(AlertOrCalm());
+                    break;
+            }
+        }
+
+        /// <summary>Moves it for this frame. Enemies fixed in place leave it empty.</summary>
+        protected virtual void Act(float dt) { }
+
+        // ------------------------------------------------------------------ states and looks
+
+        protected void Enter(State next)
+        {
+            State previous = state;
+            state = next;
+            stateTime = 0f;
+
+            if (previous == State.Attack && hitbox != null)
+                hitbox.Deactivate();
+
+            ApplyVisuals(next);
+
+            if (next == State.Attack && hitbox != null)
+                hitbox.Activate(attackActiveTime, data.AttackDamage, data.AttackKnockback);
+
+            if (previous != next)
+                StateChanged?.Invoke(previous, next);
+        }
+
+        /// <summary>
+        /// Clients only (AI turned off): shows the host's state and facing. When the host's enemy has
+        /// just started attacking, the slash plays here too (this machine's hitbox never deals damage).
+        /// </summary>
+        public void ShowRemote(State remoteState, int remoteFacing, bool justEntered)
+        {
+            facing = remoteFacing >= 0 ? 1 : -1;
+            ApplyFacing();
+            if (justEntered && state == State.Attack && hitbox != null)
+                hitbox.Deactivate();
+            state = remoteState;
+            ApplyVisuals(remoteState);
+            if (justEntered && remoteState == State.Attack && hitbox != null)
+                hitbox.Activate(attackActiveTime, data.AttackDamage, data.AttackKnockback);
+        }
+
+        void ApplyFacing()
+        {
+            if (visual == null)
+                return;
+            Vector3 scale = visual.localScale;
+            scale.x = Mathf.Abs(scale.x) * facing;
+            visual.localScale = scale;
+        }
+
+        /// <summary>The look of each state: wind-up pose and glow, hidden while dead.</summary>
+        void ApplyVisuals(State s)
+        {
+            bool winding = s == State.Telegraph;
+            if (telegraphGlow != null)
+                telegraphGlow.SetActive(winding);
+            if (body != null)
+                body.localScale = winding ? Vector3.Scale(bodyRestScale, new Vector3(1.12f, 0.88f, 1.12f)) : bodyRestScale;
+            if (visual != null)
+                visual.gameObject.SetActive(s != State.Dead);
+        }
+
+        // ------------------------------------------------------------------ getting hit
+
+        void OnDamaged(DamageInfo info)
+        {
+            if (state == State.Dead)
+                return;
+            if (airborne != null && airborne.IsBusy)
+                return; // in the air or getting up: the combo moves it, not knockback
+
+            float side = Mathf.Abs(info.Direction.x) > 0.01f ? Mathf.Sign(info.Direction.x) : -facing;
+            velocity = new Vector2(side * info.Knockback, info.Knockback > 0f ? hitPopUp : 0f);
+            facing = (int)-side; // turn towards whoever hit it
+
+            // Hits push it back but don't cancel a wind-up or an attack already under way:
+            // the telegraph is a promise, so the player still has to respect it.
+            if (state != State.Telegraph && state != State.Attack && !health.IsDead)
+                Enter(State.Stagger);
+        }
+
+        void OnDied(DamageInfo info)
+        {
+            Enter(State.Dead); // hides the visual
+            velocity = Vector2.zero;
+            if (respawnDelay > 0f)
+                Invoke(nameof(Respawn), respawnDelay);
+        }
+
+        void Respawn()
+        {
+            transform.position = spawnPosition;
+            velocity = Vector2.zero;
+            health.RestoreFull();
+            Enter(State.Patrol); // shows the visual again
+        }
+
+        // ------------------------------------------------------------------ senses
+
+        Health FindNearestPlayer()
+        {
+            Health best = null;
+            float bestDistance = float.MaxValue;
+            foreach (Health candidate in Health.Active)
+            {
+                if (candidate.Team != Team.Players || candidate.IsDead)
+                    continue;
+                float d = Distance(candidate);
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = candidate;
+                }
+            }
+            return best;
+        }
+
+        protected bool CanSee(Health player)
+        {
+            if (player == null || player.IsDead)
+                return false;
+            Vector2 offset = player.transform.position - transform.position;
+            return Mathf.Abs(offset.x) <= detectRange && Mathf.Abs(offset.y) <= verticalRange;
+        }
+
+        State AlertOrCalm() => CanSee(target) ? State.Chase : State.Patrol;
+
+        protected float Distance(Health other) => Vector2.Distance(other.transform.position, transform.position);
+
+        protected void FaceTarget()
+        {
+            if (target == null)
+                return;
+            float dx = target.transform.position.x - transform.position.x;
+            if (Mathf.Abs(dx) > 0.1f)
+                facing = dx > 0f ? 1 : -1;
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        GUIStyle labelStyle;
+
+        // Health and state above its head while testing.
+        void OnGUI()
+        {
+            Camera cam = Camera.main;
+            if (cam == null || state == State.Dead)
+                return;
+            Vector3 screen = cam.WorldToScreenPoint(transform.position + Vector3.up * 2.3f);
+            if (screen.z < 0f)
+                return;
+            labelStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(16 * Screen.height / 1080f),
+                alignment = TextAnchor.MiddleCenter,
+                fontStyle = FontStyle.Bold,
+            };
+            GUI.Label(new Rect(screen.x - 120f, Screen.height - screen.y - 15f, 240f, 30f),
+                $"{health.Current}/{health.Max}  {state}", labelStyle);
+        }
+#endif
+    }
+}

@@ -12,7 +12,8 @@ namespace Metroidvania.EditorTools
     /// Tools > Metroidvania > Combat > Build Enemy Test Scenes: makes EnemyTest (one player) and NetworkEnemyTest (two
     /// players). They start as copies of MovementTest and NetworkTest, for their camera, players, HUD and network menu;
     /// those two scenes are not changed. The level is replaced by one flat hall, left to right: a walker, an inspection
-    /// drone, a ceiling turret, and a wall turret at the far end.
+    /// drone, a ceiling turret, and a wall turret at the far end. Builds the drone and turret prefabs if they are missing
+    /// and gives the Walker its warning sound.
     /// </summary>
     public static class EnemyTestSceneBuilder
     {
@@ -32,7 +33,8 @@ namespace Metroidvania.EditorTools
                     "EnemyTest and NetworkEnemyTest are built again, including any hand edits in them.", "Rebuild", "Cancel"))
                 return;
 
-            bool network = BuildFrom("NetworkTest", "NetworkEnemyTest");
+            EnemySetup.AddWalkerWarning();
+            bool network = BuildFrom("NetworkTest", "NetworkEnemyTest", network: true);
             if (network)
             {
                 NetworkSetup.AddToBuildSettings(SceneDir + "NetworkEnemyTest.unity");
@@ -41,13 +43,13 @@ namespace Metroidvania.EditorTools
                 EditorSceneManager.MarkSceneDirty(saved);
                 EditorSceneManager.SaveScene(saved);
             }
-            bool offline = BuildFrom("MovementTest", "EnemyTest"); // last, so it is the one left open
+            bool offline = BuildFrom("MovementTest", "EnemyTest", network: false); // last, so it is the one left open
             AssetDatabase.SaveAssets();
             if (network && offline)
                 Debug.Log("[EnemyTestSceneBuilder] Built EnemyTest and NetworkEnemyTest: walker (x 16), drone (x 33), ceiling turret (x 51), wall turret (x 82).");
         }
 
-        static bool BuildFrom(string source, string target)
+        static bool BuildFrom(string source, string target, bool network)
         {
             string sourcePath = $"{SceneDir}{source}.unity", targetPath = $"{SceneDir}{target}.unity";
             if (!File.Exists(sourcePath))
@@ -69,6 +71,8 @@ namespace Metroidvania.EditorTools
 
             ClearLevel();
             BuildHall();
+            if (network)
+                NetworkSetup.AddWorldState(); // so the host knows what the second player unlocked (NetworkTest has none)
             SideCameraSetup.ConfigureBounds();
             EditorSceneManager.MarkSceneDirty(scene);
             return EditorSceneManager.SaveScene(scene);

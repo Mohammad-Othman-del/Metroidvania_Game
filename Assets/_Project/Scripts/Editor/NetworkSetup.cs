@@ -351,10 +351,7 @@ namespace Metroidvania.EditorTools
             SessionService sessions = CreateNetworkManager(forge, spark, prefabList);
             CreateNetworkMenu(sessions);
 
-            // Syncs ability unlocks (host-owned).
-            var world = new GameObject("WorldState");
-            world.AddComponent<NetworkObject>();
-            world.AddComponent<NetworkAbilityUnlocks>();
+            AddWorldState();
 
             // Every gate gets a network identity. Moved to the scene root so no network object is nested
             // under a plain one.
@@ -378,6 +375,16 @@ namespace Metroidvania.EditorTools
             EditorSceneManager.SaveScene(scene);
             AddToBuildSettings(NetworkAbilityRoomsScene);
             Debug.Log($"[NetworkSetup] Built {NetworkAbilityRoomsScene} with {gates} networked gates. Host plays Forge, the client plays Spark.");
+        }
+
+        /// <summary>Syncs ability unlocks (host-owned). Without it, what the client unlocks stays unknown to the host.</summary>
+        internal static void AddWorldState()
+        {
+            if (Object.FindFirstObjectByType<NetworkAbilityUnlocks>(FindObjectsInactive.Include) != null)
+                return;
+            var world = new GameObject("WorldState");
+            world.AddComponent<NetworkObject>();
+            world.AddComponent<NetworkAbilityUnlocks>();
         }
 
         /// <summary>Crates move: the host runs their physics and a NetworkTransform shows it to clients.</summary>

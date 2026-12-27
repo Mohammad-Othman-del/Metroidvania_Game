@@ -90,6 +90,7 @@ GameObject:
   - component: {fileID: 1869997487139695880}
   - component: {fileID: 1730290915925439626}
   - component: {fileID: 3216331676980212207}
+  - component: {fileID: 2476528894388237354}
   m_Layer: 10
   m_Name: Walker
   m_TagString: Untagged
@@ -232,20 +233,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   data: {fileID: 11400000, guid: a3168515c71a4abf8a1c1a0b660e9f72, type: 2}
-  acceleration: 30
-  gravity: 40
-  maxFallSpeed: 25
-  turnPause: 0.4
-  floorLayers:
-    serializedVersion: 2
-    m_Bits: 193
   detectRange: 7
   verticalRange: 2.5
   loseRange: 10
   reactionTime: 0.3
-  attackRange: 1.5
   attackActiveTime: 0.15
-  attackLunge: 5
   staggerTime: 0.25
   hitPopUp: 3
   respawnDelay: 3
@@ -253,6 +245,15 @@ MonoBehaviour:
   body: {fileID: 3179406838317405138}
   hitbox: {fileID: 1923216470602385116}
   telegraphGlow: {fileID: 8895199464252495977}
+  acceleration: 30
+  gravity: 40
+  maxFallSpeed: 25
+  turnPause: 0.4
+  floorLayers:
+    serializedVersion: 2
+    m_Bits: 193
+  attackRange: 1.5
+  attackLunge: 5
 --- !u!114 &4580123767752172146
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -283,7 +284,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 0
+  GlobalObjectIdHash: 1281786882
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -383,6 +384,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &2476528894388237354
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4239737802076195487}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0b716d7d4f953cb4993e8965aef7bad1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  glow: {fileID: 0}
+  tinted: []
+  warningColor: {r: 1, g: 0.55, b: 0.1, a: 1}
+  clip: {fileID: 8300000, guid: d4c9127e6f1e0ef4f897af47f02fee18, type: 3}
+  volume: 0.7
+  pitch: 1
+  hearDistance: 20
 --- !u!1 &5114466440166139765
 GameObject:
   m_ObjectHideFlags: 0

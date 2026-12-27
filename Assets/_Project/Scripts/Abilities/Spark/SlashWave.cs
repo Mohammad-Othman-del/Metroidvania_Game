@@ -69,7 +69,7 @@ namespace Metroidvania.Abilities
                 if (h.collider.TryGetComponent(out Hurtbox hurtbox))
                 {
                     if (hurtbox.Team != Team.Players && hurtbox.Owner != null && alreadyHit.Add(hurtbox.Owner) && !visualOnly)
-                        DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), knockback, Team.Players, owner, ranged: true));
+                        DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), knockback, Team.Players, owner, ranged: true, stuns: true));
                     continue;
                 }
 

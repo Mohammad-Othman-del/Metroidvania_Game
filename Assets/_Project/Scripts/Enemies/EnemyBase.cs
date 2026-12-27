@@ -16,7 +16,7 @@ namespace Metroidvania.Enemies
     public abstract class EnemyBase : MonoBehaviour
     {
         // Keep new states at the end: the number is what gets sent over the network.
-        public enum State : byte { Patrol, TurnPause, Notice, Chase, Telegraph, Attack, Recover, Stagger, Dead, Airborne }
+        public enum State : byte { Patrol, TurnPause, Notice, Chase, Telegraph, Attack, Recover, Stagger, Dead, Airborne, Stunned }
 
         const float MaxStep = 1f / 30f;
         const float TargetSearchInterval = 0.25f;
@@ -60,12 +60,21 @@ namespace Metroidvania.Enemies
         protected Health target;
 
         AirborneBody airborne;
+        float stunnedUntil;
+        float stunAllowedAt;
+        bool shownStunned; // clients: what the host says
         float nextTargetSearch;
         Vector3 spawnPosition;
         Vector3 bodyRestScale = Vector3.one;
 
         public State CurrentState => state;
         public int Facing => facing;
+
+        /// <summary>
+        /// Shocked by Spark: frozen, and it can't attack. Also true while a combo has it in the air. The host decides;
+        /// clients show the host's answer.
+        /// </summary>
+        public bool IsStunned => shownStunned || (state != State.Dead && Time.time < stunnedUntil);
 
         /// <summary>Where its beam or barrel points, in degrees (0 = right, 90 = up). Synced online; enemies that don't aim leave it at 0.</summary>
         public float AimAngle { get; protected set; }
@@ -84,6 +93,8 @@ namespace Metroidvania.Enemies
             ApplyData();
             if (body != null)
                 bodyRestScale = body.localScale;
+            if (!TryGetComponent(out StunSparks _))
+                gameObject.AddComponent<StunSparks>(); // every enemy can be shocked, so no prefab has to list it
             Enter(State.Patrol);
         }
 
@@ -126,7 +137,7 @@ namespace Metroidvania.Enemies
                 return;
             }
             if (state == State.Airborne)
-                Enter(AlertOrCalm()); // back on its feet
+                Enter(IsStunned ? State.Stunned : AlertOrCalm()); // back on its feet
 
             stateTime += dt;
             if (Time.time >= nextTargetSearch)
@@ -175,10 +186,15 @@ namespace Metroidvania.Enemies
                     if (stateTime >= staggerTime)
                         Enter(AlertOrCalm());
                     break;
+
+                case State.Stunned:
+                    if (!IsStunned)
+                        Enter(AlertOrCalm()); // never straight into an attack: it has to warn again first
+                    break;
             }
         }
 
-        /// <summary>Moves it for this frame. Enemies fixed in place leave it empty.</summary>
+        /// <summary>Moves it for this frame. Enemies fixed in place leave it empty. While Stunned it must stand still and not aim.</summary>
         protected virtual void Act(float dt) { }
 
         /// <summary>Extra looks for a state (e.g. beam off while diving). Runs on every machine.</summary>
@@ -228,6 +244,9 @@ namespace Metroidvania.Enemies
                 hitbox.Activate(attackActiveTime, data.AttackDamage, data.AttackKnockback);
         }
 
+        /// <summary>Clients only: whether the host's enemy is shocked right now.</summary>
+        public void ShowStunned(bool on) => shownStunned = on;
+
         void ApplyFacing()
         {
             if (visual == null)
@@ -256,17 +275,36 @@ namespace Metroidvania.Enemies
         {
             if (state == State.Dead)
                 return;
+            bool justStunned = info.Stuns && TryStun();
             if (airborne != null && airborne.IsBusy)
                 return; // in the air or getting up: the combo moves it, not knockback
+            if (justStunned)
+            {
+                velocity = Vector2.zero;
+                Enter(State.Stunned); // cancels a warning or an attack already under way
+                return;
+            }
 
             float side = Mathf.Abs(info.Direction.x) > 0.01f ? Mathf.Sign(info.Direction.x) : -facing;
             velocity = new Vector2(side * info.Knockback, info.Knockback > 0f ? hitPopUp : 0f);
+            if (state == State.Stunned)
+                return; // still pushed, but frozen: it doesn't turn or wake up early
             facing = (int)-side; // turn towards whoever hit it
 
             // Hits push it back but don't cancel a wind-up or an attack already under way:
             // the telegraph is a promise, so the player still has to respect it.
             if (state != State.Telegraph && state != State.Attack && !health.IsDead)
                 Enter(State.Stagger);
+        }
+
+        /// <summary>Starts the stun, unless it is stunned already or still immune from the last one.</summary>
+        bool TryStun()
+        {
+            if (health.IsDead || data.StunTime <= 0f || Time.time < stunAllowedAt)
+                return false;
+            stunnedUntil = Time.time + data.StunTime;
+            stunAllowedAt = stunnedUntil + data.StunImmunity;
+            return true;
         }
 
         void OnDied(DamageInfo info)
@@ -281,6 +319,7 @@ namespace Metroidvania.Enemies
         {
             transform.position = spawnPosition;
             velocity = Vector2.zero;
+            stunnedUntil = stunAllowedAt = 0f;
             health.RestoreFull();
             Enter(State.Patrol); // shows the visual again
         }

@@ -402,7 +402,7 @@ namespace Metroidvania.EditorTools
         /// Tools > Metroidvania > Combat > Setup Networked Combos: makes the walker and the training dummy host-run
         /// for combos online. Both get a host-authority NetworkTransform (position) and NetworkAirborneBody (launch,
         /// hold and slam state, and clients' requests); the walker also gets NetworkObject, NetworkHealth and
-        /// NetworkWalker. Then NetworkAbilityRooms and NetworkTest are re-saved so the enemies placed in them get
+        /// NetworkEnemy. Then NetworkAbilityRooms and NetworkTest are re-saved so the enemies placed in them get
         /// their network ids. Run Combat > Setup Launchable Enemies first. Safe to run again.
         /// </summary>
         [MenuItem("Tools/Metroidvania/Combat/Setup Networked Combos")]
@@ -411,14 +411,14 @@ namespace Metroidvania.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 return;
 
-            bool walker = NetworkEnemy(WalkerPrefabPath, root =>
+            bool walker = MakeLaunchableNetworked(WalkerPrefabPath, root =>
             {
                 if (!root.TryGetComponent(out NetworkHealth _))
                     root.AddComponent<NetworkHealth>();
-                if (!root.TryGetComponent(out NetworkWalker _))
-                    root.AddComponent<NetworkWalker>();
+                if (!root.TryGetComponent(out NetworkEnemy _))
+                    root.AddComponent<NetworkEnemy>();
             });
-            bool dummy = NetworkEnemy(DummyPrefabPath, root =>
+            bool dummy = MakeLaunchableNetworked(DummyPrefabPath, root =>
             {
                 if (!root.TryGetComponent(out NetworkHealth _))
                     root.AddComponent<NetworkHealth>();
@@ -445,7 +445,7 @@ namespace Metroidvania.EditorTools
         }
 
         /// <summary>Adds the network parts every combo-able enemy needs, plus <paramref name="extra"/>. False if it isn't launchable yet.</summary>
-        static bool NetworkEnemy(string prefabPath, System.Action<GameObject> extra)
+        static bool MakeLaunchableNetworked(string prefabPath, System.Action<GameObject> extra)
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) == null)
             {
@@ -492,7 +492,7 @@ namespace Metroidvania.EditorTools
 
         /// <summary>
         /// Tools > Metroidvania > Combat > Setup Networked Walker: makes the Walker prefab host-run
-        /// (NetworkObject, host-authority NetworkTransform, NetworkHealth, NetworkWalker) and places one
+        /// (NetworkObject, host-authority NetworkTransform, NetworkHealth, NetworkEnemy) and places one
         /// in the open scene if it has none. Run it with NetworkTest open.
         /// </summary>
         [MenuItem("Tools/Metroidvania/Combat/Setup Networked Walker")]
@@ -523,8 +523,8 @@ namespace Metroidvania.EditorTools
 
                 if (!root.TryGetComponent(out NetworkHealth _))
                     root.AddComponent<NetworkHealth>();
-                if (!root.TryGetComponent(out NetworkWalker _))
-                    root.AddComponent<NetworkWalker>();
+                if (!root.TryGetComponent(out NetworkEnemy _))
+                    root.AddComponent<NetworkEnemy>();
 
                 PrefabUtility.SaveAsPrefabAsset(root, WalkerPrefabPath);
             }
@@ -547,6 +547,49 @@ namespace Metroidvania.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log("[NetworkSetup] Walker is now host-run. Save the scene.");
+        }
+
+        // ------------------------------------------------------------------ any other enemy
+
+        /// <summary>
+        /// Makes an enemy prefab host-run, whatever its type: NetworkObject, NetworkHealth and NetworkEnemy, plus a
+        /// host-authority NetworkTransform if it can move and NetworkAirborneBody if combos can move it. Safe to run again.
+        /// </summary>
+        internal static void MakeEnemyNetworked(string prefabPath)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                if (!root.TryGetComponent(out NetworkObject _))
+                    root.AddComponent<NetworkObject>();
+
+                if (root.TryGetComponent(out CharacterMotor _)) // enemies fixed in place have none
+                {
+                    if (!root.TryGetComponent(out NetworkTransform transform))
+                        transform = root.AddComponent<NetworkTransform>();
+                    transform.AuthorityMode = NetworkTransform.AuthorityModes.Server; // the host moves enemies
+                    transform.SyncPositionX = true;
+                    transform.SyncPositionY = true;
+                    transform.SyncPositionZ = false;
+                    transform.SyncRotAngleX = transform.SyncRotAngleY = transform.SyncRotAngleZ = false;
+                    transform.SyncScaleX = transform.SyncScaleY = transform.SyncScaleZ = false;
+                    transform.Interpolate = true;
+                }
+
+                if (!root.TryGetComponent(out NetworkHealth _))
+                    root.AddComponent<NetworkHealth>();
+                if (!root.TryGetComponent(out NetworkEnemy _))
+                    root.AddComponent<NetworkEnemy>();
+                if (root.TryGetComponent(out Metroidvania.Combat.AirborneBody _) && !root.TryGetComponent(out NetworkAirborneBody _))
+                    root.AddComponent<NetworkAirborneBody>();
+
+                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+            Register(GetPrefabList(), AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath));
         }
 
         static void AddComponentToPrefab<T>(string path, bool addNetworkObject) where T : Component
@@ -574,7 +617,7 @@ namespace Metroidvania.EditorTools
             }
         }
 
-        static void AddToBuildSettings(string path)
+        internal static void AddToBuildSettings(string path)
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             scenes.RemoveAll(s => !File.Exists(s.path));

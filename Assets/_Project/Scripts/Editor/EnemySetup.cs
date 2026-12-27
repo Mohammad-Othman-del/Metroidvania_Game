@@ -143,7 +143,7 @@ namespace Metroidvania.EditorTools
             }
         }
 
-        static Renderer Primitive(PrimitiveType type, string name, Transform parent, Vector3 position, Vector3 scale, Material material)
+        internal static Renderer Primitive(PrimitiveType type, string name, Transform parent, Vector3 position, Vector3 scale, Material material)
         {
             GameObject go = GameObject.CreatePrimitive(type);
             go.name = name;
@@ -157,7 +157,85 @@ namespace Metroidvania.EditorTools
             return renderer;
         }
 
-        static Material UnlitMaterial(string name, Color color)
+        // ------------------------------------------------------------------ parts every new enemy shares
+
+        internal const string EnemyDir = "Assets/_Project/Prefabs/Enemies";
+        internal const string SfxDir = "Assets/_Project/Audio/SFX/Placeholder";
+        internal const int SolidLayers = (1 << 0) | (1 << TestLevelBuilder.GroundLayer);
+
+        internal static void EnsureLayers()
+        {
+            TestLevelBuilder.EnsureLayer(CombatLayers.Enemy, CombatLayers.EnemyName);
+            CombatSetup.EnsureHurtboxLayer();
+        }
+
+        /// <summary>Changes a component's or asset's serialized fields.</summary>
+        internal static void Edit(Object target, System.Action<SerializedObject> edit)
+        {
+            var so = new SerializedObject(target);
+            edit(so);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>The enemy's numbers. An existing asset is kept, so tuning is never overwritten.</summary>
+        internal static EnemyData GetOrCreateData(string name, System.Action<SerializedObject> tune)
+        {
+            string path = $"Assets/_Project/ScriptableObjects/Enemies/{name}.asset";
+            var data = AssetDatabase.LoadAssetAtPath<EnemyData>(path);
+            if (data != null)
+                return data;
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            data = ScriptableObject.CreateInstance<EnemyData>();
+            Edit(data, tune);
+            AssetDatabase.CreateAsset(data, path);
+            return data;
+        }
+
+        internal static void AddHealth(GameObject root) =>
+            Edit(root.AddComponent<Health>(), so => so.FindProperty("team").enumValueIndex = (int)Team.Enemies);
+
+        internal static Transform AddHurtbox(GameObject root, float radius, float height, Vector3 center)
+        {
+            var go = new GameObject("Hurtbox") { layer = CombatLayers.Hurtbox };
+            go.transform.SetParent(root.transform, false);
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.isTrigger = true;
+            capsule.radius = radius;
+            capsule.height = height;
+            capsule.center = center;
+            go.AddComponent<Hurtbox>();
+            return go.transform;
+        }
+
+        /// <summary>The red light on every controlled robot. On its near side, towards the camera.</summary>
+        internal static void AddChipLight(Transform parent, Vector3 position) =>
+            Primitive(PrimitiveType.Sphere, "ChipLight", parent, position, Vector3.one * 0.16f,
+                UnlitMaterial("M_ChipLight", new Color(1f, 0.08f, 0.08f)));
+
+        /// <summary>Orange glow and sound before each attack. Add the enemy's own script first.</summary>
+        internal static void AddWarning(GameObject root, Renderer glow, Renderer tinted, float pitch) =>
+            Edit(root.AddComponent<AttackWarning>(), so =>
+            {
+                so.FindProperty("glow").objectReferenceValue = glow.gameObject;
+                SerializedProperty list = so.FindProperty("tinted");
+                list.arraySize = 1;
+                list.GetArrayElementAtIndex(0).objectReferenceValue = tinted;
+                so.FindProperty("clip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SfxDir}/sfx_attack_warning.wav");
+                so.FindProperty("pitch").floatValue = pitch;
+            });
+
+        /// <summary>Puts a prefab in the open scene and selects it.</summary>
+        internal static GameObject Place(GameObject prefab, Vector3 position)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            Undo.RegisterCreatedObjectUndo(go, $"Place {prefab.name}");
+            go.transform.position = position;
+            Selection.activeGameObject = go;
+            EditorSceneManager.MarkSceneDirty(go.scene);
+            return go;
+        }
+
+        internal static Material UnlitMaterial(string name, Color color)
         {
             string path = $"{MaterialDir}/{name}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);

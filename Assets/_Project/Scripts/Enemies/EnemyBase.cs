@@ -67,6 +67,12 @@ namespace Metroidvania.Enemies
         public State CurrentState => state;
         public int Facing => facing;
 
+        /// <summary>Where its beam or barrel points, in degrees (0 = right, 90 = up). Synced online; enemies that don't aim leave it at 0.</summary>
+        public float AimAngle { get; protected set; }
+
+        /// <summary>(from, angle) whenever it fires a projectile. Used to show the shot on the partner's screen.</summary>
+        public event Action<Vector2, float> ShotFired;
+
         /// <summary>(previous, next) whenever the state changes. Used to sync it online.</summary>
         public event Action<State, State> StateChanged;
 
@@ -175,6 +181,17 @@ namespace Metroidvania.Enemies
         /// <summary>Moves it for this frame. Enemies fixed in place leave it empty.</summary>
         protected virtual void Act(float dt) { }
 
+        /// <summary>Extra looks for a state (e.g. beam off while diving). Runs on every machine.</summary>
+        protected virtual void ShowState(State s) { }
+
+        /// <summary>Turns its beam or barrel to this angle. Runs on every machine: clients get the host's angle.</summary>
+        public virtual void ShowAim(float angle) { }
+
+        /// <summary>Clients only: shows a shot the host's enemy fired. The copy must never deal damage.</summary>
+        public virtual void ShowShot(Vector2 from, float angle) { }
+
+        protected void RaiseShotFired(Vector2 from, float angle) => ShotFired?.Invoke(from, angle);
+
         // ------------------------------------------------------------------ states and looks
 
         protected void Enter(State next)
@@ -230,6 +247,7 @@ namespace Metroidvania.Enemies
                 body.localScale = winding ? Vector3.Scale(bodyRestScale, new Vector3(1.12f, 0.88f, 1.12f)) : bodyRestScale;
             if (visual != null)
                 visual.gameObject.SetActive(s != State.Dead);
+            ShowState(s);
         }
 
         // ------------------------------------------------------------------ getting hit
@@ -293,6 +311,25 @@ namespace Metroidvania.Enemies
                 return false;
             Vector2 offset = player.transform.position - transform.position;
             return Mathf.Abs(offset.x) <= detectRange && Mathf.Abs(offset.y) <= verticalRange;
+        }
+
+        /// <summary>Roughly the middle of a player's body: what beams and barrels aim at.</summary>
+        protected static Vector3 CenterOf(Health player) => player.transform.position + Vector3.up;
+
+        /// <summary>No wall between the two points?</summary>
+        protected static bool IsClear(Vector3 from, Vector3 to, LayerMask walls) =>
+            !Physics.Linecast(from, to, walls, QueryTriggerInteraction.Ignore);
+
+        protected static float AngleTo(Vector3 from, Vector3 to) => Mathf.Atan2(to.y - from.y, to.x - from.x) * Mathf.Rad2Deg;
+
+        protected static Vector2 DirectionOf(float angle) =>
+            new(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
+
+        /// <summary>Turns a direct child of the visual so its +X points along a world angle, even while the visual is mirrored.</summary>
+        protected void PointAt(Transform child, float angle)
+        {
+            Vector2 d = DirectionOf(angle);
+            child.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x * facing) * Mathf.Rad2Deg);
         }
 
         State AlertOrCalm() => CanSee(target) ? State.Chase : State.Patrol;

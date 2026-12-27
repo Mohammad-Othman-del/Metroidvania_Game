@@ -1,0 +1,98 @@
+using Metroidvania.Enemies;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using UnityEngine;
+
+namespace Metroidvania.Network
+{
+    /// <summary>
+    /// Runs any enemy's AI on the host only (GDD: enemy AI on the host, clients receive state). Works with every
+    /// <see cref="EnemyBase"/>: walker, drone, turret...
+    /// The host's NetworkTransform (if it moves) sends the position; this sends the state, the facing, where it aims
+    /// and its shots, so clients show the same wind-up glow, attack and death as the host.
+    /// Health and hits go through NetworkHealth like every other damageable.
+    /// </summary>
+    [RequireComponent(typeof(EnemyBase))]
+    [DisallowMultipleComponent]
+    public class NetworkEnemy : NetworkBehaviour
+    {
+        const float AimStep = 0.5f;       // degrees the aim must change before it is sent
+        const float AimSmoothing = 20f;   // how quickly a client's copy turns to the host's aim
+
+        readonly NetworkVariable<byte> state = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        readonly NetworkVariable<sbyte> facing = new(1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        readonly NetworkVariable<float> aim = new(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        EnemyBase enemy;
+        NetworkTransform networkTransform; // null on enemies that never move (turrets)
+        float shownAim;
+
+        void Awake()
+        {
+            enemy = GetComponent<EnemyBase>();
+            networkTransform = GetComponent<NetworkTransform>();
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            if (IsServer)
+            {
+                enemy.StateChanged += OnServerStateChanged;
+                enemy.ShotFired += OnServerShotFired;
+                return;
+            }
+
+            enemy.enabled = false; // only the host thinks; this copy just shows
+            enemy.ShowRemote((EnemyBase.State)state.Value, facing.Value, justEntered: false);
+            shownAim = aim.Value;
+            enemy.ShowAim(shownAim);
+            state.OnValueChanged += OnStateChanged;
+            facing.OnValueChanged += OnFacingChanged;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            enemy.StateChanged -= OnServerStateChanged;
+            enemy.ShotFired -= OnServerShotFired;
+            state.OnValueChanged -= OnStateChanged;
+            facing.OnValueChanged -= OnFacingChanged;
+        }
+
+        void Update()
+        {
+            if (!IsSpawned)
+                return;
+            if (!IsServer)
+            {
+                shownAim = Mathf.LerpAngle(shownAim, aim.Value, 1f - Mathf.Exp(-AimSmoothing * Time.deltaTime));
+                enemy.ShowAim(shownAim);
+                return;
+            }
+            state.Value = (byte)enemy.CurrentState; // only sent when it changes
+            facing.Value = (sbyte)enemy.Facing;
+            if (Mathf.Abs(Mathf.DeltaAngle(aim.Value, enemy.AimAngle)) >= AimStep)
+                aim.Value = enemy.AimAngle;
+        }
+
+        void OnServerStateChanged(EnemyBase.State previous, EnemyBase.State next)
+        {
+            // Respawning moves it across the level: jump there instead of sliding on clients.
+            if (previous == EnemyBase.State.Dead && next != EnemyBase.State.Dead && networkTransform != null)
+                networkTransform.Teleport(transform.position, transform.rotation, transform.localScale);
+
+            state.Value = (byte)next; // send right away so short states (the attack) are never skipped
+        }
+
+        void OnServerShotFired(Vector2 from, float angle) => ShowShotRpc(from, angle);
+
+        /// <summary>Clients: the host's enemy fired. Only a picture of the shot: the host's own one deals the damage.</summary>
+        [Rpc(SendTo.NotServer)]
+        void ShowShotRpc(Vector2 from, float angle) => enemy.ShowShot(from, angle);
+
+        void OnStateChanged(byte previous, byte next) =>
+            enemy.ShowRemote((EnemyBase.State)next, facing.Value, justEntered: true);
+
+        void OnFacingChanged(sbyte previous, sbyte next) =>
+            enemy.ShowRemote((EnemyBase.State)state.Value, next, justEntered: false);
+    }
+}

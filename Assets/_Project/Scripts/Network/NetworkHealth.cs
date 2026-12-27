@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Player;
 using Unity.Netcode;
@@ -82,7 +83,7 @@ namespace Metroidvania.Network
             if (IsServer)
                 ServerApply(info, attacker, raiseFeedbackHere: false, step); // DamageSystem already raised it
             else
-                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, serial, info.Shock);
+                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, serial, info.Shock, info.Stuns);
         }
 
         /// <summary>The attacker's current combo step (network id) and its counter, or -1 for hits that aren't combo attacks.</summary>
@@ -98,7 +99,7 @@ namespace Metroidvania.Network
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void RequestHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker,
-            short step, byte serial, bool shock, RpcParams rpcParams = default)
+            short step, byte serial, bool shock, bool stuns, RpcParams rpcParams = default)
         {
             ulong sender = rpcParams.Receive.SenderClientId;
 
@@ -118,7 +119,7 @@ namespace Metroidvania.Network
                 lastComboSwingFromClient[sender] = serial;
 
                 // A shock punch (Charged Fists) counts only if the host also saw Forge's gauntlets charged.
-                Metroidvania.Abilities.ChargedFistsAbility fists = null;
+                ChargedFistsAbility fists = null;
                 bool realShock = shock && attackerObject.TryGetComponent(out fists) && fists.WasChargedRecently(1f);
                 int comboDamage = attack.damage;
                 float push = attack.knockback;
@@ -147,9 +148,16 @@ namespace Metroidvania.Network
                 direction.sqrMagnitude > 0f ? direction.normalized : Vector2.zero,
                 Mathf.Clamp(knockback, 0f, MaxKnockback),
                 team,
-                attackerObject.gameObject);
+                attackerObject.gameObject,
+                stuns: stuns && step == RangedHit && IsElectric(attackerObject)); // the enemy then decides if it is stunned
             ServerApply(info, attacker, raiseFeedbackHere: true, -1);
         }
+
+        /// <summary>Only a character with one of the electric abilities (Spark), unlocked, can shock an enemy.</summary>
+        static bool IsElectric(NetworkObject attacker) =>
+            attacker.TryGetComponent(out AbilityController abilities)
+            && ((attacker.TryGetComponent(out PowerSurgeAbility surge) && abilities.IsUnlocked(surge.Definition))
+                || (attacker.TryGetComponent(out CutThroughAbility cut) && abilities.IsUnlocked(cut.Definition)));
 
         void ServerApply(DamageInfo info, NetworkObjectReference attacker, bool raiseFeedbackHere, short step)
         {

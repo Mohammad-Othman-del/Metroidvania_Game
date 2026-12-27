@@ -130,7 +130,7 @@ namespace Metroidvania.Enemies
         {
             velocity = Vector2.zero; // fixed in place: hits don't push it
 
-            bool locked = state == State.Attack || (state == State.Telegraph && stateTime >= data.TelegraphTime - lockTime);
+            bool locked = state is State.Attack or State.Stunned || (state == State.Telegraph && stateTime >= data.TelegraphTime - lockTime);
             if (!locked)
             {
                 float wanted = state != State.Patrol && target != null && !target.IsDead

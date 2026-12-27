@@ -133,6 +133,7 @@ namespace Metroidvania.EditorTools
                 walkerSo.FindProperty("hitbox").objectReferenceValue = hitbox;
                 walkerSo.FindProperty("telegraphGlow").objectReferenceValue = glow.gameObject;
                 walkerSo.ApplyModifiedPropertiesWithoutUndo();
+                AddWarning(root, null, null, 1f);
 
                 Directory.CreateDirectory(Path.GetDirectoryName(WalkerPrefabPath));
                 return PrefabUtility.SaveAsPrefabAsset(root, WalkerPrefabPath);
@@ -140,6 +141,36 @@ namespace Metroidvania.EditorTools
             finally
             {
                 Object.DestroyImmediate(root);
+            }
+        }
+
+        /// <summary>
+        /// Gives the Walker prefab the warning sound. Its glow, timing, damage and movement stay as they are: it already
+        /// has its own glow. Every scene using the prefab gets it. Safe to run again.
+        /// </summary>
+        [MenuItem("Tools/Metroidvania/Combat/Add Warning Sound to Walker")]
+        internal static void AddWalkerWarning()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(WalkerPrefabPath) == null)
+            {
+                Debug.LogWarning($"[EnemySetup] {WalkerPrefabPath} not found. Run Tools > Metroidvania > Combat > Place Walker first.");
+                return;
+            }
+            GameObject root = PrefabUtility.LoadPrefabContents(WalkerPrefabPath);
+            try
+            {
+                if (root.TryGetComponent(out AttackWarning _))
+                {
+                    Debug.Log("[EnemySetup] The Walker already has its warning sound.");
+                    return;
+                }
+                AddWarning(root, null, null, 1f);
+                PrefabUtility.SaveAsPrefabAsset(root, WalkerPrefabPath);
+                Debug.Log("[EnemySetup] The Walker now has its warning sound.");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
             }
         }
 
@@ -212,14 +243,18 @@ namespace Metroidvania.EditorTools
             Primitive(PrimitiveType.Sphere, "ChipLight", parent, position, Vector3.one * 0.16f,
                 UnlitMaterial("M_ChipLight", new Color(1f, 0.08f, 0.08f)));
 
-        /// <summary>Orange glow and sound before each attack. Add the enemy's own script first.</summary>
+        /// <summary>
+        /// Orange glow and sound before each attack. Add the enemy's own script first. Leave the glow and the tinted part
+        /// empty for an enemy that already shows its own glow (the Walker).
+        /// </summary>
         internal static void AddWarning(GameObject root, Renderer glow, Renderer tinted, float pitch) =>
             Edit(root.AddComponent<AttackWarning>(), so =>
             {
-                so.FindProperty("glow").objectReferenceValue = glow.gameObject;
+                so.FindProperty("glow").objectReferenceValue = glow != null ? glow.gameObject : null;
                 SerializedProperty list = so.FindProperty("tinted");
-                list.arraySize = 1;
-                list.GetArrayElementAtIndex(0).objectReferenceValue = tinted;
+                list.arraySize = tinted != null ? 1 : 0;
+                if (tinted != null)
+                    list.GetArrayElementAtIndex(0).objectReferenceValue = tinted;
                 so.FindProperty("clip").objectReferenceValue = AssetDatabase.LoadAssetAtPath<AudioClip>($"{SfxDir}/sfx_attack_warning.wav");
                 so.FindProperty("pitch").floatValue = pitch;
             });

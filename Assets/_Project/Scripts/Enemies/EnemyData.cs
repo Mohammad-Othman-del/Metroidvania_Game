@@ -25,6 +25,12 @@ namespace Metroidvania.Enemies
         [SerializeField, Min(1)] int attackDamage = 1;
         [SerializeField, Min(0f)] float attackKnockback = 7f;
 
+        [Header("Shock (Spark's Power Surge and Cut Through)")]
+        [Tooltip("Seconds a shocked enemy is frozen and can't attack.")]
+        [SerializeField, Min(0f)] float stunTime = 1f;
+        [Tooltip("Seconds after the stun ends before it can be shocked again.")]
+        [SerializeField, Min(0f)] float stunImmunity = 3f;
+
         [Header("Combos")]
         [Tooltip("Can combos launch, hold and slam it? Off for turrets, wall/ceiling and heavy enemies.")]
         [SerializeField] bool canBeLaunched = true;
@@ -38,6 +44,8 @@ namespace Metroidvania.Enemies
         public float RecoverTime => recoverTime;
         public int AttackDamage => attackDamage;
         public float AttackKnockback => attackKnockback;
+        public float StunTime => stunTime;
+        public float StunImmunity => stunImmunity;
         public bool CanBeLaunched => canBeLaunched;
         public bool Flying => flying;
     }

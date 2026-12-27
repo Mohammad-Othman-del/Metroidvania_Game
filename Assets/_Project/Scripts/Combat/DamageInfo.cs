@@ -35,8 +35,14 @@ namespace Metroidvania.Combat
         /// <summary>A shock punch (Forge's Charged Fists): breaks through enemy shields.</summary>
         public readonly bool Shock;
 
+        /// <summary>
+        /// Spark's electricity (Power Surge bolt, Cut Through wave): stuns the enemy it hurts. Not the same as
+        /// <see cref="Shock"/>: a shield still blocks it, and a blocked hit stuns nobody.
+        /// </summary>
+        public readonly bool Stuns;
+
         public DamageInfo(int amount, Vector2 direction, float knockback, Team sourceTeam, GameObject source,
-            AttackDefinition attack = null, bool ranged = false, bool shock = false)
+            AttackDefinition attack = null, bool ranged = false, bool shock = false, bool stuns = false)
         {
             Amount = amount;
             Direction = direction;
@@ -46,6 +52,7 @@ namespace Metroidvania.Combat
             Attack = attack;
             Ranged = ranged;
             Shock = shock;
+            Stuns = stuns;
         }
 
         public override string ToString() =>

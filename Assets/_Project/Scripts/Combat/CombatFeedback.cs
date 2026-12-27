@@ -146,6 +146,9 @@ namespace Metroidvania.Combat
             PlaySound(clip, settings.swingVolume, pitch);
         }
 
+        /// <summary>An enemy was just shocked by Spark: the electric crackle. Its blue sparks come from StunSparks.</summary>
+        public void PlayStun() => PlaySound(settings.shockClip, settings.volume, 1f);
+
         // ------------------------------------------------------------------ effects
 
         /// <summary>Freezes the game for a moment. Overlapping freezes extend each other up to the max.</summary>

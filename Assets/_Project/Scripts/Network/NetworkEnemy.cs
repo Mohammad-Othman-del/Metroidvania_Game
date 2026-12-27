@@ -8,8 +8,8 @@ namespace Metroidvania.Network
     /// <summary>
     /// Runs any enemy's AI on the host only (GDD: enemy AI on the host, clients receive state). Works with every
     /// <see cref="EnemyBase"/>: walker, drone, turret...
-    /// The host's NetworkTransform (if it moves) sends the position; this sends the state, the facing, where it aims
-    /// and its shots, so clients show the same wind-up glow, attack and death as the host.
+    /// The host's NetworkTransform (if it moves) sends the position; this sends the state, the facing, where it aims,
+    /// its shots and whether it is shocked, so clients show the same wind-up glow, attack and death as the host.
     /// Health and hits go through NetworkHealth like every other damageable.
     /// </summary>
     [RequireComponent(typeof(EnemyBase))]
@@ -22,6 +22,8 @@ namespace Metroidvania.Network
         readonly NetworkVariable<byte> state = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         readonly NetworkVariable<sbyte> facing = new(1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         readonly NetworkVariable<float> aim = new(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        readonly NetworkVariable<bool> stunned = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         EnemyBase enemy;
         NetworkTransform networkTransform; // null on enemies that never move (turrets)
@@ -56,6 +58,7 @@ namespace Metroidvania.Network
             enemy.ShotFired -= OnServerShotFired;
             state.OnValueChanged -= OnStateChanged;
             facing.OnValueChanged -= OnFacingChanged;
+            enemy.ShowStunned(false);
         }
 
         void Update()
@@ -66,8 +69,10 @@ namespace Metroidvania.Network
             {
                 shownAim = Mathf.LerpAngle(shownAim, aim.Value, 1f - Mathf.Exp(-AimSmoothing * Time.deltaTime));
                 enemy.ShowAim(shownAim);
+                enemy.ShowStunned(stunned.Value);
                 return;
             }
+            stunned.Value = enemy.IsStunned;
             state.Value = (byte)enemy.CurrentState; // only sent when it changes
             facing.Value = (sbyte)enemy.Facing;
             if (Mathf.Abs(Mathf.DeltaAngle(aim.Value, enemy.AimAngle)) >= AimStep)

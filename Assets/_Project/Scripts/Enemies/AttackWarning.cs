@@ -18,7 +18,7 @@ namespace Metroidvania.Enemies
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
-        [Tooltip("Shown only during the warning.")]
+        [Tooltip("Shown only during the warning. Empty if the enemy already shows its own glow (the Walker).")]
         [SerializeField] GameObject glow;
         [Tooltip("Parts that turn orange during the warning (scan beam, barrel). Don't also list them in HitFlash.")]
         [SerializeField] Renderer[] tinted;

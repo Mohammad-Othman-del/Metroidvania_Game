@@ -86,7 +86,7 @@ namespace Metroidvania.Abilities
         void HitEnemy(Hurtbox hurtbox, Vector3 point)
         {
             if (!visualOnly)
-                DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true));
+                DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true, stuns: true));
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null)
                 feedback.PlayImpact(point, -direction, impactColor, 8);
@@ -129,7 +129,7 @@ namespace Metroidvania.Abilities
                 if (fists != null)
                     fists.ReceiveSurge(); // Charged Fists: the partner's gauntlets, never damage
                 else
-                    DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true));
+                    DamageSystem.Apply(hurtbox, new DamageInfo(damage, new Vector2(direction.x, 0f), 3f, Team.Players, owner, ranged: true, stuns: true));
             }
 
             CombatFeedback feedback = CombatFeedback.Instance;

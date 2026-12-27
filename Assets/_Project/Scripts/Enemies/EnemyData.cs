@@ -34,7 +34,7 @@ namespace Metroidvania.Enemies
         public int MaxHealth => maxHealth;
         public float PatrolSpeed => patrolSpeed;
         public float ChaseSpeed => chaseSpeed;
-        public float TelegraphTime => telegraphTime;
+        public float TelegraphTime => Mathf.Max(telegraphTime, AttackWarning.MinSeconds); // never shorter than the GDD's 0.4 s
         public float RecoverTime => recoverTime;
         public int AttackDamage => attackDamage;
         public float AttackKnockback => attackKnockback;

@@ -32,3 +32,10 @@ MonoBehaviour:
   dodgeDuration: 0.22
   dodgeCooldown: 0.5
   airDodges: 1
+  dodgeInvulnerableStart: 0
+  dodgeInvulnerableTime: 0.2
+  hurtStunTime: 0.22
+  heavyHurtStunTime: 0.6
+  wallJumpWindup: 0
+  hurtKnockback: 6
+  hurtPopUp: 6

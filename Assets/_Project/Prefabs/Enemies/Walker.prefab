@@ -231,8 +231,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b8cea4c0b6d649cd39390cce9f0f5755, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  patrolSpeed: 2
-  chaseSpeed: 3.2
+  data: {fileID: 11400000, guid: a3168515c71a4abf8a1c1a0b660e9f72, type: 2}
   acceleration: 30
   gravity: 40
   maxFallSpeed: 25
@@ -245,12 +244,8 @@ MonoBehaviour:
   loseRange: 10
   reactionTime: 0.3
   attackRange: 1.5
-  telegraphTime: 0.5
   attackActiveTime: 0.15
   attackLunge: 5
-  recoverTime: 0.6
-  attackDamage: 1
-  attackKnockback: 7
   staggerTime: 0.25
   hitPopUp: 3
   respawnDelay: 3

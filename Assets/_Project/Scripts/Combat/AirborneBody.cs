@@ -105,6 +105,14 @@ namespace Metroidvania.Combat
         public bool IsBusy => State != AirState.None;
 
         public bool CanBeLaunched => canBeLaunched;
+
+        /// <summary>Set from the enemy's data when it appears.</summary>
+        public void SetLaunchRules(bool launchable, bool flies)
+        {
+            canBeLaunched = launchable;
+            flying = flies;
+        }
+
         public bool IsFlying => flying;
 
         /// <summary>This client is showing its own prediction instead of the host's position.</summary>

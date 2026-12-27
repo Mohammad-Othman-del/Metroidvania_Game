@@ -119,6 +119,8 @@ namespace Metroidvania.Abilities
             startedAt = Time.time;
             if (model != null)
                 model.PlayMove("ChargedFists", Player.Facing);
+            if (target != null)
+                target.BeginReceive(transform.position); // Forge holds his fists out on the same frame
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null && transferClip != null)
                 feedback.PlaySfx(transferClip, 0.7f, 1.2f);

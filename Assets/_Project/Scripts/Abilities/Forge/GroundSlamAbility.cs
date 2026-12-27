@@ -19,6 +19,8 @@ namespace Metroidvania.Abilities
         [SerializeField, Min(1f)] float plungeSpeed = 30f;
         [Tooltip("Seconds planted after landing before Forge can move again.")]
         [SerializeField, Min(0f)] float recovery = 0.3f;
+        [Tooltip("Seconds between touching down and the impact: the fists reach the floor a moment after the feet.")]
+        [SerializeField, Min(0f)] float impactDelay = 0.05f;
 
         [Header("Impact")]
         [Tooltip("Hitbox around Forge's feet, switched on at the moment of impact.")]
@@ -58,7 +60,7 @@ namespace Metroidvania.Abilities
 
         public override bool WantsActivation(in PlayerInputFrame input) => input.AbilityPressed && Player.CanStartSlam;
 
-        public override void Activate(in PlayerInputFrame input) => Player.EnterSlam(windup, plungeSpeed, recovery);
+        public override void Activate(in PlayerInputFrame input) => Player.EnterSlam(windup, plungeSpeed, recovery, impactDelay);
 
         void OnImpact()
         {

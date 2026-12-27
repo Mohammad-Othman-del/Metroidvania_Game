@@ -35,7 +35,7 @@ namespace Metroidvania.Combat
     /// - Up + Heavy on the ground is the launcher, in place of the next attack (not during a finisher).
     /// - The combo resets <see cref="CombatTuning.comboResetDelay"/> after recovery ends.
     /// - In the air: air lights that hit hold the attacker up (at most <see cref="CombatTuning.maxAirFloats"/>
-    ///   holds before landing); the air finisher stops further attacks until landing; landing during an
+    ///   holds before landing), through the wind-up of the air finisher or slam that follows; the air finisher stops further attacks until landing; landing during an
     ///   air attack ends it; the air slam lasts until landing, then recovers.
     /// Being hurt, downed, killed, dodging or changing room calls <see cref="Reset"/>.
     /// </summary>
@@ -245,6 +245,9 @@ namespace Metroidvania.Combat
             if (attack.kind == AttackKind.AirHold && !floatUsedThisAttack && IsHolding && AttackTime >= recoveryStart)
                 IsHolding = false;
 
+            if (attack.kind is AttackKind.AirKnockAway or AttackKind.AirSlam && AttackTime >= attack.startup)
+                IsHolding = false; // the finisher or the slam strikes: both fall
+
             if (stored.HasValue)
             {
                 if (Resolve(stored.Value, grounded, out ComboStep next, out bool continues))
@@ -331,8 +334,10 @@ namespace Metroidvania.Combat
             attackEnd = attack.TotalTime;
             nextOpensAt = attack.NextOpensAt(tuning);
 
-            if (attack.kind != AttackKind.AirHold)
-                IsHolding = false;         // the air finisher and the slam: both fall
+            // The air finisher and the slam end the hold, but only once their wind-up is over (see TickAttack): otherwise
+            // attacker and enemy would be on the ground before a long wind-up is done.
+            if (attack.kind is not (AttackKind.AirHold or AttackKind.AirKnockAway or AttackKind.AirSlam))
+                IsHolding = false;
             if (attack.kind == AttackKind.AirKnockAway)
                 AirAttacksLocked = true;   // no more attacks until landing
 

@@ -349,6 +349,25 @@ namespace Metroidvania.Tests
             Assert.IsFalse(runner.IsHolding, "a miss ends the hold");
         }
 
+        [TestCase("Forge", "L")]
+        [TestCase("Forge", "H")]
+        [TestCase("Spark", "L")]
+        [TestCase("Spark", "H")]
+        public void TheHoldLastsThroughTheWindUpOfTheAirEnder(string character, string ender)
+        {
+            ComboRunner runner = NewRunner(character);
+            Play(runner, "L L L", grounded: false, _ =>
+            {
+                WaitForActive(runner, false);
+                Assert.IsTrue(runner.OnAirHoldHit());
+            });
+            Play(runner, ender, grounded: false);
+            Assert.AreEqual(ComboPhase.Startup, runner.Phase);
+            Assert.IsTrue(runner.IsHolding, "still held up while winding up");
+            WaitForActive(runner, false);
+            Assert.IsFalse(runner.IsHolding, "both fall once it strikes");
+        }
+
         [TestCase("Forge")]
         [TestCase("Spark")]
         public void AirFinisherBlocksAttacksUntilLanding(string character)

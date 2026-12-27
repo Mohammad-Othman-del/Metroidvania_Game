@@ -76,6 +76,7 @@ namespace Metroidvania.Player
         float slamWindup = 0.12f;
         float slamSpeed = 30f;
         float slamRecovery = 0.3f;
+        float slamImpactDelay;
         bool slamPlunging;           // invulnerable while diving down
         bool airDashAvailable = true; // one Air Dash per airtime; refreshed on landing or grabbing a wall
         int airDashDirection = 1;
@@ -479,19 +480,22 @@ namespace Metroidvania.Player
         public bool CanStartSlam =>
             stateMachine != null && !HandsBusy && !motor.IsGrounded && (State == PlayerStateId.Jump || State == PlayerStateId.Fall);
 
-        /// <summary>Starts a Ground Slam: hang for <paramref name="windup"/>, then dive at <paramref name="speed"/>.</summary>
-        public void EnterSlam(float windup, float speed, float recovery)
+        /// <summary>Starts a Ground Slam: hang for <paramref name="windup"/>, then dive at <paramref name="speed"/>.
+        /// The impact comes <paramref name="impactDelay"/> s after touching down (when the fists reach the floor).</summary>
+        public void EnterSlam(float windup, float speed, float recovery, float impactDelay = 0f)
         {
             if (!CanStartSlam)
                 return;
             slamWindup = windup;
             slamSpeed = speed;
             slamRecovery = recovery;
+            slamImpactDelay = impactDelay;
             stateMachine.ChangeState(PlayerStateId.Slam);
         }
 
         internal float SlamWindup => slamWindup;
         internal float SlamRecovery => slamRecovery;
+        internal float SlamImpactDelay => slamImpactDelay;
 
         internal void SetSlamPlunging(bool plunging) => slamPlunging = plunging;
 

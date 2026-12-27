@@ -14,13 +14,18 @@ namespace Metroidvania.EditorTools
     /// for the 3D model in Art/Characters/Spark_v3. The model goes under the prefab's Visual child, so every gameplay
     /// component (movement, abilities, health, network) stays as it is. It also builds the clip controller from the
     /// FBX, adds the animation link and the clip effects, and sets the timings the clips need (Spark_timing_table.md).
-    /// Safe to run again, e.g. after the FBX is re-exported. The same steps will work for Forge's model.
+    /// Safe to run again, e.g. after the FBX is re-exported.
+    /// Apply Forge Model does the same for Forge.prefab with Art/Characters/Forge (Forge_timing_table.md), and gives his combos
+    /// one attack per step.
     /// </summary>
     public static class CharacterModelSetup
     {
         const string SparkPrefabPath = "Assets/_Project/Prefabs/Player/Spark.prefab";
         const string SparkModelPath = "Assets/_Project/Art/Characters/Spark_v3/Spark_v3.fbx";
         const string SparkControllerPath = "Assets/_Project/Art/Characters/Spark_v3/Spark_Clips.controller";
+        const string ForgePrefabPath = "Assets/_Project/Prefabs/Player/Forge.prefab";
+        const string ForgeModelPath = "Assets/_Project/Art/Characters/Forge/Forge.fbx";
+        const string ForgeControllerPath = "Assets/_Project/Art/Characters/Forge/Forge_Clips.controller"; // the one Tools > Forge builds too
         const string TrailMaterialPath = "Assets/_Project/Art/Materials/Placeholder/M_DashTrail.mat";
         const string ModelName = "Model";
 
@@ -29,28 +34,50 @@ namespace Metroidvania.EditorTools
         const float SparkHeight = 1.9f;
         const float SparkRadius = 0.4f;
 
+        // Forge is 2.20 m tall, like the capsule he had, so he still fits everywhere he did.
+        const float ForgeHeight = 2.2f;
+        const float ForgeRadius = 0.5f;
+
         // Clips that loop (the package's clip tool sets the same ones).
-        static readonly string[] LoopingClips =
+        static readonly string[] SparkLoopingClips =
         {
             "Idle", "Idle_Empty", "Run", "Run_Empty", "Jump_Fall", "WallCling_Loop", "WallCling_Empty", "CutThrough_Hold",
             "PowerSurge_Hold1", "PowerSurge_Hold2", "PowerSurge_Hold3", "Downed_Loop",
             "AirSlam_H_Loop", "AirSlam_LH_Loop", "AirSlam_LLH_Loop", "AirSlam_LLLH_Loop",
         };
 
+        static readonly string[] ForgeLoopingClips =
+        {
+            "Idle", "Run", "Jump_Fall", "AirSlam_H_Loop", "AirSlam_LH_Loop", "AirSlam_LLH_Loop", "AirSlam_LLLH_Loop",
+            "ShieldBrace_Loop", "ShieldBrace_Walk", "ShieldBrace_HoldUp", "GroundSlam_Air_Loop", "HeavyThrow_Hold", "HeavyThrow_Walk",
+            "FurnaceCharge_Loop", "HeatShield_Loop", "HeatShield_Walk", "Push", "Downed_Loop",
+        };
+
         // Turns the model to face +X (right), the facing every character starts with.
         // If she runs backwards, change this to -90 and run the tool again.
-        const float SparkModelYaw = 90f;
+        const float ModelYaw = 90f;
 
         [MenuItem("Tools/Metroidvania/Art/Apply Spark Model")]
-        static void ApplySparkModel() => ApplyModel(SparkPrefabPath, SparkModelPath, SparkHeight, SparkModelYaw);
+        static void ApplySparkModel() =>
+            ApplyModel(SparkPrefabPath, SparkModelPath, SparkHeight, SparkRadius, ModelYaw, SetUpSparkAnimation, ApplySparkTimings);
 
-        static void ApplyModel(string prefabPath, string modelPath, float height, float yaw)
+        [MenuItem("Tools/Metroidvania/Art/Apply Forge Model")]
+        static void ApplyForgeModel()
         {
+            if (ApplyModel(ForgePrefabPath, ForgeModelPath, ForgeHeight, ForgeRadius, ModelYaw, SetUpForgeAnimation, ApplyForgeTimings))
+                ComboSetup.UseForgeClipAttacks();
+            AssetDatabase.SaveAssets();
+        }
+
+        static bool ApplyModel(string prefabPath, string modelPath, float height, float radius, float yaw,
+            System.Func<GameObject, GameObject, bool> setUpAnimation, System.Action<GameObject> applyTimings)
+        {
+            bool animated;
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (model == null || AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) == null)
             {
                 EditorUtility.DisplayDialog("Missing files", $"Need both {prefabPath} and {modelPath}.", "OK");
-                return;
+                return false;
             }
 
             GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
@@ -60,7 +87,7 @@ namespace Metroidvania.EditorTools
                 if (visual == null)
                 {
                     Debug.LogError($"[CharacterModelSetup] {prefabPath} has no Visual child.");
-                    return;
+                    return false;
                 }
 
                 // Replace an earlier copy of the model, if this was run before.
@@ -82,7 +109,7 @@ namespace Metroidvania.EditorTools
                     arcRenderer.enabled = false;
                 }
 
-                bool animated = SetUpAnimation(root, instance);
+                animated = setUpAnimation(root, instance);
 
                 // Hide the placeholder capsule and its nose.
                 foreach (string placeholder in new[] { "Body", "FacingIndicator" })
@@ -101,7 +128,7 @@ namespace Metroidvania.EditorTools
                 // Movement capsule, hurtbox and camera height follow the model's height.
                 var capsule = root.GetComponent<CapsuleCollider>();
                 capsule.height = height;
-                capsule.radius = SparkRadius;
+                capsule.radius = radius;
                 capsule.center = new Vector3(0f, height * 0.5f, 0f);
                 CombatSetup.SyncHurtbox(root);
                 var follow = root.GetComponent<CameraFollowTarget>();
@@ -117,7 +144,7 @@ namespace Metroidvania.EditorTools
                     CombatSetup.AddHitFlash(root, true, CombatSetup.CharacterRenderers(root));
 
                 if (animated)
-                    ApplyClipTimings(root);
+                    applyTimings(root);
 
                 PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             }
@@ -128,6 +155,7 @@ namespace Metroidvania.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[CharacterModelSetup] {prefabPath} now uses {modelPath}. Scenes using the prefab update automatically.");
+            return animated;
         }
 
         /// <summary>
@@ -135,9 +163,9 @@ namespace Metroidvania.EditorTools
         /// SparkAnimationLink on the character to feed it the real movement. Returns false if the controller
         /// asset is missing (the model then just stands in its rest pose).
         /// </summary>
-        static bool SetUpAnimation(GameObject root, GameObject model)
+        static bool SetUpSparkAnimation(GameObject root, GameObject model)
         {
-            RuntimeAnimatorController controllerAsset = BuildClipController(SparkModelPath, SparkControllerPath);
+            RuntimeAnimatorController controllerAsset = BuildClipController(SparkModelPath, SparkControllerPath, SparkLoopingClips);
             if (controllerAsset == null)
             {
                 Debug.LogWarning($"[CharacterModelSetup] No clips found in {SparkModelPath}: the model won't animate.");
@@ -182,11 +210,51 @@ namespace Metroidvania.EditorTools
             return true;
         }
 
+        /// <summary>The same for Forge: ForgeAnimator on the model, ForgeAnimationLink and ForgeEffects on the character.</summary>
+        static bool SetUpForgeAnimation(GameObject root, GameObject model)
+        {
+            RuntimeAnimatorController controllerAsset = BuildClipController(ForgeModelPath, ForgeControllerPath, ForgeLoopingClips);
+            if (controllerAsset == null)
+            {
+                Debug.LogWarning($"[CharacterModelSetup] No clips found in {ForgeModelPath}: the model won't animate.");
+                return false;
+            }
+
+            if (!model.TryGetComponent(out Animator animator))
+                animator = model.AddComponent<Animator>();
+            animator.runtimeAnimatorController = controllerAsset;
+            animator.applyRootMotion = false;
+
+            if (!model.TryGetComponent(out ForgeAnimator forgeAnimator))
+                forgeAnimator = model.AddComponent<ForgeAnimator>();
+            MovementSettings settings = root.GetComponent<PlayerController>().Settings;
+            var animatorSo = new SerializedObject(forgeAnimator);
+            if (settings != null)
+            {
+                animatorSo.FindProperty("jumpSpeed").floatValue = settings.JumpVelocity;
+                animatorSo.FindProperty("dashTime").floatValue = settings.dodgeDuration;
+            }
+            if (root.TryGetComponent(out CharacterMotor motor))
+                animatorSo.FindProperty("groundLayers").intValue = motor.FloorLayers.value; // his feet follow slopes
+            animatorSo.ApplyModifiedPropertiesWithoutUndo();
+
+            if (!root.TryGetComponent(out ForgeAnimationLink link))
+                link = root.AddComponent<ForgeAnimationLink>();
+            SetReference(link, "model", forgeAnimator);
+
+            if (!root.TryGetComponent(out ForgeEffects effects))
+                effects = root.AddComponent<ForgeEffects>();
+            SetReference(effects, "model", forgeAnimator);
+            SetReference(effects, "trailMaterial", TrailMaterial());
+            SetReference(effects, "fistGlow", root.transform.Find("FistGlow"));
+            return true;
+        }
+
         /// <summary>
-        /// One Animator state per clip in the FBX, named like the clip, no transitions (SparkAnimator does the blending),
+        /// One Animator state per clip in the FBX, named like the clip, no transitions (the character's animator script does the blending),
         /// and the looping clips set to loop. Built from this FBX only, next to it.
         /// </summary>
-        static AnimatorController BuildClipController(string fbxPath, string controllerPath)
+        static AnimatorController BuildClipController(string fbxPath, string controllerPath, string[] loopingClips)
         {
             if (AssetImporter.GetAtPath(fbxPath) is not ModelImporter importer)
                 return null;
@@ -199,7 +267,7 @@ namespace Metroidvania.EditorTools
                     changed = true;
                 }
             foreach (ModelImporterClipAnimation clip in clipSettings)
-                if (LoopingClips.Contains(clip.name) && !clip.loopTime)
+                if (loopingClips.Contains(clip.name) && !clip.loopTime)
                 {
                     clip.loopTime = true;
                     changed = true;
@@ -246,7 +314,7 @@ namespace Metroidvania.EditorTools
         /// Cut Through charge, get-up and respawn wait. New fields already default to these; this sets the ones the prefab
         /// had saved with older values.
         /// </summary>
-        static void ApplyClipTimings(GameObject root)
+        static void ApplySparkTimings(GameObject root)
         {
             var controller = root.GetComponent<PlayerController>();
             SetFloat(controller, "getUpTime", 2.0f); // the get-up clip stands him up at 2.0 s
@@ -282,6 +350,63 @@ namespace Metroidvania.EditorTools
                 SetFloat(throwing, "releaseAt", 0.38f); // the sword leaves his hand
                 SetFloat(throwing, "cancelFrom", 0.48f);
             }
+        }
+
+        /// <summary>
+        /// The timings Forge's clips are made for (Forge_timing_table.md), and his placeholder visuals: the shield block goes
+        /// (his forearms are the shield now), the heat shell and charge trail turn pale, since orange is only for enemy attacks.
+        /// How fast he runs, carries and charges is left as it is.
+        /// </summary>
+        static void ApplyForgeTimings(GameObject root)
+        {
+            var controller = root.GetComponent<PlayerController>();
+            SetFloat(controller, "getUpTime", 2.35f);
+
+            MovementSettings settings = controller.Settings;
+            if (settings != null && AssetDatabase.Contains(settings))
+            {
+                SetFloat(settings, "hurtStunTime", 0.22f);
+                SetFloat(settings, "heavyHurtStunTime", 0.6f);
+                EditorUtility.SetDirty(settings);
+            }
+
+            if (root.TryGetComponent(out PlayerLife life))
+                SetFloat(life, "respawnDelay", 1.7f); // dying from lying down takes 1.6 s
+            if (root.TryGetComponent(out GroundSlamAbility slam))
+            {
+                SetFloat(slam, "windup", 0.37f);
+                SetFloat(slam, "recovery", 0.95f);
+            }
+            if (root.TryGetComponent(out FurnaceChargeAbility charge))
+                SetFloat(charge, "windup", 0.53f);
+            if (root.TryGetComponent(out ShieldBraceAbility brace))
+            {
+                SetFloat(brace, "blockPushback", 5.5f); // slides him back about 0.25 m
+                SetReference(brace, "shieldVisual", null);
+            }
+            Transform shield = root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "ShieldVisual");
+            if (shield != null)
+                shield.gameObject.SetActive(false);
+
+            Transform aura = root.transform.Find("HeatAura");
+            if (aura != null && aura.TryGetComponent(out Renderer auraRenderer) && auraRenderer.sharedMaterial != null)
+            {
+                auraRenderer.sharedMaterial.SetColor("_BaseColor", new Color(0.95f, 0.97f, 1f, 0.22f));
+                EditorUtility.SetDirty(auraRenderer.sharedMaterial);
+            }
+            Transform trailTransform = root.transform.Find("ChargeTrail");
+            if (trailTransform != null && trailTransform.TryGetComponent(out TrailRenderer trail))
+            {
+                trail.startColor = new Color(0.92f, 0.95f, 0.97f, 0.6f);
+                trail.endColor = new Color(0.92f, 0.95f, 0.97f, 0f);
+            }
+        }
+
+        static void SetReference(Object target, string property, Object value)
+        {
+            var so = new SerializedObject(target);
+            so.FindProperty(property).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void SetFloat(Object target, string property, float value)

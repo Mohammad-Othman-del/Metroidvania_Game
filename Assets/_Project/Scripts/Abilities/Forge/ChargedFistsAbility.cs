@@ -62,6 +62,12 @@ namespace Metroidvania.Abilities
                 Charge();
         }
 
+        /// <summary>Spark, standing at this position, starts sending current into the gauntlets (on every machine): the pose for it.</summary>
+        public event Action<Vector3> ReceiveStarted;
+
+        /// <summary>Spark began the Charged Fists move with this Forge. Only for show; the charge itself comes with ReceiveSurge.</summary>
+        public void BeginReceive(Vector3 from) => ReceiveStarted?.Invoke(from);
+
         /// <summary>Charge the gauntlets here (also the debug panel's test button).</summary>
         public void Charge()
         {

@@ -467,5 +467,172 @@ namespace Metroidvania.Tests
             Think(brain, 0.125f, members, PlayerAt(Forge, 0f));
             Assert.IsFalse(brain.Turns.Holds(holder));
         }
+
+        [Test]
+        public void SquadKilledDown_SurvivorsMayNotAttackForAMoment()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 1f), Member(11, SquadRole.Front, 2f), Member(12, SquadRole.Front, 3f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            SquadMemberView dead = members[2];
+            dead.Alive = false;
+            members[2] = dead;
+            Think(brain, 1f, members, PlayerAt(Forge, 0f));
+            Assert.AreEqual(-1, brain.Orders[0].Squad);
+            Assert.IsTrue(brain.Orders[0].Hesitate);
+            Assert.IsFalse(brain.RequestTurn(10, 1.1f, out _));
+            Think(brain, 1f + tuning.breakHesitation + 0.05f, members, PlayerAt(Forge, 0f));
+            Assert.IsFalse(brain.Orders[0].Hesitate);
+            Assert.IsTrue(brain.RequestTurn(10, 1.7f, out _), "After the pause it fights on its own again, as before.");
+        }
+
+        // ------------------------------------------------------------------ positions and spacing
+
+        static int IndexOf(List<SquadMemberView> members, int id) => members.FindIndex(m => m.Id == id);
+
+        [Test]
+        public void Fronts_OneGoesIn_TheOthersWaitOnTheirOwnSide_FarEnoughApart()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView>
+            {
+                Member(10, SquadRole.Front, 2f), Member(11, SquadRole.Front, 3f), Member(12, SquadRole.Front, 4f), Member(13, SquadRole.Front, -2.5f),
+            };
+            for (float t = 0f; t < 6f; t += 0.125f)
+            {
+                Think(brain, t, members, PlayerAt(Forge, 0f));
+                int goers = 0;
+                var spots = new List<float>();
+                for (int i = 0; i < members.Count; i++)
+                {
+                    SquadOrder order = brain.Orders[i];
+                    if (order.MayAttack)
+                    {
+                        goers++;
+                        Assert.IsFalse(order.HasGoal, "The one going in walks at the player with its own code.");
+                        continue;
+                    }
+                    Assert.IsTrue(order.HasGoal);
+                    Assert.AreEqual(Mathf.Sign(members[i].Position.x), Mathf.Sign(order.GoalX), "Waits on its own side: never walks through the player.");
+                    Assert.That(Mathf.Abs(order.GoalX), Is.GreaterThanOrEqualTo(tuning.frontWaitDistance - tuning.swayDistance - 1e-3f));
+                    spots.Add(order.GoalX);
+                }
+                Assert.AreEqual(1, goers, "Exactly one front goes in.");
+                for (int a = 0; a < spots.Count; a++)
+                    for (int b = a + 1; b < spots.Count; b++)
+                        Assert.That(Mathf.Abs(spots[a] - spots[b]), Is.GreaterThanOrEqualTo(tuning.frontSpacing - 1e-3f), $"at {t:0.00}s");
+            }
+        }
+
+        [Test]
+        public void Fronts_WaitingOnesKeepSwaying()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 2f), Member(11, SquadRole.Front, 5f), Member(12, SquadRole.Front, 6f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            int waiting = brain.Orders[1].MayAttack ? 2 : 1;
+            float first = brain.Orders[waiting].GoalX;
+            Think(brain, 1.2f, members, PlayerAt(Forge, 0f));
+            Assert.AreNotEqual(first, brain.Orders[waiting].GoalX, "Waiting enemies move a little, they don't stand frozen.");
+        }
+
+        [Test]
+        public void Fronts_AfterAttackingItGoesToTheBackOfTheLine()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 1.5f), Member(11, SquadRole.Front, 2.5f), Member(12, SquadRole.Front, -3f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            int first = brain.Orders.Count > 0 && brain.Orders[0].MayAttack ? 10 : -1;
+            Assert.AreEqual(10, first, "The nearest goes first.");
+            Assert.IsTrue(brain.RequestTurn(10, 0f, out _));
+            brain.ReleaseTurn(10, 1.5f); // attacked and recovered
+            Think(brain, 1.6f, members, PlayerAt(Forge, 0f));
+            Assert.IsFalse(brain.Orders[0].MayAttack, "The one that just attacked waits its turn.");
+        }
+
+        [Test]
+        public void Fronts_BelowHalfHealth_DontGoIn_AndStepBackBehindAnother()
+        {
+            var brain = new SquadBrain(tuning);
+            SquadMemberView hurt = Member(10, SquadRole.Front, 1.5f);
+            hurt.HealthShare = 0.25f;
+            var members = new List<SquadMemberView> { hurt, Member(11, SquadRole.Front, 3f), Member(12, SquadRole.Front, 4f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            Assert.IsFalse(brain.Orders[0].MayAttack, "The hurt one gives up its turn.");
+            int waitingHealthy = brain.Orders[1].MayAttack ? 2 : 1;
+            Assert.That(brain.Orders[0].GoalX, Is.GreaterThan(brain.Orders[waitingHealthy].GoalX), "It steps back behind another front.");
+        }
+
+        [TestCase(true, 6f, 9f)]
+        [TestCase(false, 4f, 6f)]
+        public void Ranged_KeepsItsDistance_WithAndWithoutAFront(bool withFront, float near, float far)
+        {
+            var brain = new SquadBrain(tuning);
+            SquadRole other = withFront ? SquadRole.Front : SquadRole.Turret;
+            var members = new List<SquadMemberView>
+            {
+                Member(10, other, 1.5f, y: withFront ? 0f : 5f), Member(11, other, -2f, y: withFront ? 0f : 5f), Member(20, SquadRole.Ranged, 2f),
+            };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            SquadOrder gunner = brain.Orders[2];
+            Assert.IsTrue(gunner.HasGoal);
+            Assert.That(gunner.GoalX, Is.InRange(near - tuning.swayDistance, far + tuning.swayDistance), "Too close: it backs away, on its own side.");
+            members[2] = Member(20, SquadRole.Ranged, 14f);
+            Think(brain, 0.125f, members, PlayerAt(Forge, 0f));
+            Assert.That(brain.Orders[2].GoalX, Is.InRange(near - tuning.swayDistance, far + tuning.swayDistance), "Too far: it comes closer.");
+        }
+
+        [Test]
+        public void Flyer_HoversAwayFromTheFront_AndDivesOnlyAtAnOpening()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView>
+            {
+                Member(10, SquadRole.Front, 1.5f), Member(11, SquadRole.Front, 4f), Member(30, SquadRole.Flyer, 1f, y: 2.4f),
+            };
+            SquadPlayerView forge = PlayerAt(Forge, 0f);
+            Think(brain, 0f, members, forge);
+            Assert.AreEqual(-1, brain.Orders[2].HoverSide, "The front goes in from the right: the flyer hovers on the left.");
+            Assert.IsFalse(brain.Orders[2].MayAttack);
+
+            forge.SinceDash = 0.1f; // dashed a moment ago: too soon for anybody to react
+            Think(brain, 0.125f, members, forge);
+            Assert.IsFalse(brain.Orders[2].MayAttack);
+            forge.SinceDash = 0.4f;
+            Think(brain, 0.25f, members, forge);
+            Assert.IsTrue(brain.Orders[2].MayAttack, "Just dashed: that's the opening.");
+
+            forge.SinceDash = 100f;
+            forge.Attacking = true;
+            forge.AttackTime = 0.3f;
+            forge.Facing = 1; // swinging at the front on the right
+            Think(brain, 0.375f, members, forge);
+            Assert.IsTrue(brain.Orders[2].MayAttack, "Attacking someone else: that's an opening too.");
+        }
+
+        [Test]
+        public void Trapper_WaitsBehindThePlayer_WhereTheFrontPushesThem()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView>
+            {
+                Member(10, SquadRole.Front, 1.5f), Member(11, SquadRole.Front, 4f), Member(40, SquadRole.Trapper, 0f, y: 5f),
+            };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            Assert.IsTrue(brain.Orders[2].HasGoal);
+            Assert.That(brain.Orders[2].GoalX, Is.InRange(-tuning.trapperFar, -tuning.trapperNear), "The front comes from the right, so the claw waits on the left.");
+        }
+
+        [Test]
+        public void Charger_OnlyChargesWhenNoFriendIsInItsLane()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 3f), Member(11, SquadRole.Front, -3f), Member(50, SquadRole.Charger, 8f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            Assert.IsFalse(brain.Orders[2].MayAttack, "A front stands between it and the player.");
+            members[0] = Member(10, SquadRole.Front, -5f);
+            Think(brain, 0.125f, members, PlayerAt(Forge, 0f));
+            Assert.IsTrue(brain.Orders[2].MayAttack);
+        }
     }
 }

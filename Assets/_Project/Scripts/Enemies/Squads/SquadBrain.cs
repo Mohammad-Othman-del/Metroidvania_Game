@@ -49,11 +49,13 @@ namespace Metroidvania.Enemies.Squads
             random = new System.Random(seed);
             Forming = new SquadForming(tuning);
             Turns = new AttackTurns(tuning);
+            Positions = new SquadPositions(tuning);
             byId = (a, b) => members[a].Id.CompareTo(members[b].Id);
         }
 
         public SquadForming Forming { get; }
         public AttackTurns Turns { get; }
+        public SquadPositions Positions { get; }
         public SquadTuning Tuning => tuning;
         public float Now { get; private set; }
 
@@ -92,15 +94,17 @@ namespace Metroidvania.Enemies.Squads
             {
                 SquadOrder order = SquadOrder.Alone;
                 order.Squad = Forming.SquadOf(i);
-                order.Hesitate = order.Squad > 0 && Forming.IsHesitating(members[i].Id, now);
+                order.Hesitate = Forming.IsHesitating(members[i].Id, now); // also after its squad broke
                 orders.Add(order);
             }
 
             PassOnAlerts(now);
 
             knows.Clear();
+            Positions.BeginTick();
             foreach (int id in Forming.Squads)
                 PlanSquad(id, now);
+            Positions.EndTick();
 
             lastTarget.Clear();
             for (int i = 0; i < members.Count; i++)
@@ -242,6 +246,8 @@ namespace Metroidvania.Enemies.Squads
                 order.Target = targets[m];
                 orders[m] = order;
             }
+
+            Positions.Plan(now, squadId, members, squad, players, orders, Turns);
         }
 
         static long Key(int squadId, int playerId) => ((long)squadId << 32) | (uint)playerId;
@@ -256,12 +262,17 @@ namespace Metroidvania.Enemies.Squads
         {
             refusal = AttackTurns.Refusal.None;
             int i = IndexOfMember(enemyId);
-            if (i < 0 || orders[i].Squad < 0)
+            if (i < 0)
                 return true;
             SquadOrder order = orders[i];
-            if (Turns.Holds(enemyId))
+            if (order.Hesitate)
+            {
+                refusal = AttackTurns.Refusal.NotAllowed; // just killed down below a squad: a moment's pause
+                return false;
+            }
+            if (order.Squad < 0 || Turns.Holds(enemyId))
                 return true;
-            if (order.Hesitate || !order.MayAttack)
+            if (!order.MayAttack)
             {
                 refusal = AttackTurns.Refusal.NotAllowed;
                 return false;
@@ -277,6 +288,7 @@ namespace Metroidvania.Enemies.Squads
             if (!Turns.Request(enemyId, SquadRoles.KindOf(m.Role), target, now, from, until, out refusal))
                 return false;
             Log(SquadLogEntry.Type.TurnGiven, order.Squad, enemyId, player.Id, 0);
+            Positions.NoteAttack(enemyId, now);
             return true;
         }
 

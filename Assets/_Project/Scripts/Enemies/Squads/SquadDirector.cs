@@ -44,7 +44,7 @@ namespace Metroidvania.Enemies.Squads
             public readonly float[] Times = new float[Samples];
             public int Head, Count;
             public Vector2 Velocity;
-            public float AirTime, HealTime, LastDashEnd = -100f;
+            public float AirTime, HealTime, AttackTime, LastDashEnd = -100f;
             public bool WasDashing;
         }
 
@@ -215,6 +215,7 @@ namespace Metroidvania.Enemies.Squads
                 Reviving = !down && IsReviving(track),
                 Dashing = IsDashing(state),
                 Attacking = state == PlayerStateId.Attack,
+                AttackTime = track.AttackTime,
                 AirTime = track.AirTime,
                 HealTime = track.HealTime,
                 SinceDash = Time.time - track.LastDashEnd,
@@ -311,6 +312,7 @@ namespace Metroidvania.Enemies.Squads
             PlayerStateId state = track.Controller.ObservedState;
             track.AirTime = IsGrounded(state) ? 0f : track.AirTime + Time.deltaTime;
             track.HealTime = state == PlayerStateId.Heal ? track.HealTime + Time.deltaTime : 0f;
+            track.AttackTime = state == PlayerStateId.Attack ? track.AttackTime + Time.deltaTime : 0f;
             bool dashing = IsDashing(state);
             if (track.WasDashing && !dashing)
                 track.LastDashEnd = now;

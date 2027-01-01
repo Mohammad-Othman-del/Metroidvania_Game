@@ -46,6 +46,8 @@ namespace Metroidvania.Enemies.Squads
         public bool Reviving;
         public bool Dashing;
         public bool Attacking;
+        /// <summary>Seconds attacking so far (0 = not attacking).</summary>
+        public float AttackTime;
         /// <summary>Seconds in the air so far (0 on the ground).</summary>
         public float AirTime;
         /// <summary>Seconds standing still healing so far (0 = not healing).</summary>

@@ -39,8 +39,16 @@ namespace Metroidvania.Enemies.Squads
 
         public bool HoldsTurn => SquadDirector.Instance != null && SquadDirector.Instance.Brain.Turns.Holds(Id);
 
-        /// <summary>In a squad: it stands still and doesn't start attacks (just killed down, or told to wait).</summary>
-        public bool Hesitating => InSquad && order.Hesitate;
+        /// <summary>Its squad was just killed down below 3: it stands still and doesn't start attacks for a moment.</summary>
+        public bool Hesitating => order.Hesitate;
+
+        /// <summary>In a squad: it should stand near <see cref="GoalX"/> rather than walk at its target (or stand still while hesitating).</summary>
+        public bool HasPlace => order.Hesitate || (InSquad && order.HasGoal);
+
+        public float GoalX => order.Hesitate ? transform.position.x : order.GoalX;
+
+        /// <summary>Flyers: the side of the player the squad wants it on (-1 left, 1 right), 0 = its own choice.</summary>
+        public int HoverSide => InSquad ? order.HoverSide : 0;
 
         void Awake()
         {
@@ -83,6 +91,8 @@ namespace Metroidvania.Enemies.Squads
         /// </summary>
         public bool AskForTurn()
         {
+            if (order.Hesitate)
+                return false; // its squad was just killed down: a moment's pause
             if (!InSquad || SquadDirector.Instance == null)
                 return true;
             return SquadDirector.Instance.RequestTurn(this);

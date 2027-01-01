@@ -92,6 +92,8 @@ namespace Metroidvania.Enemies
                 case State.Patrol:
                     return facing * data.PatrolSpeed;
                 case State.Chase:
+                    if (Squad != null && Squad.HasPlace)
+                        return SquadSpeed();
                     // Wait at the ledge instead of following the player off it.
                     return WallAhead() || LedgeAhead() ? 0f : facing * data.ChaseSpeed;
                 default:
@@ -99,15 +101,36 @@ namespace Metroidvania.Enemies
             }
         }
 
-        protected bool WallAhead() => motor.WallDirection == facing;
+        /// <summary>
+        /// In a squad: walks to the spot its squad gave it. It keeps facing the player (its own code turns it), so it can back away;
+        /// the wall and ledge checks look the way it walks, not the way it faces.
+        /// </summary>
+        float SquadSpeed()
+        {
+            float dx = Squad.GoalX - transform.position.x;
+            if (Squad.Hesitating || Mathf.Abs(dx) < 0.15f)
+                return 0f;
+            int direction = dx > 0f ? 1 : -1;
+            if (WallAhead(direction) || LedgeAhead(direction))
+                return 0f; // against a wall or at a ledge: it stays and fights from there
+            float speed = direction == facing ? data.ChaseSpeed : data.PatrolSpeed; // backs away slower than it walks in
+            return direction * Mathf.Min(speed, Mathf.Abs(dx) * 4f); // eases in near the spot
+        }
+
+        protected bool WallAhead() => WallAhead(facing);
+
+        protected bool WallAhead(int direction) => motor.WallDirection == direction;
 
         /// <summary>True if there is no floor just in front of its feet.</summary>
-        protected bool LedgeAhead()
+        protected bool LedgeAhead() => LedgeAhead(facing);
+
+        /// <summary>True if there is no floor just beside its feet on that side (-1 left, 1 right).</summary>
+        protected bool LedgeAhead(int direction)
         {
             if (!motor.IsGrounded)
                 return false;
             float radius = capsule != null ? capsule.radius : 0.4f;
-            Vector3 origin = transform.position + new Vector3(facing * (radius + 0.25f), 0.3f, 0f);
+            Vector3 origin = transform.position + new Vector3(direction * (radius + 0.25f), 0.3f, 0f);
             return !Physics.Raycast(origin, Vector3.down, 0.9f, floorLayers, QueryTriggerInteraction.Ignore);
         }
 

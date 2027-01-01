@@ -64,8 +64,7 @@ namespace Metroidvania.EditorTools
         [MenuItem("Tools/Metroidvania/Art/Apply Forge Model")]
         static void ApplyForgeModel()
         {
-            if (ApplyModel(ForgePrefabPath, ForgeModelPath, ForgeHeight, ForgeRadius, ModelYaw, SetUpForgeAnimation, ApplyForgeTimings))
-                ComboSetup.UseForgeClipAttacks();
+            ApplyModel(ForgePrefabPath, ForgeModelPath, ForgeHeight, ForgeRadius, ModelYaw, SetUpForgeAnimation, ApplyForgeTimings);
             AssetDatabase.SaveAssets();
         }
 

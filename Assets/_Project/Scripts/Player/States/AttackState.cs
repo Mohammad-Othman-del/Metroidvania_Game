@@ -9,8 +9,8 @@ namespace Metroidvania.Player.States
     ///
     /// With combos (Forge and Spark): the character's <see cref="ComboRunner"/> decides which step plays and
     /// when the next one starts; this state plays it (hitbox, movement) and follows along as the combo
-    /// moves on. The player can turn between attacks, not during one. Recovery can be cancelled into a dodge
-    /// or jump (finishers only in the second half), which ends the combo.
+    /// moves on. The player can turn between attacks, not during one. Dodge and jump cut it short where the attack
+    /// allows (finishers only in the second half of their recovery), which ends the combo.
     ///
     /// Without combos (the test capsule): the single light attack, as before. An attack pressed during the
     /// swing is queued and starts as soon as this one finishes.
@@ -20,7 +20,6 @@ namespace Metroidvania.Player.States
         AttackDefinition attack;
         ComboStep playing;
         bool struck;
-        bool diving; // the air slam's dive has started (its _Loop clip is playing)
 
         public AttackState(PlayerController player) : base(player) { }
 
@@ -63,15 +62,11 @@ namespace Metroidvania.Player.States
         {
             Player.Combat.EndSwing();
             playing = step;
-            attack = step.attack;
+            attack = step.Attack;
             struck = false;
-            diving = false;
             Player.FaceTowards(Player.LastInput.Move.x);
             Player.Combat.BeginSwing(attack);
-            if (attack.kind == AttackKind.AirSlam)
-                Player.Combat.RequestAnimation(attack.animationClip + "_Start", attack.startup);
-            else
-                Player.Combat.RequestAnimation(attack.animationClip, attack.TotalTime);
+            Player.Combat.RequestAnimation(attack.animationClip, attack.TotalTime);
         }
 
         public override PlayerStateId? CheckTransitions(in PlayerInputFrame input)
@@ -152,26 +147,11 @@ namespace Metroidvania.Player.States
                 ? Runner.Tuning.airAttackGravityScale
                 : 1f;
 
-            if (Runner != null)
+            // Launcher hit: the rise replaces its recovery.
+            if (Runner != null && Runner.IsLauncherRising)
             {
-                // Launcher hit: the rise replaces its recovery.
-                if (Runner.IsLauncherRising)
-                {
-                    Player.LauncherRiseMovement(dt);
-                    return;
-                }
-                // Air slam: hang during the wind-up, then straight down until landing (no cancelling once it falls).
-                if (attack.kind == AttackKind.AirSlam && !Runner.SlamHasLanded && !Player.Motor.IsGrounded)
-                {
-                    bool dive = Runner.Phase != ComboPhase.Startup;
-                    if (dive && !diving)
-                    {
-                        diving = true;
-                        Player.Combat.RequestAnimation(attack.animationClip + "_Loop", 0f);
-                    }
-                    Player.AirSlamMovement(dt, dive, Runner.Tuning.airSlamSpeed);
-                    return;
-                }
+                Player.LauncherRiseMovement(dt);
+                return;
             }
 
             float moveShare = Player.Motor.IsGrounded ? attack.groundMoveMultiplier : attack.airMoveMultiplier;

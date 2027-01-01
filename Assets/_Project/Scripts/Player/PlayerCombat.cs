@@ -16,7 +16,7 @@ namespace Metroidvania.Player
         const float HitboxDepth = 2f; // generous along Z so nothing on the gameplay plane slips past
 
         [SerializeField] AttackDefinition lightAttack;
-        [Tooltip("Ground and air combos (Light/Heavy trees, launcher). Empty = only the single light attack above.")]
+        [Tooltip("Ground hits, launcher and air hits. Empty = only the single light attack above.")]
         [SerializeField] ComboDefinition combo;
         [Tooltip("Shared combo, launch and slam values (SO_CombatTuning).")]
         [SerializeField] CombatTuning tuning;
@@ -73,8 +73,8 @@ namespace Metroidvania.Player
         {
             get
             {
-                ComboStep first = combo != null ? combo.FirstStep(ComboButton.Light, air: true) : null;
-                return first != null && first.attack != null ? first.attack.hitboxCenter.x : 1f;
+                ComboStep first = combo != null ? combo.FirstAir : null;
+                return first != null && first.Attack != null ? first.Attack.hitboxCenter.x : 1f;
             }
         }
 
@@ -89,7 +89,7 @@ namespace Metroidvania.Player
         {
             AttackDefinition attack = info.Attack;
             ComboRunner runner = player != null ? player.ComboRunner : null;
-            if (attack == null || runner == null || tuning == null || runner.Current == null || runner.Current.attack != attack)
+            if (attack == null || runner == null || tuning == null || runner.Current == null || runner.Current.Attack != attack)
                 return;
 
             AirborneBody body = target.OwnerObject != null ? target.OwnerObject.GetComponent<AirborneBody>() : null;
@@ -169,9 +169,9 @@ namespace Metroidvania.Player
         public void PlayRemoteStep(int index)
         {
             ComboStep step = combo != null ? combo.At(index) : null;
-            if (step == null || step.attack == null || hitbox == null)
+            if (step == null || step.Attack == null || hitbox == null)
                 return;
-            remoteAttack = step.attack;
+            remoteAttack = step.Attack;
             remoteStrikeAt = Time.time + remoteAttack.startup;
             remoteStruck = false;
             BeginSwing(remoteAttack);

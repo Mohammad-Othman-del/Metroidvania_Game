@@ -716,10 +716,7 @@ namespace Metroidvania.Player
             }
             input = GetComponent<IInputProvider>();
             if (combat != null && combat.HasCombos)
-            {
                 comboRunner = new ComboRunner(combat.Combo, combat.Tuning);
-                comboRunner.SlamLanded += step => combat.OnAirSlamLanded(step.attack);
-            }
 
             if (settings == null)
             {
@@ -806,10 +803,8 @@ namespace Metroidvania.Player
                 // Carrying (Heavy Throw), downed or landing hard: attack presses don't count.
                 if (!HandsBusy && State != PlayerStateId.Dead && !landingHard)
                 {
-                    if (frame.AttackPressed && !LightAttacksBlocked)
-                        comboRunner.Press(ComboButton.Light, frame.UpHeld);
-                    if (frame.HeavyPressed)
-                        comboRunner.Press(ComboButton.Heavy, frame.UpHeld);
+                    if ((frame.AttackPressed && !LightAttacksBlocked) || frame.HeavyPressed)
+                        comboRunner.Press(frame.UpHeld);
                 }
                 comboRunner.Tick(dt, motor.IsGrounded);
             }

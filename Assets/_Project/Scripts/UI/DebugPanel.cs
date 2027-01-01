@@ -233,12 +233,12 @@ namespace Metroidvania.UI
         {
             Header("Combo");
             string current = combo.Current != null
-                ? $"{combo.Current.id}  ({combo.Current.attack.name}, {combo.Phase}, {combo.AttackTime:0.00}s)"
+                ? $"{combo.Current.Name}  ({combo.Current.Attack.name}, {combo.Phase}, {combo.AttackTime:0.00}s)"
                 : "none";
             GUILayout.Label($"Playing: {current}", labelStyle);
-            GUILayout.Label($"Combo so far: {(combo.ComboString.Length > 0 ? combo.ComboString : "-")}    " +
-                            $"Stored press: {(combo.StoredPress.HasValue ? combo.StoredPress.Value.ToString() : "-")}", labelStyle);
-            GUILayout.Label($"Window left: {combo.WindowLeft:0.00}s    Last completed: {(combo.LastCompleted.Length > 0 ? combo.LastCompleted : "-")}", labelStyle);
+            string stored = combo.StoredPress.HasValue ? (combo.StoredPress.Value ? "up + attack" : "attack") : "-";
+            GUILayout.Label($"Combo so far: {(combo.ComboName.Length > 0 ? combo.ComboName : "-")}    Stored press: {stored}", labelStyle);
+            GUILayout.Label($"Window left: {combo.WindowLeft:0.00}s", labelStyle);
             GUILayout.Label($"Air floats left: {combo.FloatsLeft}/{combo.Tuning.maxAirFloats}" +
                             $"{(combo.IsHolding ? "   (holding)" : "")}{(combo.AirAttacksLocked ? "   (no air attacks until landing)" : "")}", labelStyle);
         }

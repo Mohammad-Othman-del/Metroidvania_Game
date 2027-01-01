@@ -196,7 +196,7 @@ namespace Metroidvania.Network
             // A combo attack plays with its own feel (hit-stop, shake, sound) on every screen.
             AttackDefinition attack = null;
             if (step >= 0 && attackerObject != null && attackerObject.TryGetComponent(out PlayerCombat combat) && combat.Combo != null)
-                attack = combat.Combo.At(step)?.attack;
+                attack = combat.Combo.At(step)?.Attack;
             var info = new DamageInfo(amount, direction, knockback, team, attackerObject != null ? attackerObject.gameObject : null, attack,
                 shock: shock);
 

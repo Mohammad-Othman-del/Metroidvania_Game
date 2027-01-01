@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Metroidvania.Combat;
 using Metroidvania.EditorTools;
 using NUnit.Framework;
@@ -9,14 +10,13 @@ namespace Metroidvania.Tests
 {
     /// <summary>
     /// Window > General > Test Runner > EditMode > Run All.
-    /// Runs the combo rules on their own (no scene, no Play mode) with the default trees and values from
-    /// Tools > Metroidvania > Combat > Create Combo Assets, for both characters. Each press is made as early as
-    /// the rules accept it, the way a fast player would.
+    /// Runs the combo rules on their own (no scene, no Play mode) with the default combos and values from
+    /// Tools > Metroidvania > Combat > Create Combo Assets, for both characters. Each press is made the moment the previous
+    /// attack starts, the way an eager player would.
     /// </summary>
     public class ComboRunnerTests
     {
         const float Dt = 1f / 120f;
-        static readonly string[] Characters = { "Forge", "Spark" };
 
         // ------------------------------------------------------------------ helpers
 
@@ -50,11 +50,23 @@ namespace Metroidvania.Tests
             }
         }
 
-        static ComboButton ButtonOf(string token) => token == "L" ? ComboButton.Light : ComboButton.Heavy;
+        /// <summary>Ticks while <paramref name="step"/> is playing; returns how far into it the next one started.</summary>
+        static float WaitForNextStep(ComboRunner runner, ComboStep step, bool grounded)
+        {
+            float time = runner.AttackTime;
+            for (int guard = 0; runner.Current == step; guard++)
+            {
+                Assert.Less(guard, 1000, $"{step} never ended");
+                time = runner.AttackTime;
+                Step(runner, grounded);
+            }
+            return time + Dt;
+        }
 
         /// <summary>
-        /// Presses "L", "H" or "W+H" tokens in order, each as soon as it is accepted, and returns the ids of
-        /// the steps they started. <paramref name="onStart"/> runs right after each step starts (e.g. to report a hit).
+        /// Presses "A" (attack) or "U" (up + attack) tokens in order, each the moment the previous step starts, and returns
+        /// the names of the steps they started. <paramref name="onStart"/> runs right after each step starts (e.g. to report
+        /// a hit).
         /// </summary>
         static List<string> Play(ComboRunner runner, string presses, bool grounded, Action<ComboStep> onStart = null)
         {
@@ -66,19 +78,14 @@ namespace Metroidvania.Tests
             {
                 foreach (string token in presses.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    int guard = 0;
-                    while (!runner.Press(ButtonOf(token), token == "W+H"))
-                    {
-                        Step(runner, grounded);
-                        Assert.Less(++guard, 2000, $"'{token}' was never accepted");
-                    }
+                    runner.Press(token == "U");
                     int before = count;
-                    while (count == before)
+                    for (int guard = 0; count == before; guard++)
                     {
                         Step(runner, grounded);
-                        Assert.Less(++guard, 4000, $"'{token}' never started an attack (so far: {string.Join(" ", started)})");
+                        Assert.Less(guard, 4000, $"'{token}' never started an attack (so far: {string.Join(" ", started)})");
                     }
-                    started.Add(runner.Current.id);
+                    started.Add(runner.Current.Name);
                     onStart?.Invoke(runner.Current);
                 }
             }
@@ -89,145 +96,151 @@ namespace Metroidvania.Tests
             return started;
         }
 
+        static string Presses(int count) => string.Join(" ", Enumerable.Repeat("A", count));
+
         static void AssertSteps(IEnumerable<string> expected, List<string> actual) =>
             Assert.AreEqual(string.Join(" | ", expected), string.Join(" | ", actual));
 
-        // ------------------------------------------------------------------ the 9 ground combos
-
-        static IEnumerable<TestCaseData> GroundCombos()
+        /// <summary>Plays the whole air combo in the air, with every hit but the last one landing and holding.</summary>
+        static void PlayAirCombo(ComboRunner runner)
         {
-            var combos = new (string presses, string[] steps)[]
+            int hits = runner.Definition.airHits.Count;
+            Play(runner, Presses(hits), grounded: false, step =>
             {
-                ("L L L L", new[] { "L", "LL", "LLL", "LLLL" }),
-                ("L L L H", new[] { "L", "LL", "LLL", "LLLH" }),
-                ("L L H L", new[] { "L", "LL", "LLH", "LLHL" }),
-                ("L H L", new[] { "L", "LH", "LHL" }),
-                ("L H L L", new[] { "L", "LH", "LHL", "LHLL" }),
-                ("L H H", new[] { "L", "LH", "LHH" }),
-                ("H H H", new[] { "H", "HH", "HHH" }),
-                ("H H L L L", new[] { "H", "HH", "HHL", "HHLL", "HHLLL" }),
-                ("H H L L H", new[] { "H", "HH", "HHL", "HHLL", "HHLLH" }),
-            };
-            foreach (string character in Characters)
-                foreach (var c in combos)
-                    yield return new TestCaseData(character, c.presses, c.steps).SetName($"Ground {character}: {c.presses}");
+                if (step.IsLast)
+                    return;
+                WaitForActive(runner, false);
+                Assert.IsTrue(runner.OnAirHoldHit(), $"{step} holds");
+            });
         }
 
-        [TestCaseSource(nameof(GroundCombos))]
-        public void GroundCombo(string character, string presses, string[] steps)
+        // ------------------------------------------------------------------ ground combo
+
+        [TestCase("Forge", 3)]
+        [TestCase("Spark", 4)]
+        public void GroundComboPlaysEveryHitInOrder(string character, int hits)
         {
             ComboRunner runner = NewRunner(character);
-            AssertSteps(steps, Play(runner, presses, grounded: true));
-            string last = steps[^1];
-            ComboStep lastStep = runner.Definition.Find(last);
-            Assert.IsTrue(lastStep.endsCombo || lastStep.completesCombo, $"{presses} should be a complete combo");
-            Assert.AreEqual(last, runner.LastCompleted, "the combo should count as completed");
-        }
-
-        // ------------------------------------------------------------------ the 5 air combos
-
-        static IEnumerable<TestCaseData> AirCombos()
-        {
-            var combos = new (string presses, string[] steps)[]
-            {
-                ("L L L L", new[] { "Air L", "Air LL", "Air LLL", "Air LLLL" }),
-                ("L L L H", new[] { "Air L", "Air LL", "Air LLL", "Air LLLH" }),
-                ("L L H", new[] { "Air L", "Air LL", "Air LLH" }),
-                ("L H", new[] { "Air L", "Air LH" }),
-                ("H", new[] { "Air H" }),
-            };
-            foreach (string character in Characters)
-                foreach (var c in combos)
-                    yield return new TestCaseData(character, c.presses, c.steps).SetName($"Air {character}: {c.presses}");
-        }
-
-        [TestCaseSource(nameof(AirCombos))]
-        public void AirCombo(string character, string presses, string[] steps)
-        {
-            ComboRunner runner = NewRunner(character);
-            AssertSteps(steps, Play(runner, presses, grounded: false));
-            Assert.AreEqual(steps[^1], runner.LastCompleted);
-        }
-
-        // ------------------------------------------------------------------ presses that aren't part of a combo
-
-        [TestCase("Forge", "H L", new[] { "H", "L" })]
-        [TestCase("Forge", "L L H H", new[] { "L", "LL", "LLH", "H" })]
-        [TestCase("Forge", "H H L H", new[] { "H", "HH", "HHL", "H" })]
-        [TestCase("Spark", "H L", new[] { "H", "L" })]
-        [TestCase("Spark", "L L H H", new[] { "L", "LL", "LLH", "H" })]
-        [TestCase("Spark", "H H L H", new[] { "H", "HH", "HHL", "H" })]
-        public void NoneStartsANewComboAfterFullRecovery(string character, string presses, string[] steps)
-        {
-            ComboRunner runner = NewRunner(character);
-            AssertSteps(steps, Play(runner, presses, grounded: true));
-            Assert.AreEqual(steps[^1], runner.ComboString, "the last press starts a new combo");
+            Assert.AreEqual(hits, runner.Definition.groundHits.Count);
+            List<string> steps = Play(runner, Presses(hits), grounded: true);
+            AssertSteps(Enumerable.Range(1, hits).Select(i => $"Ground {i}"), steps);
+            Assert.IsTrue(runner.Current.IsLast, "the last hit is the finisher");
         }
 
         [TestCase("Forge")]
         [TestCase("Spark")]
-        public void NoneWaitsForTheWholeRecovery(string character)
+        public void PressDuringTheWindUpStartsTheNextHitAtItsOpening(string character)
         {
             ComboRunner runner = NewRunner(character);
-            Play(runner, "H", grounded: true);
-            AttackDefinition heavy = runner.Current.attack;
-            WaitForActive(runner, true);
-            Assert.IsTrue(runner.Press(ComboButton.Light, false), "a press after startup is stored");
+            Play(runner, "A", grounded: true);
+            ComboStep first = runner.Current;
+            Assert.AreEqual(ComboPhase.Startup, runner.Phase);
 
-            float time = runner.AttackTime;
-            while (runner.Current.id == "H")
-            {
-                time = runner.AttackTime;
-                Step(runner, true);
-            }
-            Assert.AreEqual("L", runner.Current.id);
-            Assert.GreaterOrEqual(time + Dt, heavy.TotalTime - 1e-4f, "H L: the L waits for H's full recovery");
+            runner.Press(false); // during the wind-up: kept, not thrown away
+            Assert.AreEqual(false, runner.StoredPress);
+            float startedAt = WaitForNextStep(runner, first, true);
+
+            Assert.AreEqual("Ground 2", runner.Current.Name);
+            Assert.That(startedAt, Is.EqualTo(first.Attack.NextOpensAt(runner.Tuning)).Within(Dt + 1e-4f),
+                "used as soon as the next hit is allowed");
+        }
+
+        [Test]
+        public void OnePressIsOneAttack()
+        {
+            ComboRunner runner = NewRunner("Spark");
+            Play(runner, "A", grounded: true);
+            runner.Press(false);
+            runner.Press(false); // two presses in one wind-up still store one
+            ComboStep first = runner.Current;
+            WaitForNextStep(runner, first, true);
+            ComboStep second = runner.Current;
+            Assert.AreEqual("Ground 2", second.Name);
+            Wait(runner, second.Attack.TotalTime + 0.05f, true);
+            Assert.IsFalse(runner.IsAttacking, "no third hit without a third press");
+        }
+
+        [Test]
+        public void LatestPressWins()
+        {
+            ComboRunner runner = NewRunner("Forge");
+            Play(runner, "A", grounded: true);
+            runner.Press(false);
+            runner.Press(true); // up + attack pressed last: the launcher replaces the next hit
+            WaitForNextStep(runner, runner.Current, true);
+            Assert.AreEqual(ComboStepKind.Launcher, runner.Current.Kind);
         }
 
         [TestCase("Forge")]
         [TestCase("Spark")]
-        public void NextAttackStartsAt40PercentOfRecovery(string character)
+        public void NewComboStartsHalfwayThroughTheLastHitsRecovery(string character)
         {
             ComboRunner runner = NewRunner(character);
-            Play(runner, "L", grounded: true);
-            AttackDefinition light = runner.Current.attack;
-            WaitForActive(runner, true);
-            runner.Press(ComboButton.Light, false);
-            float time = runner.AttackTime;
-            while (runner.Current.id == "L")
-            {
-                time = runner.AttackTime;
-                Step(runner, true);
-            }
-            float opensAt = light.NextOpensAt(runner.Tuning);
-            Assert.AreEqual("LL", runner.Current.id);
-            Assert.That(time + Dt, Is.EqualTo(opensAt).Within(Dt + 1e-4f));
-        }
+            Play(runner, Presses(runner.Definition.groundHits.Count), grounded: true);
+            ComboStep finisher = runner.Current;
+            AttackDefinition a = finisher.Attack;
+            runner.Press(false);
+            float startedAt = WaitForNextStep(runner, finisher, true);
 
-        [TestCase("Forge")]
-        [TestCase("Spark")]
-        public void FinisherPlaysItsFullRecoveryThenANewCombo(string character)
-        {
-            ComboRunner runner = NewRunner(character);
-            AssertSteps(new[] { "L", "LL", "LLL", "LLLL", "L" }, Play(runner, "L L L L L", grounded: true));
-            Assert.AreEqual("L", runner.ComboString);
+            Assert.AreEqual("Ground 1", runner.Current.Name, "after the finisher a new combo starts");
+            float halfway = a.startup + a.active + a.recovery * 0.5f;
+            Assert.That(startedAt, Is.EqualTo(halfway).Within(Dt + 1e-4f), "about halfway through the recovery");
+            Assert.Less(startedAt, a.TotalTime, "no dead time: it doesn't wait for the whole recovery");
         }
 
         // ------------------------------------------------------------------ launcher
 
         [TestCase("Forge")]
         [TestCase("Spark")]
-        public void LauncherMidComboThenAirCombo(string character)
+        public void LauncherFromIdle(string character)
         {
             ComboRunner runner = NewRunner(character);
-            AssertSteps(new[] { "L", "LL", "W+H" }, Play(runner, "L L W+H", grounded: true));
+            AssertSteps(new[] { "Launcher" }, Play(runner, "U", grounded: true));
+        }
 
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void LauncherReplacesTheNextHitOfAGroundCombo(string character)
+        {
+            ComboRunner runner = NewRunner(character);
+            Play(runner, "A", grounded: true);
+            ComboStep first = runner.Current;
+            runner.Press(true);
+            float startedAt = WaitForNextStep(runner, first, true);
+            Assert.AreEqual("Launcher", runner.Current.Name);
+            Assert.That(startedAt, Is.EqualTo(first.Attack.NextOpensAt(runner.Tuning)).Within(Dt + 1e-4f), "in place of Ground 2");
+        }
+
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void LauncherDoesntStartDuringTheLastHit(string character)
+        {
+            ComboRunner runner = NewRunner(character);
+            Play(runner, Presses(runner.Definition.groundHits.Count), grounded: true);
+            ComboStep finisher = runner.Current;
             WaitForActive(runner, true);
-            runner.OnLauncherHit();
-            Assert.IsTrue(runner.IsLauncherRising);
+            runner.Press(true);
+            float startedAt = WaitForNextStep(runner, finisher, true);
+            Assert.AreEqual("Launcher", runner.Current.Name);
+            Assert.GreaterOrEqual(startedAt, finisher.Attack.NextOpensAt(runner.Tuning) - 1e-4f,
+                "it waits like a new combo, it doesn't cut the finisher short");
+        }
 
-            // Rising: now airborne. The air tree continues from the top of the rise.
-            AssertSteps(new[] { "Air L", "Air LL", "Air LLL", "Air LLLL" }, Play(runner, "L L L L", grounded: false));
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void LauncherHitThenTheAirCombo(string character)
+        {
+            ComboRunner runner = NewRunner(character);
+            Play(runner, "A U", grounded: true, step =>
+            {
+                if (step.Kind != ComboStepKind.Launcher)
+                    return;
+                WaitForActive(runner, true);
+                runner.OnLauncherHit();
+            });
+            Assert.IsTrue(runner.IsLauncherRising);
+            int hits = runner.Definition.airHits.Count;
+            AssertSteps(Enumerable.Range(1, hits).Select(i => $"Air {i}"), Play(runner, Presses(hits), grounded: false));
         }
 
         [TestCase("Forge")]
@@ -235,7 +248,7 @@ namespace Metroidvania.Tests
         public void LauncherHitHangsAtTheTopWithoutUsingAFloat(string character)
         {
             ComboRunner runner = NewRunner(character);
-            Play(runner, "W+H", grounded: true);
+            Play(runner, "U", grounded: true);
             WaitForActive(runner, true);
             runner.OnLauncherHit();
             Assert.IsTrue(runner.IsHolding, "attacker hangs at the top so the first air hit connects");
@@ -243,68 +256,65 @@ namespace Metroidvania.Tests
 
             Wait(runner, runner.Tuning.launchRiseTime + runner.Tuning.comboResetDelay + 0.05f, false);
             Assert.IsFalse(runner.IsHolding, "nothing pressed: when the window ends, both fall");
-            Assert.AreEqual("", runner.ComboString);
+            Assert.AreEqual("", runner.ComboName);
         }
 
-        [TestCase("Forge")]
-        [TestCase("Spark")]
-        public void LauncherFromIdleAndAfterAMiss(string character)
-        {
-            ComboRunner runner = NewRunner(character);
-            AssertSteps(new[] { "W+H", "L", "LL" }, Play(runner, "W+H L L", grounded: true));
-        }
+        // ------------------------------------------------------------------ air combo
 
-        [TestCase("Forge")]
-        [TestCase("Spark")]
-        public void LauncherNotDuringAFinisher(string character)
+        [TestCase("Forge", 3)]
+        [TestCase("Spark", 4)]
+        public void AirComboAfterANormalJump(string character, int hits)
         {
             ComboRunner runner = NewRunner(character);
-            Play(runner, "L L L L", grounded: true);
-            AttackDefinition finisher = runner.Current.attack;
-            WaitForActive(runner, true);
-            runner.Press(ComboButton.Heavy, true);
-            float time = runner.AttackTime;
-            while (runner.Current.id == "LLLL")
-            {
-                time = runner.AttackTime;
-                Step(runner, true);
-            }
-            Assert.AreEqual("W+H", runner.Current.id);
-            Assert.GreaterOrEqual(time + Dt, finisher.TotalTime - 1e-4f, "the launcher waits for the finisher's full recovery");
+            Assert.AreEqual(hits, runner.Definition.airHits.Count);
+            AssertSteps(Enumerable.Range(1, hits).Select(i => $"Air {i}"), Play(runner, Presses(hits), grounded: false));
         }
 
         [Test]
-        public void UpPlusHeavyInTheAirIsTheSlam()
+        public void UpPlusAttackInTheAirIsANormalAirAttack()
         {
             ComboRunner runner = NewRunner("Forge");
-            AssertSteps(new[] { "Air H" }, Play(runner, "W+H", grounded: false));
-        }
-
-        // ------------------------------------------------------------------ timing out
-
-        [TestCase("Forge")]
-        [TestCase("Spark")]
-        public void ComboTimesOut(string character)
-        {
-            ComboRunner runner = NewRunner(character);
-            Play(runner, "L", grounded: true);
-            Wait(runner, runner.Current.attack.TotalTime + runner.Tuning.comboResetDelay + 0.05f, true);
-            Assert.AreEqual("", runner.ComboString, "the combo resets comboResetDelay after recovery");
-            AssertSteps(new[] { "L" }, Play(runner, "L", grounded: true));
+            AssertSteps(new[] { "Air 1", "Air 2" }, Play(runner, "U U", grounded: false));
         }
 
         [TestCase("Forge")]
         [TestCase("Spark")]
-        public void ComboContinuesInsideTheWindow(string character)
+        public void AirHitsHoldThenTheLastOneKnocksAway(string character)
         {
             ComboRunner runner = NewRunner(character);
-            Play(runner, "L", grounded: true);
-            Wait(runner, runner.Current.attack.TotalTime + runner.Tuning.comboResetDelay - 0.1f, true);
-            Assert.IsFalse(runner.IsAttacking);
-            AssertSteps(new[] { "LL" }, Play(runner, "L", grounded: true));
+            int hits = runner.Definition.airHits.Count;
+            Play(runner, Presses(hits - 1), grounded: false, _ =>
+            {
+                WaitForActive(runner, false);
+                Assert.IsTrue(runner.OnAirHoldHit());
+            });
+            Play(runner, "A", grounded: false);
+            ComboStep last = runner.Current;
+            Assert.IsTrue(last.IsLast);
+            Assert.AreEqual(AttackKind.AirKnockAway, last.Attack.kind, "the last air hit knocks the enemy away");
+            Assert.IsFalse(runner.OnAirHoldHit(), "and doesn't hold");
+            Assert.AreEqual(ComboPhase.Startup, runner.Phase);
+            Assert.IsTrue(runner.IsHolding, "still held up while it winds up");
+            WaitForActive(runner, false);
+            Assert.IsFalse(runner.IsHolding, "both fall once it strikes");
         }
 
-        // ------------------------------------------------------------------ air rules
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void NoAirAttacksUntilLanding(string character)
+        {
+            ComboRunner runner = NewRunner(character);
+            PlayAirCombo(runner);
+            Assert.IsTrue(runner.AirAttacksLocked);
+            Wait(runner, 2f, false); // the whole last hit
+            runner.Press(false);
+            Wait(runner, 0.5f, false);
+            Assert.IsFalse(runner.IsAttacking, "no air attacks after the last air hit until landing");
+
+            runner.OnLanded();
+            Assert.IsFalse(runner.AirAttacksLocked);
+            AssertSteps(new[] { "Ground 1" }, Play(runner, "A", grounded: true));
+        }
 
         [TestCase("Forge")]
         [TestCase("Spark")]
@@ -312,6 +322,7 @@ namespace Metroidvania.Tests
         {
             ComboRunner runner = NewRunner(character);
             int max = runner.Tuning.maxAirFloats;
+            string holding = Presses(runner.Definition.airHits.Count - 1); // every hit but the knock-away
             var holds = new List<bool>();
             void HitAndRecord(ComboStep _)
             {
@@ -319,11 +330,13 @@ namespace Metroidvania.Tests
                 holds.Add(runner.OnAirHoldHit());
             }
 
-            // Three air lights hit, then the window runs out; a new air combo uses up the rest.
-            Play(runner, "L L L", grounded: false, HitAndRecord);
-            Wait(runner, 1.5f, false);
-            Assert.IsFalse(runner.IsHolding, "when the window runs out, both fall");
-            Play(runner, "L L L", grounded: false, HitAndRecord);
+            // Air hits land, the window runs out, and new air combos use up the rest.
+            for (int round = 0; round < 3; round++)
+            {
+                Play(runner, holding, grounded: false, HitAndRecord);
+                Wait(runner, 1.5f, false);
+                Assert.IsFalse(runner.IsHolding, "when the window runs out, both fall");
+            }
 
             Assert.AreEqual(max, holds.FindAll(h => h).Count, $"at most {max} holds before landing");
             Assert.IsFalse(holds[^1], "no holds left");
@@ -334,116 +347,63 @@ namespace Metroidvania.Tests
         }
 
         [Test]
-        public void MissedAirLightKeepsFalling()
+        public void MissedAirHitKeepsFalling()
         {
-            ComboRunner runner = NewRunner("Forge");
-            Play(runner, "L", grounded: false, _ =>
+            ComboRunner runner = NewRunner("Spark");
+            Play(runner, "A", grounded: false, _ =>
             {
                 WaitForActive(runner, false);
                 Assert.IsTrue(runner.OnAirHoldHit());
             });
             Assert.IsTrue(runner.IsHolding);
-            Play(runner, "L", grounded: false); // this one misses
+            Play(runner, "A", grounded: false); // this one misses
             while (runner.Phase != ComboPhase.Recovery)
                 Step(runner, false);
             Assert.IsFalse(runner.IsHolding, "a miss ends the hold");
         }
 
-        [TestCase("Forge", "L")]
-        [TestCase("Forge", "H")]
-        [TestCase("Spark", "L")]
-        [TestCase("Spark", "H")]
-        public void TheHoldLastsThroughTheWindUpOfTheAirEnder(string character, string ender)
+        [Test]
+        public void LandingDuringAnAirHitResetsTheCombo()
+        {
+            ComboRunner runner = NewRunner("Spark");
+            Play(runner, "A A", grounded: false);
+            runner.OnLanded();
+            Assert.IsFalse(runner.IsAttacking);
+            Assert.AreEqual("", runner.ComboName);
+        }
+
+        // ------------------------------------------------------------------ timing out
+
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void ComboTimesOut(string character)
         {
             ComboRunner runner = NewRunner(character);
-            Play(runner, "L L L", grounded: false, _ =>
-            {
-                WaitForActive(runner, false);
-                Assert.IsTrue(runner.OnAirHoldHit());
-            });
-            Play(runner, ender, grounded: false);
-            Assert.AreEqual(ComboPhase.Startup, runner.Phase);
-            Assert.IsTrue(runner.IsHolding, "still held up while winding up");
-            WaitForActive(runner, false);
-            Assert.IsFalse(runner.IsHolding, "both fall once it strikes");
+            Play(runner, "A", grounded: true);
+            Wait(runner, runner.Current.Attack.TotalTime + runner.Tuning.comboResetDelay + 0.05f, true);
+            Assert.AreEqual("", runner.ComboName, "the combo resets comboResetDelay after recovery");
+            AssertSteps(new[] { "Ground 1" }, Play(runner, "A", grounded: true));
         }
 
         [TestCase("Forge")]
         [TestCase("Spark")]
-        public void AirFinisherBlocksAttacksUntilLanding(string character)
+        public void ComboContinuesInsideTheWindow(string character)
         {
             ComboRunner runner = NewRunner(character);
-            Play(runner, "L L L L", grounded: false);
-            Assert.IsTrue(runner.AirAttacksLocked);
-            Wait(runner, 2f, false); // the whole finisher (Forge's takes 1.65 s)
-            runner.Press(ComboButton.Light, false);
-            Wait(runner, 0.5f, false);
-            Assert.IsFalse(runner.IsAttacking, "no attacks after the air finisher until landing");
-
-            runner.OnLanded();
-            AssertSteps(new[] { "L" }, Play(runner, "L", grounded: true));
-        }
-
-        [Test]
-        public void LandingDuringAnAirLightResetsTheCombo()
-        {
-            ComboRunner runner = NewRunner("Spark");
-            Play(runner, "L L", grounded: false);
-            runner.OnLanded();
+            Play(runner, "A", grounded: true);
+            Wait(runner, runner.Current.Attack.TotalTime + runner.Tuning.comboResetDelay - 0.1f, true);
             Assert.IsFalse(runner.IsAttacking);
-            Assert.AreEqual("", runner.ComboString);
+            AssertSteps(new[] { "Ground 2" }, Play(runner, "A", grounded: true));
         }
 
-        [Test]
-        public void SlamLastsUntilLandingThenRecovers()
-        {
-            ComboRunner runner = NewRunner("Forge");
-            Play(runner, "H", grounded: false);
-            AttackDefinition slam = runner.Current.attack;
-            Wait(runner, 0.6f, false);
-            Assert.AreEqual(ComboPhase.Active, runner.Phase, "still diving");
-            Assert.IsFalse(runner.CanCancelRecovery);
-
-            int landings = 0;
-            runner.SlamLanded += _ => landings++;
-            runner.OnLanded();
-            runner.OnLanded(); // touching down twice still lands once
-            Assert.AreEqual(1, landings, "the landing impact plays once");
-            Assert.AreEqual(ComboPhase.Recovery, runner.Phase);
-            Wait(runner, slam.recovery + 0.05f, true);
-            Assert.IsFalse(runner.IsAttacking);
-        }
-
-        // ------------------------------------------------------------------ cancels, resets, presses
-
-        [Test]
-        public void PressesDuringStartupDontCount()
-        {
-            ComboRunner runner = NewRunner("Forge");
-            Play(runner, "L", grounded: true);
-            Assert.AreEqual(ComboPhase.Startup, runner.Phase);
-            Assert.IsFalse(runner.Press(ComboButton.Heavy, false));
-        }
-
-        [Test]
-        public void LatestPressWins()
-        {
-            ComboRunner runner = NewRunner("Forge");
-            Play(runner, "L", grounded: true);
-            WaitForActive(runner, true);
-            runner.Press(ComboButton.Light, false);
-            runner.Press(ComboButton.Heavy, false);
-            while (runner.Current.id == "L")
-                Step(runner, true);
-            Assert.AreEqual("LH", runner.Current.id);
-        }
+        // ------------------------------------------------------------------ cancels, interrupts, resets
 
         [Test]
         public void FinisherRecoveryCancelsOnlyInTheSecondHalf()
         {
             ComboRunner runner = NewRunner("Forge");
-            Play(runner, "L L L L", grounded: true);
-            AttackDefinition finisher = runner.Current.attack;
+            Play(runner, Presses(runner.Definition.groundHits.Count), grounded: true);
+            AttackDefinition finisher = runner.Current.Attack;
             float recoveryStart = finisher.startup + finisher.active;
             while (runner.AttackTime < recoveryStart + finisher.recovery * 0.25f)
                 Step(runner, true);
@@ -453,23 +413,55 @@ namespace Metroidvania.Tests
             Assert.IsTrue(runner.CanCancelRecovery, "second half");
 
             runner = NewRunner("Forge");
-            Play(runner, "L", grounded: true);
+            Play(runner, "A", grounded: true);
             while (runner.Phase != ComboPhase.Recovery)
                 Step(runner, true);
-            Assert.IsTrue(runner.CanCancelRecovery, "normal attacks: any time in recovery");
+            Assert.IsTrue(runner.CanCancelRecovery, "normal hits: any time in recovery");
+        }
+
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void AbilitiesMayInterruptInTheWindUpAndRecoveryOnly(string character)
+        {
+            ComboRunner runner = NewRunner(character);
+            Play(runner, "A", grounded: true);
+            Assert.IsTrue(runner.CanBeInterrupted, "wind-up");
+            WaitForActive(runner, true);
+            Assert.IsFalse(runner.CanBeInterrupted, "not during the swing");
+            while (runner.Phase != ComboPhase.Recovery)
+                Step(runner, true);
+            Assert.IsTrue(runner.CanBeInterrupted, "recovery");
+
+            runner = NewRunner(character);
+            Play(runner, "U", grounded: true);
+            WaitForActive(runner, true);
+            runner.OnLauncherHit();
+            Step(runner, false);
+            Assert.IsFalse(runner.CanBeInterrupted, "not during a launcher's rise");
         }
 
         [Test]
         public void ResetClearsComboAndStoredPress()
         {
             ComboRunner runner = NewRunner("Forge");
-            Play(runner, "L L", grounded: true);
-            WaitForActive(runner, true);
-            runner.Press(ComboButton.Light, false);
+            Play(runner, "A A", grounded: true);
+            runner.Press(false);
             runner.Reset();
             Assert.IsFalse(runner.IsAttacking);
             Assert.IsNull(runner.StoredPress);
-            Assert.AreEqual("", runner.ComboString);
+            Assert.AreEqual("", runner.ComboName);
+        }
+
+        // ------------------------------------------------------------------ charge
+
+        [Test]
+        public void BothFullCombosGiveTheSameCharge()
+        {
+            ComboDefinition forge = ComboSetup.BuildInMemory("Forge", out _);
+            ComboDefinition spark = ComboSetup.BuildInMemory("Spark", out _);
+            Assert.AreEqual(forge.FullGroundComboCharge, spark.FullGroundComboCharge, "a full ground combo fills both meters the same");
+            Assert.AreEqual(24, forge.FullGroundComboCharge);
+            Assert.AreEqual(forge.chargePerHit * forge.airHits.Count, spark.chargePerHit * spark.airHits.Count, "and a full air combo too");
         }
 
         // ------------------------------------------------------------------ mashing
@@ -492,13 +484,11 @@ namespace Metroidvania.Tests
                 if (!mashing)
                     return; // settling afterwards: previous/previousTime aren't tracked there
                 attacks++;
-                if (previous != null && previous.attack.kind != AttackKind.AirSlam) // a slam ends whenever it lands
+                if (previous != null)
                 {
                     // The attack that was playing ran at least to its opening before this one.
-                    AttackDefinition a = previous.attack;
-                    float opening = a.NextOpensAt(runner.Tuning);
-                    Assert.GreaterOrEqual(previousTime + Dt, opening - 1e-4f,
-                        $"{previous.id} was cut short by {step.id} at {previousTime:0.000}s");
+                    float opening = previous.Attack.NextOpensAt(runner.Tuning);
+                    Assert.GreaterOrEqual(previousTime + Dt, opening - 1e-4f, $"{previous} was cut short by {step} at {previousTime:0.000}s");
                 }
             };
 
@@ -507,8 +497,7 @@ namespace Metroidvania.Tests
             {
                 if (t >= nextPress)
                 {
-                    int r = random.Next(6);
-                    runner.Press(r < 3 ? ComboButton.Light : ComboButton.Heavy, r == 5);
+                    runner.Press(random.Next(4) == 0);
                     nextPress = t + 0.01f + (float)random.NextDouble() * 0.06f;
                 }
                 if (!grounded)
@@ -516,7 +505,7 @@ namespace Metroidvania.Tests
                     if (runner.Phase == ComboPhase.Active)
                         runner.OnAirHoldHit();
                     if (random.Next(120) == 0)
-                        runner.OnLanded(); // touches down about once a second (the air finisher waits for it)
+                        runner.OnLanded(); // touches down about once a second (the last air hit waits for it)
                 }
 
                 previous = runner.Current;
@@ -532,15 +521,13 @@ namespace Metroidvania.Tests
             mashing = false;
             Assert.Greater(attacks, 3, "mashing should produce attacks");
 
-            // Stop pressing: everything settles. A press stored at the end can still start one more attack once the
-            // current one reaches its opening (Spark's longest: a 1.75 s finisher, then a slam of up to 2.8 s if it
-            // never lands), so wait out the longest chain plus the combo window.
-            Wait(runner, 6f, grounded);
+            // Stop pressing: everything settles, even after one more stored press.
+            Wait(runner, 4f, grounded);
             runner.OnLanded();
             Wait(runner, 3f, true);
             Assert.IsFalse(runner.IsAttacking, "not stuck in an attack");
             Assert.IsFalse(runner.IsHolding, "not stuck in the air");
-            Assert.AreEqual("", runner.ComboString, "the combo reset");
+            Assert.AreEqual("", runner.ComboName, "the combo reset");
         }
 
         // ------------------------------------------------------------------ the real assets
@@ -552,6 +539,7 @@ namespace Metroidvania.Tests
             var combo = AssetDatabase.LoadAssetAtPath<ComboDefinition>(path);
             if (combo == null)
                 Assert.Ignore($"{path} not created yet (Tools > Metroidvania > Combat > Create Combo Assets).");
+            combo.RefreshSteps();
             List<string> problems = combo.Validate();
             Assert.IsEmpty(problems, string.Join("\n", problems));
         }

@@ -1,163 +1,198 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace Metroidvania.Combat
 {
-    /// <summary>The two attack buttons.</summary>
-    public enum ComboButton : byte { Light, Heavy }
+    /// <summary>Which list of the combo a step comes from.</summary>
+    public enum ComboStepKind : byte { Ground, Launcher, Air }
 
     /// <summary>
-    /// One step of a combo: the attack it plays and which step a Light or Heavy press leads to next.
-    /// Several steps can share an attack asset; give a step its own asset at any time.
+    /// One step of a character's combo: the attack it plays, the list it is in and its place there. Built from the
+    /// <see cref="ComboDefinition"/> lists (nothing to edit here). <see cref="Index"/> is what goes over the network.
     /// </summary>
-    [Serializable]
-    public class ComboStep
+    public sealed class ComboStep
     {
-        [Tooltip("Unique name, e.g. \"LLH\" or \"Air LH\". Other steps point to it by this name.")]
-        public string id = "";
-        public AttackDefinition attack;
-        [Tooltip("Step that follows on Light. Empty = Light is not part of this combo: after this attack's recovery it starts a new combo.")]
-        public string nextOnLight = "";
-        [Tooltip("Step that follows on Heavy. Empty = Heavy is not part of this combo: after this attack's recovery it starts a new combo.")]
-        public string nextOnHeavy = "";
-        [Tooltip("A finisher: plays its full recovery, and the next press starts a new combo (its next steps are ignored).")]
-        public bool endsCombo;
-        [Tooltip("Counts as a completed combo even though it can continue (L H L, which can go on to L H L L).")]
-        public bool completesCombo;
+        public ComboStep(int index, AttackDefinition attack, ComboStepKind kind, int number, bool isLast)
+        {
+            Index = index;
+            Attack = attack;
+            Kind = kind;
+            Number = number;
+            IsLast = isLast;
+        }
 
-        public string Next(ComboButton button) => endsCombo ? "" : button == ComboButton.Light ? nextOnLight : nextOnHeavy;
+        /// <summary>Position in <see cref="ComboDefinition.AllSteps"/> (ground hits, the launcher, air hits).</summary>
+        public int Index { get; }
+        public AttackDefinition Attack { get; }
+        public ComboStepKind Kind { get; }
 
-        public override string ToString() => id;
+        /// <summary>1 for the first hit of its list (the launcher is 1 too).</summary>
+        public int Number { get; }
+
+        /// <summary>The last ground hit or the last air hit: the finisher that ends the combo.</summary>
+        public bool IsLast { get; }
+
+        public string Name => Kind == ComboStepKind.Launcher ? "Launcher" : $"{Kind} {Number}";
+
+        public override string ToString() => Name;
     }
 
     /// <summary>
-    /// A character's combos as data (no combo is written in code): a ground tree and an air tree of
-    /// <see cref="ComboStep"/>s, plus where each button starts and the launcher (W+H) step.
-    /// Change a combo, a timing or an attack by editing the asset.
-    /// Step ids are unique across both trees; a step's position in <see cref="AllSteps"/> is its network id.
+    /// A character's combo as data: the ground hits in order, the launcher (up + attack on the ground) and the air hits in
+    /// order. Pressing attack again plays the next hit of the list; the last one is the finisher. Timings, reach, damage
+    /// and clips live on each <see cref="AttackDefinition"/>, so new animations only change the assets, never the code.
     /// </summary>
     [CreateAssetMenu(menuName = "Metroidvania/Combo Definition", fileName = "SO_Combo_New")]
     public class ComboDefinition : ScriptableObject
     {
-        [Header("Ground")]
-        public string groundLightStart = "L";
-        public string groundHeavyStart = "H";
-        [Tooltip("Up + Heavy on the ground. On a hit it switches to the air tree.")]
-        public string launcher = "W+H";
-        public List<ComboStep> groundSteps = new();
+        [Tooltip("Ground hits in order. The last one knocks the enemy back and ends the combo.")]
+        public List<AttackDefinition> groundHits = new();
+        [Tooltip("Up + attack on the ground: throws a launchable enemy up and rises with it. It can take the place of the next "
+                 + "ground hit, but doesn't start during the last one.")]
+        public AttackDefinition launcher;
+        [Tooltip("Air hits in order, after a launcher or a normal jump. Every hit but the last holds attacker and enemy up; "
+                 + "the last knocks the enemy away, and there are no more air attacks until landing.")]
+        public List<AttackDefinition> airHits = new();
 
-        [Header("Air (after a launcher or a normal jump)")]
-        public string airLightStart = "Air L";
-        public string airHeavyStart = "Air H";
-        public List<ComboStep> airSteps = new();
+        [Header("Charge meter")]
+        [Tooltip("Charge a swing gives when it lands (once, however many enemies it hits). Set so a full ground combo gives "
+                 + "both characters the same.")]
+        [Min(0)] public int chargePerHit = 6;
 
-        readonly Dictionary<string, ComboStep> byId = new();
-        readonly List<ComboStep> all = new();
-        bool cached;
+        readonly List<ComboStep> steps = new();
+        ComboStep firstGround, firstAir, launcherStep;
+        bool built;
 
-        /// <summary>Every step, ground first, then air. A step's index here is what goes over the network.</summary>
+        /// <summary>Every step: ground hits, then the launcher, then air hits. A step's index is its network id.</summary>
         public IReadOnlyList<ComboStep> AllSteps
         {
             get
             {
-                BuildCache();
-                return all;
+                Build();
+                return steps;
             }
         }
 
-        public ComboStep Find(string id)
+        public ComboStep FirstGround
         {
-            BuildCache();
-            return !string.IsNullOrEmpty(id) && byId.TryGetValue(id, out ComboStep step) ? step : null;
+            get
+            {
+                Build();
+                return firstGround;
+            }
         }
 
-        /// <summary>The step a button starts with, on the ground or in the air.</summary>
-        public ComboStep FirstStep(ComboButton button, bool air) =>
-            Find(air ? (button == ComboButton.Light ? airLightStart : airHeavyStart)
-                     : (button == ComboButton.Light ? groundLightStart : groundHeavyStart));
-
-        public ComboStep Launcher => Find(launcher);
-
-        /// <summary>The step this press leads to from <paramref name="current"/>, or null if it isn't part of the combo.</summary>
-        public ComboStep Next(ComboStep current, ComboButton button) => current == null ? null : Find(current.Next(button));
-
-        public bool IsAirStep(ComboStep step)
+        public ComboStep Launcher
         {
-            BuildCache();
-            return step != null && airSteps.Contains(step);
+            get
+            {
+                Build();
+                return launcherStep;
+            }
         }
 
-        public int IndexOf(ComboStep step)
+        public ComboStep FirstAir
         {
-            BuildCache();
-            return step == null ? -1 : all.IndexOf(step);
+            get
+            {
+                Build();
+                return firstAir;
+            }
         }
+
+        /// <summary>The hit after <paramref name="step"/> in the same list, or null after the last one and after the launcher.</summary>
+        public ComboStep Next(ComboStep step)
+        {
+            Build();
+            if (step == null || step.IsLast || step.Kind == ComboStepKind.Launcher)
+                return null;
+            ComboStep next = At(step.Index + 1);
+            return next != null && next.Kind == step.Kind ? next : null;
+        }
+
+        public int IndexOf(ComboStep step) => step != null ? step.Index : -1;
 
         public ComboStep At(int index)
         {
-            BuildCache();
-            return index >= 0 && index < all.Count ? all[index] : null;
+            Build();
+            return index >= 0 && index < steps.Count ? steps[index] : null;
         }
 
-        /// <summary>Problems that would break a combo: missing attacks, unknown or duplicate ids. Empty = fine.</summary>
+        /// <summary>Is this the last hit of a list (the ground or air finisher)?</summary>
+        public bool IsFinisher(AttackDefinition attack)
+        {
+            Build();
+            foreach (ComboStep step in steps)
+                if (step.Attack == attack && step.IsLast)
+                    return true;
+            return false;
+        }
+
+        /// <summary>Charge a full ground combo gives (one swing = one gain).</summary>
+        public int FullGroundComboCharge => chargePerHit * groundHits.Count;
+
+        /// <summary>Problems that would break the combo: empty lists, missing attacks, attacks of the wrong kind. Empty = fine.</summary>
         public List<string> Validate()
         {
             var problems = new List<string>();
-            var seen = new HashSet<string>();
-            foreach (ComboStep step in Steps())
+            if (groundHits.Count == 0)
+                problems.Add("There are no ground hits.");
+            if (airHits.Count == 0)
+                problems.Add("There are no air hits.");
+            if (launcher == null)
+                problems.Add("There is no launcher.");
+            else if (launcher.kind != AttackKind.Launcher)
+                problems.Add($"The launcher '{launcher.name}' is not of kind Launcher.");
+            for (int i = 0; i < groundHits.Count; i++)
             {
-                if (string.IsNullOrEmpty(step.id))
-                    problems.Add("A step has no id.");
-                else if (!seen.Add(step.id))
-                    problems.Add($"Step id '{step.id}' is used twice.");
-                if (step.attack == null)
-                    problems.Add($"Step '{step.id}' has no attack.");
+                if (groundHits[i] == null)
+                    problems.Add($"Ground hit {i + 1} has no attack.");
+                else if (groundHits[i].kind != AttackKind.Normal)
+                    problems.Add($"Ground hit {i + 1} '{groundHits[i].name}' should be of kind Normal.");
             }
-            foreach (ComboStep step in Steps())
+            for (int i = 0; i < airHits.Count; i++)
             {
-                if (step.endsCombo)
-                    continue;
-                foreach (string next in new[] { step.nextOnLight, step.nextOnHeavy })
-                    if (!string.IsNullOrEmpty(next) && !seen.Contains(next))
-                        problems.Add($"Step '{step.id}' leads to '{next}', which doesn't exist.");
+                AttackKind wanted = i == airHits.Count - 1 ? AttackKind.AirKnockAway : AttackKind.AirHold;
+                if (airHits[i] == null)
+                    problems.Add($"Air hit {i + 1} has no attack.");
+                else if (airHits[i].kind != wanted)
+                    problems.Add($"Air hit {i + 1} '{airHits[i].name}' should be of kind {wanted}.");
             }
-            foreach (string start in new[] { groundLightStart, groundHeavyStart, launcher, airLightStart, airHeavyStart })
-                if (!seen.Contains(start))
-                    problems.Add($"Start step '{start}' doesn't exist.");
             return problems;
         }
 
-        IEnumerable<ComboStep> Steps()
+        void Build()
         {
-            foreach (ComboStep step in groundSteps)
-                if (step != null)
-                    yield return step;
-            foreach (ComboStep step in airSteps)
-                if (step != null)
-                    yield return step;
-        }
-
-        void BuildCache()
-        {
-            if (cached)
+            if (built)
                 return;
-            byId.Clear();
-            all.Clear();
-            foreach (ComboStep step in Steps())
+            steps.Clear();
+            firstGround = firstAir = launcherStep = null;
+            for (int i = 0; i < groundHits.Count; i++)
+                steps.Add(new ComboStep(steps.Count, groundHits[i], ComboStepKind.Ground, i + 1, i == groundHits.Count - 1));
+            if (launcher != null)
+                steps.Add(new ComboStep(steps.Count, launcher, ComboStepKind.Launcher, 1, false));
+            for (int i = 0; i < airHits.Count; i++)
+                steps.Add(new ComboStep(steps.Count, airHits[i], ComboStepKind.Air, i + 1, i == airHits.Count - 1));
+            foreach (ComboStep step in steps)
             {
-                all.Add(step);
-                if (!string.IsNullOrEmpty(step.id))
-                    byId.TryAdd(step.id, step);
+                if (step.Kind == ComboStepKind.Ground && step.Number == 1)
+                    firstGround = step;
+                else if (step.Kind == ComboStepKind.Air && step.Number == 1)
+                    firstAir = step;
+                else if (step.Kind == ComboStepKind.Launcher)
+                    launcherStep = step;
             }
-            cached = true;
+            built = true;
         }
 
-        void OnEnable() => cached = false;
+        /// <summary>Call after changing the lists from code (the editor tools do), so the steps are built again.</summary>
+        public void RefreshSteps() => built = false;
+
+        void OnEnable() => built = false;
 
         void OnValidate()
         {
-            cached = false; // edited in the Inspector (also while playing): rebuild the lookups
+            built = false; // edited in the Inspector (also while playing): rebuild the steps
             foreach (string problem in Validate())
                 Debug.LogWarning($"[{name}] {problem}", this);
         }

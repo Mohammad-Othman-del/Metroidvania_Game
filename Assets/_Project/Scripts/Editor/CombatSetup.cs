@@ -537,7 +537,8 @@ namespace Metroidvania.EditorTools
 
         /// <summary>
         /// Tools > Metroidvania > Combat > Setup Charge Meter: adds the charge meter to Player_Base.
-        /// Spark gains 11 per hit; Forge 16, since his attacks are slower and land less often.
+        /// How much a landed swing gives comes from each character's combo (SO_Combo_*: chargePerHit, Forge 8, Spark 6,
+        /// so a full ground combo gives both 24); the meter's own value is only for characters without a combo.
         /// Existing values are kept if the meter is already there.
         /// </summary>
         [MenuItem("Tools/Metroidvania/Combat/Setup Charge Meter")]
@@ -560,24 +561,9 @@ namespace Metroidvania.EditorTools
                 PrefabUtility.UnloadPrefabContents(root);
             }
 
-            if (added && AssetDatabase.LoadAssetAtPath<GameObject>(ForgePrefabPath) != null)
-            {
-                GameObject forge = PrefabUtility.LoadPrefabContents(ForgePrefabPath);
-                try
-                {
-                    var so = new SerializedObject(forge.GetComponent<Metroidvania.Player.ChargeMeter>());
-                    so.FindProperty("gainPerHit").intValue = 16;
-                    so.ApplyModifiedPropertiesWithoutUndo();
-                    PrefabUtility.SaveAsPrefabAsset(forge, ForgePrefabPath);
-                }
-                finally
-                {
-                    PrefabUtility.UnloadPrefabContents(forge);
-                }
-            }
-
             AssetDatabase.SaveAssets();
-            Debug.Log(added ? "[CombatSetup] Charge meter added (Spark 11 per hit, Forge 16)." : "[CombatSetup] Players already have a charge meter.");
+            Debug.Log(added ? "[CombatSetup] Charge meter added (charge per hit comes from each character's combo)."
+                            : "[CombatSetup] Players already have a charge meter.");
         }
 
         // ------------------------------------------------------------------ hazard tester

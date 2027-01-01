@@ -131,7 +131,8 @@ namespace Metroidvania.Enemies
                 case State.Chase:
                     if (target != null)
                     {
-                        float side = transform.position.x >= target.transform.position.x ? 1f : -1f;
+                        int squadSide = Squad != null ? Squad.HoverSide : 0; // in a squad: the side away from the front
+                        float side = squadSide != 0 ? squadSide : transform.position.x >= target.transform.position.x ? 1f : -1f;
                         FlyTo(target.transform.position + new Vector3(side * hoverSide, hoverHeight, 0f), data.ChaseSpeed, dt);
                         AimTowards(CenterOf(target), dt);
                     }

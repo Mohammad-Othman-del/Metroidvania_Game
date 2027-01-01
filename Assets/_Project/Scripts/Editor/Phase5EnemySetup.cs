@@ -20,7 +20,7 @@ namespace Metroidvania.EditorTools
         const string TuningPath = "Assets/_Project/ScriptableObjects/Combat/SO_CombatTuning.asset";
         const string ScrapPath = "Assets/_Project/Prefabs/World/ScrapPiece.prefab";
         const string PuddlePath = EnemySetup.EnemyDir + "/MoltenPuddle.prefab";
-        const int FloorLayers = EnemySetup.SolidLayers | (1 << TestLevelBuilder.OneWayPlatformLayer);
+        internal const int FloorLayers = EnemySetup.SolidLayers | (1 << TestLevelBuilder.OneWayPlatformLayer);
         static readonly Color Orange = new(1f, 0.55f, 0.1f);
 
         [MenuItem("Tools/Metroidvania/Combat/Place Hauler")]
@@ -298,14 +298,14 @@ namespace Metroidvania.EditorTools
 
         // ------------------------------------------------------------------ shared parts
 
-        struct Parts
+        internal struct Parts
         {
             public GameObject Root;
             public Transform Visual; // mirrored to face left or right
             public Transform Body;   // squashed during the warning
         }
 
-        static GameObject GetOrBuild(string name, System.Func<GameObject> build)
+        internal static GameObject GetOrBuild(string name, System.Func<GameObject> build)
         {
             string path = $"{EnemySetup.EnemyDir}/{name}.prefab";
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -326,7 +326,7 @@ namespace Metroidvania.EditorTools
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }
 
-        static EnemyData Data(string name, int health, float patrol, float chase, float warning, float recover, int damage, float knockback,
+        internal static EnemyData Data(string name, int health, float patrol, float chase, float warning, float recover, int damage, float knockback,
             bool launch, bool flinches, float pushed, int scrap) => EnemySetup.GetOrCreateData($"SO_Enemy_{name}", so =>
         {
             so.FindProperty("maxHealth").intValue = health;
@@ -343,7 +343,7 @@ namespace Metroidvania.EditorTools
             so.FindProperty("scrapPrefab").objectReferenceValue = Scrap();
         });
 
-        static Parts GroundBody(string name, float radius, float height, bool launchable)
+        internal static Parts GroundBody(string name, float radius, float height, bool launchable)
         {
             var root = new GameObject(name) { layer = CombatLayers.Enemy };
             var capsule = root.AddComponent<CapsuleCollider>();
@@ -367,7 +367,7 @@ namespace Metroidvania.EditorTools
             return parts;
         }
 
-        static void Common(SerializedObject so, EnemyData data, Parts p, Hitbox hitbox, float detect, float vertical, float lose)
+        internal static void Common(SerializedObject so, EnemyData data, Parts p, Hitbox hitbox, float detect, float vertical, float lose)
         {
             so.FindProperty("data").objectReferenceValue = data;
             so.FindProperty("detectRange").floatValue = detect;
@@ -397,7 +397,7 @@ namespace Metroidvania.EditorTools
             return hitbox;
         }
 
-        static Renderer Glow(Transform parent, Vector3 position, float size)
+        internal static Renderer Glow(Transform parent, Vector3 position, float size)
         {
             Renderer glow = EnemySetup.Primitive(PrimitiveType.Sphere, "WarningGlow", parent, position, Vector3.one * size,
                 EnemySetup.UnlitMaterial("M_TelegraphGlow", Orange));
@@ -413,15 +413,15 @@ namespace Metroidvania.EditorTools
             return pivot;
         }
 
-        static Transform Child(Transform parent, string name)
+        internal static Transform Child(Transform parent, string name)
         {
             Transform t = new GameObject(name).transform;
             t.SetParent(parent, false);
             return t;
         }
 
-        static Material Dark() => TestPlayerSetup.GetOrCreateMaterial("M_WalkerEye", new Color(0.1f, 0.1f, 0.12f));
-        static Material Metal() => TestPlayerSetup.GetOrCreateMaterial("M_EnemyMetal", new Color(0.6f, 0.63f, 0.68f));
-        static AudioClip Sfx(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>($"{EnemySetup.SfxDir}/{name}.wav");
+        internal static Material Dark() => TestPlayerSetup.GetOrCreateMaterial("M_WalkerEye", new Color(0.1f, 0.1f, 0.12f));
+        internal static Material Metal() => TestPlayerSetup.GetOrCreateMaterial("M_EnemyMetal", new Color(0.6f, 0.63f, 0.68f));
+        internal static AudioClip Sfx(string name) => AssetDatabase.LoadAssetAtPath<AudioClip>($"{EnemySetup.SfxDir}/{name}.wav");
     }
 }

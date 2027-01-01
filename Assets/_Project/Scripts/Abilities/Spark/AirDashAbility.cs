@@ -21,6 +21,9 @@ namespace Metroidvania.Abilities
         [Tooltip("Afterimage shown while dashing (also on the partner's screen).")]
         [SerializeField] TrailRenderer trail;
 
+        /// <summary>Metres one Air Dash carries Spark (enemy squads use it to guess where she lands).</summary>
+        public float Distance => speed * duration;
+
         public override bool WantsActivation(in PlayerInputFrame input) => input.DodgePressed && Player.CanStartAirDash;
 
         public override void Activate(in PlayerInputFrame input)

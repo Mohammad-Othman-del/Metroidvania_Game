@@ -29,6 +29,7 @@ namespace Metroidvania.Network
         readonly NetworkVariable<bool> dazed = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         readonly NetworkVariable<ulong> held = new(Nobody, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         const ulong Nobody = ulong.MaxValue;
+        readonly NetworkVariable<bool> squadAim = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server); // squad aim line
 
         EnemyBase enemy;
         NetworkTransform networkTransform; // null on enemies that never move (turrets)
@@ -46,6 +47,8 @@ namespace Metroidvania.Network
             {
                 enemy.StateChanged += OnServerStateChanged;
                 enemy.ShotFired += OnServerShotFired;
+                if (enemy.Squad != null)
+                    enemy.Squad.Signalled += OnServerSignalled;
                 return;
             }
 
@@ -61,6 +64,8 @@ namespace Metroidvania.Network
         {
             enemy.StateChanged -= OnServerStateChanged;
             enemy.ShotFired -= OnServerShotFired;
+            if (enemy.Squad != null)
+                enemy.Squad.Signalled -= OnServerSignalled;
             state.OnValueChanged -= OnStateChanged;
             facing.OnValueChanged -= OnFacingChanged;
             enemy.ShowStunned(false);
@@ -80,10 +85,13 @@ namespace Metroidvania.Network
                 enemy.ShowStunned(stunned.Value);
                 enemy.ShowDazed(dazed.Value);
                 enemy.ShowHeld((EnemyBase.State)state.Value == EnemyBase.State.Grab ? HeldPlayer() : null);
+                if (enemy.Squad != null)
+                    enemy.Squad.ShowRemoteSquadAim(squadAim.Value);
                 return;
             }
             stunned.Value = enemy.IsStunned;
             dazed.Value = enemy.IsDazed;
+            squadAim.Value = enemy.Squad != null && enemy.Squad.InSquad && enemy.Squad.Order.HasAim;
             held.Value = enemy.Held != null && enemy.Held.TryGetComponent(out NetworkObject player) && player.IsSpawned ? player.NetworkObjectId : Nobody;
             state.Value = (byte)enemy.CurrentState; // only sent when it changes
             facing.Value = (sbyte)enemy.Facing;
@@ -109,6 +117,16 @@ namespace Metroidvania.Network
         /// <summary>Clients: the host's enemy fired. Only a picture of the shot: the host's own one deals the damage.</summary>
         [Rpc(SendTo.NotServer)]
         void ShowShotRpc(Vector2 from, float angle) => enemy.ShowShot(from, angle);
+
+        void OnServerSignalled() => SignalRpc();
+
+        /// <summary>Clients: a squad enemy gives the team-move signal. Only the blink and beep are sent, never the plan.</summary>
+        [Rpc(SendTo.NotServer)]
+        void SignalRpc()
+        {
+            if (enemy.Squad != null)
+                enemy.Squad.ShowSignal();
+        }
 
         void OnStateChanged(byte previous, byte next) =>
             enemy.ShowRemote((EnemyBase.State)next, facing.Value, justEntered: true);

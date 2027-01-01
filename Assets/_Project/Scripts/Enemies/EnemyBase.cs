@@ -1,5 +1,6 @@
 using System;
 using Metroidvania.Combat;
+using Metroidvania.Enemies.Squads;
 using Metroidvania.Player;
 using Metroidvania.World;
 using UnityEngine;
@@ -62,6 +63,8 @@ namespace Metroidvania.Enemies
         protected Health target;
 
         AirborneBody airborne;
+        SquadAgent squad;
+        Health sensed; // the nearest player, found by its own senses; in a squad, target may be someone else
         float stunnedUntil;
         float stunAllowedAt;
         bool shownStunned; // clients: what the host says
@@ -74,6 +77,17 @@ namespace Metroidvania.Enemies
 
         public State CurrentState => state;
         public int Facing => facing;
+        public EnemyData Data => data;
+
+        /// <summary>Its link to a squad (it adds one itself). Outside a squad it changes nothing.</summary>
+        public SquadAgent Squad => squad;
+
+        /// <summary>The player it has noticed with its own senses and not lost, or null. Squads only share what their members see.</summary>
+        public Health SensedPlayer =>
+            sensed != null && state is not (State.Patrol or State.TurnPause or State.Dead) && !LostBySenses(sensed) ? sensed : null;
+
+        /// <summary>A combo has it, or it is shocked or dazed: squads plan around it.</summary>
+        public bool IsBusy => (airborne != null && airborne.IsBusy) || IsStunned || IsDazed;
 
         /// <summary>
         /// Shocked by Spark: frozen, and it can't attack. Also true while a combo has it in the air. The host decides;
@@ -115,6 +129,8 @@ namespace Metroidvania.Enemies
                 bodyRestScale = body.localScale;
             if (!TryGetComponent(out StunSparks _))
                 gameObject.AddComponent<StunSparks>(); // every enemy can be shocked, so no prefab has to list it
+            if (!TryGetComponent(out squad))
+                squad = gameObject.AddComponent<SquadAgent>(); // every enemy can join a squad, so no prefab has to list it
             Enter(State.Patrol);
         }
 
@@ -163,8 +179,10 @@ namespace Metroidvania.Enemies
             if (Time.time >= nextTargetSearch)
             {
                 nextTargetSearch = Time.time + TargetSearchInterval;
-                target = FindNearestPlayer();
+                sensed = FindNearestPlayer();
             }
+            Health chosen = squad != null ? squad.Target : null; // in a squad, the squad decides whom it fights
+            target = chosen != null ? chosen : sensed;
 
             Think();
             Act(dt);
@@ -246,6 +264,10 @@ namespace Metroidvania.Enemies
 
         protected void Enter(State next)
         {
+            // In a squad it needs an attack turn before it warns (the squad's fairness rules). Alone the answer is always yes.
+            if (next == State.Telegraph && state != State.Telegraph && squad != null && !squad.AskForTurn())
+                return;
+
             State previous = state;
             state = next;
             stateTime = 0f;
@@ -417,15 +439,36 @@ namespace Metroidvania.Enemies
         {
             if (player == null || player.IsDead)
                 return false;
-            if (inWave && HuntsInWave)
-                return true;
+            if ((inWave && HuntsInWave) || (squad != null && squad.Sees(player)))
+                return true; // in a squad it knows what its friends see
             Vector2 offset = player.transform.position - transform.position;
             return Mathf.Abs(offset.x) <= detectRange && Mathf.Abs(offset.y) <= verticalRange;
         }
 
-        /// <summary>Has the player got away? Never in an arena wave.</summary>
-        protected bool HasLost(Health player) =>
+        /// <summary>Has the player got away? Never in an arena wave, nor while a friend in its squad still sees them.</summary>
+        protected bool HasLost(Health player) => LostBySenses(player) && (squad == null || !squad.Sees(player));
+
+        bool LostBySenses(Health player) =>
             player == null || player.IsDead || (!(inWave && HuntsInWave) && Distance(player) > loseRange);
+
+        static int sightBlockers = -1;
+
+        /// <summary>
+        /// Squads: a friend saw this player, so it notices them too (the squad has already waited the alert delay).
+        /// Enemies fixed in place (turrets, the claw) still need a clear line to them.
+        /// </summary>
+        public void Alert(Health player)
+        {
+            if (player == null || player.IsDead || state is not (State.Patrol or State.TurnPause) || IsBusy)
+                return;
+            if (sightBlockers < 0)
+                sightBlockers = LayerMask.GetMask("Default", "Ground");
+            if (squad != null && SquadRoles.IsFixed(squad.Role) && !IsClear(Middle(), CenterOf(player), sightBlockers))
+                return;
+            target = sensed = player;
+            FaceTarget();
+            Enter(State.Notice);
+        }
 
         /// <summary>Roughly the middle of a player's body: what beams and barrels aim at.</summary>
         protected static Vector3 CenterOf(Health player) => player.transform.position + Vector3.up;
@@ -451,6 +494,9 @@ namespace Metroidvania.Enemies
         protected float Distance(Health other) => Vector2.Distance(other.transform.position, transform.position);
 
         protected float AttackActiveTime => attackActiveTime;
+
+        /// <summary>Alone: always true. In a squad: it has an attack turn (ask before preparing an attack, not only in Enter).</summary>
+        protected bool MayStartWarning() => squad == null || squad.AskForTurn();
 
         protected virtual void FaceTarget()
         {

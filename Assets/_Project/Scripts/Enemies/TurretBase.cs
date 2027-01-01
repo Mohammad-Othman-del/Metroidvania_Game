@@ -80,7 +80,30 @@ namespace Metroidvania.Enemies
         protected virtual bool IsLocked => state is State.Attack or State.Stunned or State.Dazed;
 
         /// <summary>Where the barrel should point while it is following a player.</summary>
-        protected virtual float WantedAngle => AngleTo(head.position, CenterOf(target));
+        protected virtual float WantedAngle => AngleTo(head.position, AimPoint);
+
+        /// <summary>
+        /// The middle of the target, or in a squad the point the squad gives it (where the player will be), if the barrel can reach
+        /// it and no wall is in the way.
+        /// </summary>
+        protected Vector3 AimPoint
+        {
+            get
+            {
+                Vector3 middle = CenterOf(target);
+                if (Squad == null || !Squad.InSquad || !Squad.Order.HasAim)
+                    return middle;
+                Vector3 point = Squad.Order.Aim;
+                bool reachable = Mathf.Abs(Mathf.DeltaAngle(RestAngle, AngleTo(head.position, point))) <= maxTurn && IsClear(head.position, point, solidLayers);
+                return reachable ? point : middle;
+            }
+        }
+
+        /// <summary>Where the barrel points right now, on every machine (clients turn it to the host's aim).</summary>
+        public float BarrelAngle { get; private set; }
+
+        /// <summary>The end of the barrel, where its squad aim line starts.</summary>
+        public Vector3 MuzzlePosition => head.position + (Vector3)DirectionOf(BarrelAngle) * barrelLength;
 
         // ------------------------------------------------------------------ deciding (host only)
 
@@ -96,7 +119,8 @@ namespace Metroidvania.Enemies
                 case State.Chase: // following the player with the barrel until the next attack is due
                     if (!CanSee(target) || !CanHit(target))
                         Enter(State.Patrol);
-                    else if (Time.time >= nextAttackAt && Mathf.Abs(Mathf.DeltaAngle(AimAngle, AngleTo(head.position, CenterOf(target)))) < 8f)
+                    else if (Time.time >= nextAttackAt && Mathf.Abs(Mathf.DeltaAngle(AimAngle, AngleTo(head.position, AimPoint))) < 8f
+                             && MayStartWarning()) // in a squad: only with an attack turn, before the attack is prepared
                     {
                         BeginAttack();
                         Enter(State.Telegraph);
@@ -123,8 +147,9 @@ namespace Metroidvania.Enemies
         /// <summary>Within the barrel's reach, and no wall in between.</summary>
         protected virtual bool CanHit(Health player)
         {
-            float angle = AngleTo(head.position, CenterOf(player));
-            return Mathf.Abs(Mathf.DeltaAngle(RestAngle, angle)) <= maxTurn && IsClear(head.position, CenterOf(player), solidLayers);
+            Vector3 point = player == target ? AimPoint : CenterOf(player); // in a squad: where the player will be
+            float angle = AngleTo(head.position, point);
+            return Mathf.Abs(Mathf.DeltaAngle(RestAngle, angle)) <= maxTurn && IsClear(head.position, point, solidLayers);
         }
 
         // ------------------------------------------------------------------ aiming (host only)
@@ -148,6 +173,7 @@ namespace Metroidvania.Enemies
 
         public override void ShowAim(float angle)
         {
+            BarrelAngle = angle;
             if (barrel != null)
                 PointAt(barrel, angle);
         }

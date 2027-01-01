@@ -43,6 +43,12 @@ namespace Metroidvania.Enemies
         [Tooltip("Flies by itself: no gravity once released. Air lights hold it, the slam drops it.")]
         [SerializeField] bool flying;
 
+        [Header("Squads")]
+        [Tooltip("What it does in a squad of 3 or more enemies. None = it always fights on its own.")]
+        [SerializeField] Squads.SquadRole squadRole = Squads.SquadRole.None;
+        [Tooltip("Seconds its attack can hurt after the warning, for the squad's gap between hits. Below 0 = its role's default.")]
+        [SerializeField] float squadHurtTime = -1f;
+
         [Header("Scrap")]
         [Tooltip("Scrap it drops when it is destroyed.")]
         [SerializeField, Min(0)] int scrap = 3;
@@ -64,5 +70,7 @@ namespace Metroidvania.Enemies
         public float StunImmunity => stunImmunity;
         public bool CanBeLaunched => canBeLaunched;
         public bool Flying => flying;
+        public Squads.SquadRole SquadRole => squadRole;
+        public float SquadHurtTime => squadHurtTime;
     }
 }

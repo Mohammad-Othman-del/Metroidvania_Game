@@ -38,7 +38,7 @@ namespace Metroidvania.EditorTools
         static readonly Color DoorGreen = new(0.67f, 0.96f, 0.8f); // the same as the doors on the map. Orange would mean attack
 
         /// <summary>A door to another room, in the left or right wall. Y is the height of its floor.</summary>
-        readonly struct Way
+        internal readonly struct Way
         {
             public readonly string Id, Target, TargetDoor;
             public readonly bool Right;
@@ -73,6 +73,7 @@ namespace Metroidvania.EditorTools
             BuildLoadingDock();
             BuildShaft();
             BuildSortingHall();
+            SquadTestRoomBuilder.BuildRoom(); // behind the Rest Stop's upper-left door
             SaveIdTool.Run();
             BuildPersistent(); // last, so it is the one left open
             AssetDatabase.SaveAssets();
@@ -95,14 +96,19 @@ namespace Metroidvania.EditorTools
             Save("Yard_Breakout");
         }
 
-        static void BuildRestStop()
+        internal static void BuildRestStop()
         {
             const float balcony = 5f;
             Transform level = Shell("Yard_RestStop", 60f, 88f, 0f, 12f, new Vector2(70f, 0f), leash: 16f,
                 new Way("left", false, 0f, "Yard_Breakout", "right"),
                 new Way("right", true, 0f, "Yard_LoadingDock", "left"),
-                new Way("upper", true, balcony, "Yard_SortingHall", "left"));
+                new Way("upper", true, balcony, "Yard_SortingHall", "left"),
+                new Way("squad", false, SquadTestRoomBuilder.DoorY, "Yard_SquadTest", "right")); // testing: enemy squads
             EnemySetup.Place(BenchPrefab(), new Vector3(69f, 0f, 0f));
+
+            // Up to the squad test door: a step, then a ledge (both one-way) along the left wall.
+            OneWay(level, 62.5f, 65f, 2.2f);
+            OneWay(level, 62f, 67.5f, SquadTestRoomBuilder.DoorY);
 
             // The way back from the arena. Seen early, opened later: the door wants Spark's Power Surge.
             OneWay(level, 71.5f, 74.5f, 1.8f);
@@ -200,7 +206,7 @@ namespace Metroidvania.EditorTools
         /// A new room scene: floor, ceiling, back wall, side walls with their doors, camera bounds and start point.
         /// All of it stays inside left..right and floor - 3 .. top.
         /// </summary>
-        static Transform Shell(string sceneName, float left, float right, float floor, float top, Vector2 start, float leash, params Way[] ways)
+        internal static Transform Shell(string sceneName, float left, float right, float floor, float top, Vector2 start, float leash, params Way[] ways)
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var level = new GameObject("Level").transform;
@@ -280,23 +286,23 @@ namespace Metroidvania.EditorTools
             });
         }
 
-        static void Save(string sceneName)
+        internal static void Save(string sceneName)
         {
             Directory.CreateDirectory(RoomDir);
             EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene(), $"{RoomDir}{sceneName}.unity");
         }
 
-        static void Wall(Transform level, string name, float left, float right, float bottom, float top) =>
+        internal static void Wall(Transform level, string name, float left, float right, float bottom, float top) =>
             TestLevelBuilder.Box(level, name, left, right, bottom, top, EnemyTestSceneBuilder.Greybox("Wall"), Ground);
 
         /// <summary>Low: walking enemies turn around here, players hop over it.</summary>
-        static void Curb(Transform level, float x) => Wall(level, $"Curb_{x:0}", x, x + 0.5f, 0f, 0.7f);
+        internal static void Curb(Transform level, float x) => Wall(level, $"Curb_{x:0}", x, x + 0.5f, 0f, 0.7f);
 
-        static void OneWay(Transform level, float left, float right, float top) =>
+        internal static void OneWay(Transform level, float left, float right, float top) =>
             TestLevelBuilder.Box(level, $"OneWay_{left:0}_{top:0}", left, right, top - 0.3f, top, EnemyTestSceneBuilder.Greybox("Wall"),
                 TestLevelBuilder.OneWayPlatformLayer, depth: 2f);
 
-        static GameObject Enemy(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{EnemySetup.EnemyDir}/{name}.prefab");
+        internal static GameObject Enemy(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{EnemySetup.EnemyDir}/{name}.prefab");
 
         static void SetAbility(Object gate, string field) => EnemySetup.Edit(gate, so => so.FindProperty(field).objectReferenceValue =
             AssetDatabase.LoadAssetAtPath<AbilityDefinition>("Assets/_Project/ScriptableObjects/Abilities/SO_Ability_PowerSurge.asset"));
@@ -340,12 +346,12 @@ namespace Metroidvania.EditorTools
 
         static RoomDefinition Definition(string sceneName) => AssetDatabase.LoadAssetAtPath<RoomDefinition>($"{DataDir}SO_Room_{sceneName}.asset");
 
-        static void MakeMap()
+        internal static void MakeMap()
         {
             (string scene, string shown)[] yard =
             {
                 ("Yard_Breakout", "Breakout"), ("Yard_RestStop", "Rest Stop"), ("Yard_LoadingDock", "Loading Dock"),
-                ("Yard_Shaft", "Lift Shaft"), ("Yard_SortingHall", "Sorting Hall"),
+                ("Yard_Shaft", "Lift Shaft"), ("Yard_SortingHall", "Sorting Hall"), ("Yard_SquadTest", "Squad Test"),
             };
             Directory.CreateDirectory(DataDir);
             foreach ((string scene, string shown) in yard)

@@ -138,6 +138,15 @@ namespace Metroidvania.Network
         [Rpc(SendTo.SpecifiedInParams)]
         void TurnAwayRpc(RpcParams target) => rooms.LeaveDark();
 
+        public void Darken(PlayerController player)
+        {
+            if (player.TryGetComponent(out NetworkObject character) && character.IsSpawned)
+                DarkenRpc(RpcTarget.Single(character.OwnerClientId, RpcTargetUse.Temp));
+        }
+
+        [Rpc(SendTo.SpecifiedInParams)]
+        void DarkenRpc(RpcParams target) => rooms.GoDark();
+
         public void Move(PlayerController player, Vector3 position, string notice)
         {
             if (player.TryGetComponent(out NetworkObject character) && character.IsSpawned)

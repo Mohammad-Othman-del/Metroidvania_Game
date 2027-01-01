@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Metroidvania.Abilities;
 using Metroidvania.Combat;
+using Metroidvania.Enemies.Squads;
 using Metroidvania.Player;
 using Metroidvania.World;
 using UnityEngine;
@@ -164,6 +165,7 @@ namespace Metroidvania.UI
                 DrawSettings(player.Settings);
 
             DrawTools(player);
+            DrawSquads();
 
             GUILayout.EndScrollView();
             GUI.DragWindow(new Rect(0f, 0f, 10000f, 30f));
@@ -369,6 +371,18 @@ namespace Metroidvania.UI
 
             if (!string.IsNullOrEmpty(status))
                 GUILayout.Label(status, valueStyle);
+        }
+
+        /// <summary>Enemy teamwork: switch it off to compare with every enemy fighting alone.</summary>
+        void DrawSquads()
+        {
+            Header("Squads");
+            if (GUILayout.Button(SquadDirector.Teamwork ? "Teamwork: ON  (click for OFF: every enemy alone)" : "Teamwork: OFF  (click for ON)", buttonStyle))
+                SquadDirector.Teamwork = !SquadDirector.Teamwork;
+            if (GUILayout.Button(SquadDebugView.Visible ? "Squad view: shown  (labels, landing X, fight log)" : "Squad view: hidden", buttonStyle))
+                SquadDebugView.Visible = !SquadDebugView.Visible;
+            if (!DamageSystem.IsAuthority)
+                GUILayout.Label("Only the host's switch counts: the squads run on the host.", valueStyle);
         }
 
         static string TryPaste(MovementSettings s)

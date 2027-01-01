@@ -25,5 +25,7 @@ MonoBehaviour:
   stunImmunity: 3
   canBeLaunched: 1
   flying: 0
+  squadRole: 1
+  squadHurtTime: -1
   scrap: 3
   scrapPrefab: {fileID: 6393545269985018733, guid: f565ef3d5b5cb6143a6374e0774015a1, type: 3}

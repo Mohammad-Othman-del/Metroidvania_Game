@@ -109,6 +109,9 @@ namespace Metroidvania.Enemies
 
         bool AtRail => transform.position.y >= home.y - 0.05f;
 
+        /// <summary>Above the player, or in a squad where the player is being pushed to.</summary>
+        float ChaseX => Squad != null && Squad.HasPlace ? Squad.GoalX : target.transform.position.x;
+
         bool CanReach(Health player) =>
             CanSee(player) && player.transform.position.y < transform.position.y
             && Mathf.Abs(player.transform.position.x - home.x) <= railLength * 0.5f + catchWidth;
@@ -131,7 +134,7 @@ namespace Metroidvania.Enemies
                             facing = -facing;
                     }
                     else if (state == State.Chase && target != null)
-                        p.x = Mathf.Clamp(Mathf.MoveTowards(p.x, target.transform.position.x, data.ChaseSpeed * dt),
+                        p.x = Mathf.Clamp(Mathf.MoveTowards(p.x, ChaseX, data.ChaseSpeed * dt),
                             home.x - railLength * 0.5f, home.x + railLength * 0.5f);
                     break;
 

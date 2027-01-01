@@ -9,7 +9,8 @@ namespace Metroidvania.UI
 {
     /// <summary>
     /// The start menu's extra parts in the Persistent scene, next to <see cref="NetworkMenu"/> on the same screen: what the
-    /// saved game holds, playing it alone, starting over, and the Esc menu while playing alone. Hosting uses the same save.
+    /// saved game holds, playing it alone, starting over, and the Esc menu while playing alone (with "Reset level", which
+    /// deletes the save and starts the level over, for testing). Hosting uses the same save.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class WorldMenu : MonoBehaviour
@@ -20,7 +21,7 @@ namespace Metroidvania.UI
 
         VisualElement alonePanel;
         Label saveLabel;
-        Button aloneButton, eraseButton, resumeButton, leaveButton;
+        Button aloneButton, eraseButton, resumeButton, leaveButton, resetButton;
         bool menuOpen;
         bool wasAtTitle;
         float confirmUntil;
@@ -35,11 +36,23 @@ namespace Metroidvania.UI
             eraseButton = root.Q<Button>("erase-button");
             resumeButton = root.Q<Button>("alone-resume-button");
             leaveButton = root.Q<Button>("alone-leave-button");
+            resetButton = AddResetButton(leaveButton);
             aloneButton.clicked += PlayAlone;
             eraseButton.clicked += Erase;
             resumeButton.clicked += Resume;
             leaveButton.clicked += Leave;
+            resetButton.clicked += ResetLevel;
             wasAtTitle = false;
+        }
+
+        /// <summary>A "Reset level" button just above <paramref name="leave"/>, looking the same. Made here so the layout file stays as it is.</summary>
+        internal static Button AddResetButton(Button leave)
+        {
+            var button = new Button { name = "reset-level-button", text = "Reset level (deletes the save)" };
+            foreach (string style in leave.GetClasses())
+                button.AddToClassList(style);
+            leave.parent.Insert(leave.parent.IndexOf(leave), button);
+            return button;
         }
 
         void OnDisable()
@@ -51,6 +64,8 @@ namespace Metroidvania.UI
             eraseButton.clicked -= Erase;
             resumeButton.clicked -= Resume;
             leaveButton.clicked -= Leave;
+            resetButton.clicked -= ResetLevel;
+            resetButton.RemoveFromHierarchy();
         }
 
         void Update()
@@ -71,6 +86,7 @@ namespace Metroidvania.UI
 
             if (rooms.PlayingAlone && MenuTogglePressed())
                 SetMenu(!menuOpen);
+            resetButton.SetEnabled(rooms.CanResetLevel);
             if (!rooms.PlayingAlone)
                 SetMenu(false);
         }
@@ -118,6 +134,12 @@ namespace Metroidvania.UI
         {
             SetMenu(false);
             RoomManager.Instance.Stop();
+        }
+
+        void ResetLevel()
+        {
+            SetMenu(false);
+            RoomManager.Instance.ResetLevel();
         }
 
         void SetMenu(bool open)

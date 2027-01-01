@@ -304,8 +304,8 @@ namespace Metroidvania.EditorTools
             foreach (string guid in AssetDatabase.FindAssets("t:Prefab t:Scene t:ScriptableObject", new[] { "Assets/_Project" }))
             {
                 string owner = AssetDatabase.GUIDToAssetPath(guid);
-                if (wanted.Contains(owner))
-                    continue;
+                if (wanted.Contains(owner) || owner == ForgeComboPath || owner == SparkComboPath)
+                    continue; // the combos were just pointed at the new attacks (their saved dependencies may lag behind)
                 foreach (string dependency in AssetDatabase.GetDependencies(owner, false))
                     if (wanted.Contains(dependency))
                         found.Add(dependency);

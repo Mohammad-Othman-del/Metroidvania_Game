@@ -295,5 +295,177 @@ namespace Metroidvania.Tests
                 Assert.Ignore("Movement settings not found (needs the Unity editor).");
             Assert.AreEqual(expected, AttackTurns.GapFor(settings.dodgeDuration, settings.dodgeCooldown), 1e-4f);
         }
+
+        // ------------------------------------------------------------------ the brain: squads connected to enemies and players
+
+        static SquadMemberView Member(int id, SquadRole role, float x, int sensed = Forge, bool alerted = true, float y = 0f) => new()
+        {
+            Id = id, Role = role, Position = new Vector2(x, y), Alive = true, Alerted = alerted, HealthShare = 1f, Facing = 1,
+            Sensed = alerted ? sensed : -1, WarningTime = 0.5f, HurtTime = -1f, Holding = -1,
+        };
+
+        static SquadPlayerView PlayerAt(int id, float x, float gap = ForgeDash + ForgeCooldown) => new()
+        {
+            Id = id, Position = new Vector2(x, 0f), Grounded = true, Facing = 1, Gap = gap, SinceDash = 100f,
+            DashDistance = 2.64f, AirDashDistance = 2.64f, Gravity = 40f,
+        };
+
+        SquadBrain Think(SquadBrain brain, float now, List<SquadMemberView> members, params SquadPlayerView[] players)
+        {
+            brain.Think(now, members, players);
+            return brain;
+        }
+
+        [Test]
+        public void BelowThree_OrdersLeaveEnemiesAlone_AndEveryTurnIsGiven()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 2f), Member(11, SquadRole.Front, -2f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            foreach (SquadOrder order in brain.Orders)
+            {
+                Assert.AreEqual(-1, order.Squad);
+                Assert.AreEqual(-1, order.Target, "Alone it picks its own target, as before.");
+                Assert.IsTrue(order.MayAttack);
+                Assert.IsFalse(order.HasGoal, "Alone it walks where its own code says.");
+                Assert.IsFalse(order.HasAim);
+            }
+            Assert.IsTrue(brain.RequestTurn(10, 0f, out _));
+            Assert.IsTrue(brain.RequestTurn(11, 0f, out _), "Two close attacks at once: allowed outside a squad, exactly as before.");
+            Assert.AreEqual(0, brain.Turns.Active.Count);
+        }
+
+        [Test]
+        public void InASquad_OnlyOneCloseAttackerAtATime()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 1.2f), Member(11, SquadRole.Front, -1.2f), Member(12, SquadRole.Front, 3f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            Assert.That(brain.Orders[0].Squad, Is.GreaterThan(0));
+            int first = -1;
+            for (int i = 0; i < 3; i++)
+                if (brain.Orders[i].MayAttack && brain.RequestTurn(members[i].Id, 0f, out _))
+                {
+                    first = i;
+                    break;
+                }
+            Assert.That(first, Is.GreaterThanOrEqualTo(0), "Somebody gets to go in.");
+            for (int i = 0; i < 3; i++)
+                if (i != first)
+                    Assert.IsFalse(brain.RequestTurn(members[i].Id, 0.1f, out _));
+        }
+
+        [Test]
+        public void TwoPlayers_SquadSplitsItsAttention()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView>
+            {
+                Member(10, SquadRole.Front, 0f, Forge), Member(11, SquadRole.Front, 0.5f, Forge),
+                Member(12, SquadRole.Front, 1f, Spark), Member(13, SquadRole.Front, 1.5f, Spark),
+            };
+            Think(brain, 0f, members, PlayerAt(Forge, -3f), PlayerAt(Spark, 4f, SparkDash + SparkCooldown));
+            int onForge = 0, onSpark = 0;
+            foreach (SquadOrder order in brain.Orders)
+            {
+                if (order.Target == Forge) onForge++;
+                if (order.Target == Spark) onSpark++;
+            }
+            Assert.AreEqual(2, onForge);
+            Assert.AreEqual(2, onSpark);
+        }
+
+        [Test]
+        public void TwoPlayers_OneFarAway_TheNearOneGetsEveryone()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 0f), Member(11, SquadRole.Front, 1f), Member(12, SquadRole.Front, 2f, Spark) };
+            Think(brain, 0f, members, PlayerAt(Forge, 3f), PlayerAt(Spark, 40f));
+            foreach (SquadOrder order in brain.Orders)
+                Assert.AreEqual(Forge, order.Target);
+        }
+
+        [Test]
+        public void TheSquadOnlyKnowsPlayersItsMembersSee()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 0f), Member(11, SquadRole.Front, 1f), Member(12, SquadRole.Front, 2f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 3f), PlayerAt(Spark, 6f));
+            int squad = brain.Orders[0].Squad;
+            Assert.IsTrue(brain.Knows(squad, Forge));
+            Assert.IsFalse(brain.Knows(squad, Spark), "Nobody in the squad has seen Spark.");
+            foreach (SquadOrder order in brain.Orders)
+                Assert.AreEqual(Forge, order.Target);
+        }
+
+        [Test]
+        public void HeldPlayer_IsLeftAlone_WhileTheirPartnerIsFree()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView>
+            {
+                Member(10, SquadRole.Front, 0f, Forge), Member(11, SquadRole.Front, 1f, Forge), Member(12, SquadRole.Front, 2f, Spark),
+            };
+            SquadPlayerView forge = PlayerAt(Forge, 0.5f);
+            forge.Held = true;
+            Think(brain, 0f, members, forge, PlayerAt(Spark, 10f));
+            foreach (SquadOrder order in brain.Orders)
+                Assert.AreEqual(Spark, order.Target, "Nobody hits the held player; they go for the partner.");
+        }
+
+        [Test]
+        public void OneNotices_TheOthersAreToldAMomentLater()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView>
+            {
+                Member(10, SquadRole.Front, 0f), Member(11, SquadRole.Front, 4f, alerted: false), Member(12, SquadRole.Turret, 8f, alerted: false, y: 5f),
+            };
+            var forge = PlayerAt(Forge, -3f);
+            bool toldTooEarly = false;
+            float toldAt = -1f;
+            for (float t = 0f; t <= 1.5f && toldAt < 0f; t += 0.125f)
+            {
+                Think(brain, t, members, forge);
+                for (int i = 1; i < 3; i++)
+                    if (brain.Orders[i].AlertTo == Forge)
+                    {
+                        if (t < tuning.alertDelayMin - 0.001f)
+                            toldTooEarly = true;
+                        toldAt = t;
+                    }
+            }
+            Assert.IsFalse(toldTooEarly);
+            Assert.That(toldAt, Is.InRange(tuning.alertDelayMin, tuning.alertDelayMax + 0.13f));
+        }
+
+        [Test]
+        public void OneNotices_WithOnlyTwoAround_NobodyIsTold()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 0f), Member(11, SquadRole.Front, 4f, alerted: false) };
+            for (float t = 0f; t <= 2f; t += 0.125f)
+            {
+                Think(brain, t, members, PlayerAt(Forge, -3f));
+                Assert.AreEqual(-1, brain.Orders[1].AlertTo, "Below 3 nothing changes: the other one has to see the player itself.");
+            }
+        }
+
+        [Test]
+        public void DeadOrRemovedEnemy_LosesItsTurnAtOnce()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 1f), Member(11, SquadRole.Front, 2f), Member(12, SquadRole.Front, 3f) };
+            Think(brain, 0f, members, PlayerAt(Forge, 0f));
+            int holder = -1;
+            for (int i = 0; i < 3 && holder < 0; i++)
+                if (brain.RequestTurn(members[i].Id, 0f, out _))
+                    holder = members[i].Id;
+            Assert.IsTrue(brain.Turns.Holds(holder));
+
+            members.RemoveAll(m => m.Id == holder); // its wave ended / its room was unloaded
+            Think(brain, 0.125f, members, PlayerAt(Forge, 0f));
+            Assert.IsFalse(brain.Turns.Holds(holder));
+        }
     }
 }

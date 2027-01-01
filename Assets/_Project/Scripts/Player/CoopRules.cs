@@ -28,6 +28,9 @@ namespace Metroidvania.Player
         static CoopRules instance;
         readonly List<PlayerLife> players = new();
 
+        /// <summary>How close a partner must stand to revive (enemy squads go easy on a player this close to a downed partner).</summary>
+        public static float ReviveRadius => instance != null ? instance.reviveRadius : 1.8f;
+
         /// <summary>Creates a default CoopRules if the scene doesn't have one (normally placed by the setup tool).</summary>
         public static void EnsureExists()
         {

@@ -96,7 +96,8 @@ namespace Metroidvania.Enemies
                 case State.Chase: // following the player with the barrel until the next attack is due
                     if (!CanSee(target) || !CanHit(target))
                         Enter(State.Patrol);
-                    else if (Time.time >= nextAttackAt && Mathf.Abs(Mathf.DeltaAngle(AimAngle, AngleTo(head.position, CenterOf(target)))) < 8f)
+                    else if (Time.time >= nextAttackAt && Mathf.Abs(Mathf.DeltaAngle(AimAngle, AngleTo(head.position, CenterOf(target)))) < 8f
+                             && MayStartWarning()) // in a squad: only with an attack turn, before the attack is prepared
                     {
                         BeginAttack();
                         Enter(State.Telegraph);

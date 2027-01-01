@@ -530,6 +530,64 @@ namespace Metroidvania.Tests
             Assert.AreEqual("", runner.ComboName, "the combo reset");
         }
 
+        // ------------------------------------------------------------------ the clips and their timing
+
+        [TestCase("Forge", "Attack_1 Attack_2 Attack_3 Launcher Air_1 Air_2 Air_3")]
+        [TestCase("Spark", "Attack_1 Attack_2 Attack_3 Attack_4 Launcher Air_1 Air_2 Air_3 Air_4")]
+        public void AttacksPlayThePlainClipNames(string character, string clips)
+        {
+            ComboDefinition combo = ComboSetup.BuildInMemory(character, out _);
+            Assert.AreEqual(clips, string.Join(" ", combo.AllSteps.Select(s => s.Attack.animationClip)),
+                "the animators pick the running, turning and late versions themselves");
+        }
+
+        [TestCase("Forge", "0.57 0.58 1.20 0.56 0.57")]
+        [TestCase("Spark", "0.49 0.47 0.52 1.12 0.44 0.51 0.51")]
+        public void NextPressOpensWhenTheTimingTableSays(string character, string times)
+        {
+            ComboDefinition combo = ComboSetup.BuildInMemory(character, out CombatTuning tuning);
+            IEnumerable<string> openings = combo.AllSteps
+                .Where(s => s.Kind == ComboStepKind.Ground || (s.Kind == ComboStepKind.Air && !s.IsLast))
+                .Select(s => s.Attack.NextOpensAt(tuning).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+            Assert.AreEqual(times, string.Join(" ", openings));
+        }
+
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void LastAirHitKnocksMostlySideways(string character)
+        {
+            ComboDefinition combo = ComboSetup.BuildInMemory(character, out _);
+            AttackDefinition last = combo.airHits[^1];
+            Assert.Greater(last.knockback, last.knockbackUp * 4f);
+        }
+
+        /// <summary>
+        /// Online the host keeps a launched enemy up for the attacker's window plus hostHoldExtra. Pressing at the last moment of
+        /// that window, the next hit still has its whole wind-up to go, so the extra must cover it.
+        /// </summary>
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void HostHoldCoversTheNextAirHitsWindUp(string character)
+        {
+            ComboDefinition combo = ComboSetup.BuildInMemory(character, out CombatTuning tuning);
+            foreach (AttackDefinition hit in combo.airHits)
+                if (hit.IsAirHold)
+                    Assert.Greater(tuning.hostHoldExtra, hit.startup, hit.name);
+        }
+
+        [TestCase("Forge")]
+        [TestCase("Spark")]
+        public void LaunchedEnemyStaysUpForTheWholeAirCombo(string character)
+        {
+            ComboDefinition combo = ComboSetup.BuildInMemory(character, out CombatTuning tuning);
+            // Unhurried: each air hit starts only when the one before is completely over.
+            float time = tuning.launchRiseTime;
+            foreach (AttackDefinition hit in combo.airHits)
+                time += hit == combo.airHits[^1] ? hit.startup : hit.TotalTime;
+            Assert.Less(time, tuning.enemyMaxAirTime);
+            Assert.GreaterOrEqual(tuning.maxAirFloats, combo.airHits.Count - 1, "enough holds for every hit but the last");
+        }
+
         // ------------------------------------------------------------------ the real assets
 
         [TestCase(ComboSetup.ForgeComboPath)]

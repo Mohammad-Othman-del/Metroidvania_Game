@@ -43,13 +43,13 @@ namespace Metroidvania.EditorTools
         {
             "Idle", "Idle_Empty", "Run", "Run_Empty", "Jump_Fall", "WallCling_Loop", "WallCling_Empty", "CutThrough_Hold",
             "PowerSurge_Hold1", "PowerSurge_Hold2", "PowerSurge_Hold3", "Downed_Loop",
-            "AirSlam_H_Loop", "AirSlam_LH_Loop", "AirSlam_LLH_Loop", "AirSlam_LLLH_Loop",
+            "Air_1_Hang", "Air_2_Hang", "Air_3_Hang",
         };
 
         static readonly string[] ForgeLoopingClips =
         {
-            "Idle", "Run", "Jump_Fall", "AirSlam_H_Loop", "AirSlam_LH_Loop", "AirSlam_LLH_Loop", "AirSlam_LLLH_Loop",
-            "ShieldBrace_Loop", "ShieldBrace_Walk", "ShieldBrace_HoldUp", "GroundSlam_Air_Loop", "HeavyThrow_Hold", "HeavyThrow_Walk",
+            "Idle", "Run", "Jump_Fall", "Air_1_Hang", "Air_2_Hang",
+            "ShieldBrace_Loop", "ShieldBrace_Walk", "ShieldBrace_Walk_Back", "ShieldBrace_HoldUp", "GroundSlam_Air_Loop", "HeavyThrow_Hold", "HeavyThrow_Walk",
             "FurnaceCharge_Loop", "HeatShield_Loop", "HeatShield_Walk", "Push", "Downed_Loop",
         };
 

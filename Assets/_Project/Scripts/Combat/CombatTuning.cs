@@ -45,8 +45,9 @@ namespace Metroidvania.Combat
         [Min(0f)] public float relaunchCooldown = 0.5f;
 
         [Header("Online")]
-        [Tooltip("The host holds an airborne enemy this much longer than the combo window, so lag never drops it mid-combo.")]
-        [Min(0f)] public float hostHoldExtra = 0.2f;
+        [Tooltip("The host holds an airborne enemy this much longer than the combo window, so lag never drops it mid-combo. "
+               + "At least the longest wind-up of an air hit that holds, plus some lag.")]
+        [Min(0f)] public float hostHoldExtra = 0.35f;
         [Tooltip("Timing slack the host allows when checking a client's combo hits, in seconds.")]
         [Min(0f)] public float hostTimingSlack = 0.25f;
     }

@@ -14,9 +14,10 @@ namespace Metroidvania.EditorTools
     /// Tools > Metroidvania > Combat > Create Combo Assets: each character's combo as three lists (ground hits, the
     /// launcher, air hits) with one attack asset per hit, named by what it is (SO_Attack_Forge_Ground1,
     /// SO_Attack_Forge_Launcher, SO_Attack_Forge_Air3...), and the shared SO_CombatTuning; then plugs them into Forge and
-    /// Spark. An attack that already exists keeps its tuning. The first time, the old per-clip attack a hit is made from
-    /// (SO_Attack_Forge_Atk_L...) is renamed into it, so its timing, reach and damage stay; every attack the combos no
-    /// longer use is deleted afterwards.
+    /// Spark. An attack that already plays its clip keeps its tuning. One that still plays another clip (the animations were
+    /// replaced) is filled with the values below once, since its timing and reach belong to the old clip. Every attack the
+    /// combos no longer use is deleted afterwards. The timings, steps and hitboxes come from Forge_timing_table.md and
+    /// Spark_timing_table.md.
     /// </summary>
     public static class ComboSetup
     {
@@ -31,7 +32,9 @@ namespace Metroidvania.EditorTools
 
         // ------------------------------------------------------------------ starting values
 
-        /// <summary>One hit's starting numbers: the values its placeholder clip's attack asset has today.</summary>
+        const float LastAirKnockbackUp = 1.5f; // both last air hits strike straight forward: mostly sideways
+
+        /// <summary>One hit's starting numbers, made for its clip.</summary>
         sealed class AttackSpec
         {
             public string Role, Clip;           // "Ground1", "Launcher", "Air3"; the clip it plays
@@ -42,7 +45,6 @@ namespace Metroidvania.EditorTools
             public AttackKind Kind;
             public float NextAfter;             // seconds into recovery when the next attack may start
             public bool IsLast;                 // the ground or air finisher
-            public bool ForcesHit;              // damage and knockback are part of the role (a new finisher)
         }
 
         sealed class CharacterSpec
@@ -61,29 +63,28 @@ namespace Metroidvania.EditorTools
             Step = step, Center = center, Size = size, NextAfter = nextAfter, Shake = shake,
         };
 
-        /// <summary>
-        /// Marks the last hit of a list: the next press may start a new combo about halfway through its recovery.
-        /// </summary>
+        /// <summary>Marks the last hit of a list: the finisher.</summary>
         static AttackSpec Last(AttackSpec spec)
         {
             spec.IsLast = true;
-            spec.NextAfter = spec.Recovery * 0.5f;
             return spec;
         }
+
+        // The clip names are the plain ones: ForgeAnimator and SparkAnimator pick the running, turning and late versions.
+        // Order: role, clip, wind-up, swing, recovery, damage, knockback, step, hitbox centre, hitbox size, next attack (seconds
+        // into the recovery), camera shake.
 
         static CharacterSpec Forge()
         {
             var forge = new CharacterSpec { Name = "Forge", ChargePerHit = 8 }; // 3 hits x 8 = 24 for a full combo
-            forge.Ground.Add(Hit("Ground1", "Atk_L", 0.20f, 0.15f, 0.44f, 2, 4f, 0.32f, new(1.075f, 1.025f), new(1.65f, 1.05f), 0.14f));
-            forge.Ground.Add(Hit("Ground2", "Atk_LL", 0.20f, 0.15f, 0.44f, 2, 4f, 0.20f, new(1.15f, 1.05f), new(1.8f, 1.1f), 0.14f));
-            AttackSpec finisher = Last(Hit("Ground3", "Atk_LLH", 0.34f, 0.19f, 0.60f, 6, 12f, 0.34f, new(1.075f, 1.4f), new(1.65f, 2.3f), 0f, 0.28f));
-            finisher.ForcesHit = true; // Atk_LLH becomes the finisher: damage 6, knockback 12
-            forge.Ground.Add(finisher);
-            forge.Launcher = Hit("Launcher", "Atk_Launcher", 0.34f, 0.19f, 0.60f, 3, 0f, 0.30f, new(0.825f, 1.65f), new(1.15f, 2.4f), 0.60f, 0.28f);
-            forge.Air.Add(Hit("Air1", "AirAtk_L", 0.20f, 0.15f, 0.38f, 2, 1f, 0f, new(1.175f, 1.15f), new(1.85f, 1.0f), 0.14f));
-            forge.Air.Add(Hit("Air2", "AirAtk_LL", 0.24f, 0.17f, 0.38f, 2, 1f, 0f, new(1.075f, 1.35f), new(1.65f, 0.9f), 0.14f));
-            AttackSpec airLast = Last(Hit("Air3", "AirAtk_LLLL", 0.60f, 0.23f, 0.82f, 3, 12f, 0f, new(1.15f, 1.475f), new(1.8f, 1.15f), 0f, 0.38f));
-            airLast.KnockbackUp = 4f;
+            forge.Ground.Add(Hit("Ground1", "Attack_1", 0.27f, 0.15f, 0.45f, 2, 4f, 0.32f, new(1.02f, 1.58f), new(1.55f, 1.75f), 0.15f));
+            forge.Ground.Add(Hit("Ground2", "Attack_2", 0.27f, 0.16f, 0.45f, 2, 4f, 0.22f, new(0.90f, 1.63f), new(1.30f, 2.35f), 0.15f));
+            forge.Ground.Add(Last(Hit("Ground3", "Attack_3", 0.54f, 0.18f, 0.96f, 6, 12f, 0.55f, new(0.92f, 1.18f), new(1.35f, 1.85f), 0.48f, 0.28f)));
+            forge.Launcher = Hit("Launcher", "Launcher", 0.34f, 0.19f, 0.60f, 3, 0f, 0.30f, new(0.82f, 1.65f), new(1.15f, 2.40f), 0.60f, 0.28f);
+            forge.Air.Add(Hit("Air1", "Air_1", 0.27f, 0.15f, 0.38f, 2, 1f, 0f, new(1.12f, 1.80f), new(1.75f, 1.80f), 0.14f));
+            forge.Air.Add(Hit("Air2", "Air_2", 0.27f, 0.16f, 0.38f, 2, 1f, 0f, new(0.92f, 1.80f), new(1.35f, 2.30f), 0.14f));
+            AttackSpec airLast = Last(Hit("Air3", "Air_3", 0.43f, 0.18f, 0.46f, 3, 12f, 0f, new(1.18f, 1.98f), new(1.85f, 1.75f), 0.23f, 0.38f));
+            airLast.KnockbackUp = LastAirKnockbackUp;
             forge.Air.Add(airLast);
             return forge;
         }
@@ -91,16 +92,16 @@ namespace Metroidvania.EditorTools
         static CharacterSpec Spark()
         {
             var spark = new CharacterSpec { Name = "Spark", ChargePerHit = 6 }; // 4 hits x 6 = 24 for a full combo
-            spark.Ground.Add(Hit("Ground1", "Atk_L", 0.15f, 0.13f, 0.36f, 1, 3.5f, 0.42f, new(0.95f, 1.45f), new(1.4f, 2.9f), 0.10f));
-            spark.Ground.Add(Hit("Ground2", "Atk_LL", 0.15f, 0.13f, 0.36f, 1, 3.5f, 0.45f, new(1.1f, 1.625f), new(1.7f, 3.25f), 0.10f));
-            spark.Ground.Add(Hit("Ground3", "Atk_LLL", 0.15f, 0.13f, 0.36f, 1, 3.5f, 0.42f, new(1.075f, 1.3f), new(1.65f, 1.2f), 0.10f));
-            spark.Ground.Add(Last(Hit("Ground4", "Atk_LLLH", 0.42f, 0.22f, 0.80f, 3, 11f, 0.60f, new(0.725f, 1.375f), new(0.95f, 2.35f), 0f, 0.42f)));
-            spark.Launcher = Hit("Launcher", "Atk_Launcher", 0.26f, 0.16f, 0.50f, 2, 0f, 0.25f, new(0.65f, 1.6f), new(0.8f, 2.7f), 0.50f, 0.2f);
-            spark.Air.Add(Hit("Air1", "AirAtk_L", 0.15f, 0.13f, 0.32f, 1, 1f, 0f, new(1.25f, 1.475f), new(2f, 1.15f), 0.10f));
-            spark.Air.Add(Hit("Air2", "AirAtk_LL", 0.23f, 0.17f, 0.32f, 1, 1f, 0f, new(0f, 1.625f), new(4.1f, 0.6f), 0.10f));
-            spark.Air.Add(Hit("Air3", "AirAtk_LLL", 0.25f, 0.15f, 0.32f, 1, 1f, 0f, new(0.925f, 1.775f), new(1.35f, 3.35f), 0.10f));
-            AttackSpec airLast = Last(Hit("Air4", "AirAtk_LLLL", 0.48f, 0.20f, 0.70f, 2, 10f, 0f, new(1.175f, 1.6f), new(1.85f, 2.9f), 0f, 0.3f));
-            airLast.KnockbackUp = 4f;
+            spark.Ground.Add(Hit("Ground1", "Attack_1", 0.24f, 0.15f, 0.43f, 1, 3.5f, 0.50f, new(1.18f, 1.62f), new(2.05f, 2.95f), 0.10f));
+            spark.Ground.Add(Hit("Ground2", "Attack_2", 0.22f, 0.15f, 0.43f, 1, 3.5f, 0.42f, new(1.05f, 1.57f), new(1.80f, 1.10f), 0.10f));
+            spark.Ground.Add(Hit("Ground3", "Attack_3", 0.24f, 0.16f, 0.50f, 1, 3.5f, 0.36f, new(1.07f, 1.80f), new(1.85f, 3.00f), 0.12f));
+            spark.Ground.Add(Last(Hit("Ground4", "Attack_4", 0.50f, 0.20f, 0.85f, 3, 11f, 0.80f, new(1.27f, 1.50f), new(2.25f, 3.00f), 0.42f, 0.42f)));
+            spark.Launcher = Hit("Launcher", "Launcher", 0.26f, 0.16f, 0.50f, 2, 0f, 0.25f, new(0.65f, 1.58f), new(1.00f, 2.55f), 0.50f, 0.2f);
+            spark.Air.Add(Hit("Air1", "Air_1", 0.20f, 0.14f, 0.34f, 1, 1f, 0f, new(1.25f, 1.45f), new(2.20f, 1.10f), 0.10f));
+            spark.Air.Add(Hit("Air2", "Air_2", 0.24f, 0.17f, 0.34f, 1, 1f, 0f, new(0f, 1.65f), new(4.30f, 1.10f), 0.10f));
+            spark.Air.Add(Hit("Air3", "Air_3", 0.25f, 0.16f, 0.34f, 1, 1f, 0f, new(0.93f, 1.90f), new(1.55f, 3.00f), 0.10f));
+            AttackSpec airLast = Last(Hit("Air4", "Air_4", 0.48f, 0.18f, 0.60f, 2, 10f, 0f, new(1.40f, 1.52f), new(2.50f, 1.10f), 0.30f, 0.3f));
+            airLast.KnockbackUp = LastAirKnockbackUp;
             spark.Air.Add(airLast);
             return spark;
         }
@@ -119,7 +120,10 @@ namespace Metroidvania.EditorTools
 
         // ------------------------------------------------------------------ menu
 
+        const float OldHostHoldExtra = 0.2f, HostHoldExtra = 0.35f;
+
         static bool overwrite;
+        static readonly List<string> refilled = new(); // attacks that got the values of a new clip in this run
 
         /// <summary>
         /// Tools > Metroidvania > Combat > Reset Combo Assets to Defaults: puts every attack, both combos and SO_CombatTuning
@@ -146,9 +150,17 @@ namespace Metroidvania.EditorTools
         [MenuItem("Tools/Metroidvania/Combat/Create Combo Assets")]
         static void CreateAll()
         {
+            refilled.Clear();
             CombatTuning tuning = GetOrCreate<CombatTuning>(TuningPath, _ => { });
             ComboDefinition forge = CreateCharacter(Forge());
             ComboDefinition spark = CreateCharacter(Spark());
+
+            // The slower air hits need the longer hold on the host. Only together with the new attacks, so later tuning stays.
+            if (refilled.Count > 0 && Mathf.Approximately(tuning.hostHoldExtra, OldHostHoldExtra))
+            {
+                tuning.hostHoldExtra = HostHoldExtra;
+                EditorUtility.SetDirty(tuning);
+            }
 
             Assign(ForgePrefabPath, forge, tuning);
             Assign(SparkPrefabPath, spark, tuning);
@@ -163,6 +175,7 @@ namespace Metroidvania.EditorTools
                     Debug.LogWarning($"[ComboSetup] {combo.name}: {problem}", combo);
             Debug.Log($"[ComboSetup] Combos ready: Forge {forge.groundHits.Count} ground hits + launcher + {forge.airHits.Count} air hits, " +
                       $"Spark {spark.groundHits.Count} + launcher + {spark.airHits.Count}, in {AttackDir}/Forge and /Spark. " +
+                      $"{refilled.Count} attack(s) got the values of their new clip{(refilled.Count > 0 ? $" ({string.Join(", ", refilled)})" : "")}, " +
                       $"{deleted} unused attack asset(s) deleted. Assigned to Forge and Spark.");
         }
 
@@ -175,7 +188,7 @@ namespace Metroidvania.EditorTools
             SetKinds(character);
             var attacks = new Dictionary<AttackSpec, AttackDefinition>();
             foreach (AttackSpec spec in character.All)
-                attacks[spec] = GetOrConvertAttack(character.Name, spec);
+                attacks[spec] = GetOrRefillAttack(character.Name, spec);
 
             string comboPath = $"{CombatDir}/SO_Combo_{character.Name}.asset";
             ComboDefinition combo = GetOrCreate<ComboDefinition>(comboPath, c => FillCombo(c, character, attacks));
@@ -200,61 +213,19 @@ namespace Metroidvania.EditorTools
         }
 
         /// <summary>
-        /// The attack for this hit: the existing one; otherwise the old per-clip attack renamed into it (so its tuning
-        /// stays) with what the role decides; otherwise a new one with the starting values.
+        /// The attack for this hit. An existing one that plays another clip than this hit's gets the starting values once (its
+        /// sounds stay); one that already plays it is left alone, so tuning done in the Inspector stays.
         /// </summary>
-        static AttackDefinition GetOrConvertAttack(string character, AttackSpec spec)
+        static AttackDefinition GetOrRefillAttack(string character, AttackSpec spec)
         {
             string path = AttackPath(character, spec.Role);
-            string oldPath = AttackPath(character, spec.Clip);
             var attack = AssetDatabase.LoadAssetAtPath<AttackDefinition>(path);
-            bool oldExists = AssetDatabase.LoadAssetAtPath<AttackDefinition>(oldPath) != null;
-
-            // An old asset that only has this hit's name (the original tree's generic "Launcher") while the per-clip attack
-            // still exists: move it aside so the per-clip attack takes the name; the unused one is deleted at the end.
-            // A role asset whose clip was changed later (new animations) has no per-clip attack left, so it is kept.
-            if (attack != null && oldExists && attack.animationClip != spec.Clip)
-            {
-                string aside = Path.GetFileNameWithoutExtension(path) + "_Unused";
-                string error = AssetDatabase.RenameAsset(path, aside);
-                if (!string.IsNullOrEmpty(error))
-                    Debug.LogError($"[ComboSetup] Couldn't move {path} aside: {error}");
-                attack = AssetDatabase.LoadAssetAtPath<AttackDefinition>(path);
-            }
-
-            if (attack == null)
-            {
-                if (oldExists)
-                {
-                    string error = AssetDatabase.RenameAsset(oldPath, Path.GetFileNameWithoutExtension(path));
-                    if (!string.IsNullOrEmpty(error))
-                        Debug.LogError($"[ComboSetup] Couldn't rename {oldPath}: {error}");
-                    attack = AssetDatabase.LoadAssetAtPath<AttackDefinition>(path);
-                    if (attack != null)
-                    {
-                        ApplyRole(attack, spec);
-                        EditorUtility.SetDirty(attack);
-                        return attack;
-                    }
-                }
-            }
-            return GetOrCreate<AttackDefinition>(path, a => Fill(a, spec));
-        }
-
-        /// <summary>What a hit's place in the combo decides, whatever its tuning: its kind, when the next attack may start
-        /// after a finisher, the shared hit-stop, and a new finisher's damage.</summary>
-        static void ApplyRole(AttackDefinition a, AttackSpec spec)
-        {
-            a.kind = spec.Kind;
-            a.animationClip = spec.Clip;
-            a.hitStop = -1f; // SO_HitFeedback decides: short for normal hits, longer for the last one
-            if (spec.IsLast)
-                a.nextAttackAfter = a.recovery * 0.5f;
-            if (spec.ForcesHit)
-            {
-                a.damage = spec.Damage;
-                a.knockback = spec.Knockback;
-            }
+            if (attack == null || attack.animationClip == spec.Clip || overwrite)
+                return GetOrCreate<AttackDefinition>(path, a => Fill(a, spec));
+            Fill(attack, spec);
+            EditorUtility.SetDirty(attack);
+            refilled.Add($"{character} {spec.Role}");
+            return attack;
         }
 
         static void Fill(AttackDefinition a, AttackSpec spec)
@@ -276,7 +247,9 @@ namespace Metroidvania.EditorTools
             a.dodgeCancelsAnytime = true;
             a.jumpCancelsOutsideSwing = true;
             a.nextAttackAfter = spec.NextAfter;
-            ApplyRole(a, spec);
+            a.kind = spec.Kind;
+            a.animationClip = spec.Clip;
+            a.hitStop = -1f; // SO_HitFeedback decides: short for normal hits, longer for the last one
         }
 
         /// <summary>

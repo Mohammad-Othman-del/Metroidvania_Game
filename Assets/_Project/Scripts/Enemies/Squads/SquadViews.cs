@@ -14,6 +14,8 @@ namespace Metroidvania.Enemies.Squads
         public bool Alerted;
         /// <summary>Can't act: launched, held, stunned, dazed, or holding a player.</summary>
         public bool Busy;
+        /// <summary>Launched, held, stunned or dazed (not holding a player): a team move it is part of stops.</summary>
+        public bool Disabled;
         /// <summary>Its warning is on (Telegraph).</summary>
         public bool Warning;
         /// <summary>Its attack is happening (Attack).</summary>

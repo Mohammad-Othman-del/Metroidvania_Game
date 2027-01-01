@@ -38,6 +38,8 @@ namespace Metroidvania.Enemies.Squads
         int logCount, logNext;
 
         readonly Dictionary<int, AimPlan> aimPlans = new(); // turret id -> its aim for the shot it has a turn for
+        readonly HashSet<int> forcePrediction = new();      // turrets in a dash trap: their next shot predicts if it may
+        readonly TeamMoveContext moveContext = new();
         readonly Dictionary<int, Vector2> landings = new();  // player id -> where their likely dash would end (debug view)
 
         struct Alert
@@ -61,6 +63,7 @@ namespace Metroidvania.Enemies.Squads
             Positions = new SquadPositions(tuning);
             Memory = new DashMemory(tuning.dashMemory);
             Chooser = new PredictionChooser();
+            Moves = new TeamMoveDirector(this);
             byId = (a, b) => members[a].Id.CompareTo(members[b].Id);
         }
 
@@ -69,6 +72,9 @@ namespace Metroidvania.Enemies.Squads
         public SquadPositions Positions { get; }
         public DashMemory Memory { get; }
         public PredictionChooser Chooser { get; }
+        public TeamMoveDirector Moves { get; }
+
+        internal List<SquadOrder> OrderList => orders;
 
         /// <summary>Walls and floor ends for the predictions. The game gives it physics; tests an open floor or a fake.</summary>
         public ILandingProbe Probe { get; set; } = new OpenFloor();
@@ -122,10 +128,13 @@ namespace Metroidvania.Enemies.Squads
                     landings[players[p].Id] = PredictedLanding(p);
 
             knows.Clear();
+            forcePrediction.Clear();
             Positions.BeginTick();
+            Moves.BeginTick();
             foreach (int id in Forming.Squads)
                 PlanSquad(id, now);
             Positions.EndTick();
+            Moves.EndTick(now);
 
             lastTarget.Clear();
             for (int i = 0; i < members.Count; i++)
@@ -270,7 +279,19 @@ namespace Metroidvania.Enemies.Squads
 
             Positions.Plan(now, squadId, members, squad, players, orders, Turns);
             PlanAims();
+
+            moveContext.Brain = this;
+            moveContext.SquadId = squadId;
+            moveContext.Squad = squad;
+            moveContext.Now = now;
+            Moves.Run(moveContext);
         }
+
+        /// <summary>Dash trap: this turret's next shot aims at the predicted landing point (unless the last one on the player did).</summary>
+        internal void ForcePrediction(int turretId) => forcePrediction.Add(turretId);
+
+        /// <summary>The squad knows where this player is from now on this tick (the claw's friends see the partner coming).</summary>
+        internal void Share(int squadId, int playerId) => knows.Add(Key(squadId, playerId));
 
         // ------------------------------------------------------------------ aims and predictions
 
@@ -380,7 +401,8 @@ namespace Metroidvania.Enemies.Squads
             for (int j = 0; j < members.Count; j++)
                 if (j != i && members[j].Alive && orders[j].Target == player.Id && (members[j].Warning || members[j].Attacking || Turns.Holds(members[j].Id)))
                     threatened = true;
-            bool predict = Chooser.Decide(player.Id, threatened ? tuning.predictionChance : 0f, (float)random.NextDouble());
+            bool forced = forcePrediction.Contains(m.Id);
+            bool predict = Chooser.Decide(player.Id, forced ? 1f : threatened ? tuning.predictionChance : 0f, (float)random.NextDouble());
             var plan = new AimPlan { Predict = predict, Point = predict ? PredictedLanding(p) + Vector2.up : LeadPoint(m, player) };
             aimPlans[m.Id] = plan;
             SquadOrder order = orders[i];
@@ -468,6 +490,8 @@ namespace Metroidvania.Enemies.Squads
             alerts.Clear();
             aimPlans.Clear();
             landings.Clear();
+            forcePrediction.Clear();
+            Moves.Clear();
             knows.Clear();
             lastTarget.Clear();
             orders.Clear();

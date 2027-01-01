@@ -189,6 +189,7 @@ namespace Metroidvania.Enemies.Squads
                 Alive = state != EnemyBase.State.Dead && !health.IsDead,
                 Alerted = agent.Alerted,
                 Busy = enemy.IsBusy || state is EnemyBase.State.Airborne or EnemyBase.State.Stunned or EnemyBase.State.Dazed or EnemyBase.State.Grab,
+                Disabled = enemy.IsBusy || state is EnemyBase.State.Airborne or EnemyBase.State.Stunned or EnemyBase.State.Dazed,
                 Warning = state == EnemyBase.State.Telegraph,
                 Attacking = state == EnemyBase.State.Attack,
                 HealthShare = health.Max > 0 ? (float)health.Current / health.Max : 0f,

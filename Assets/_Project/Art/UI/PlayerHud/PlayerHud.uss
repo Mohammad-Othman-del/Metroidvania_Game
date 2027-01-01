@@ -90,6 +90,28 @@
     color: rgba(255, 255, 255, 0.7);
 }
 
+.scrap-label {
+    position: absolute;
+    right: 34px;
+    top: 26px;
+    font-size: 22px;
+    -unity-font-style: bold;
+    letter-spacing: 2px;
+    color: rgb(190, 215, 235);
+}
+
+.arena-label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 26px;
+    font-size: 28px;
+    -unity-font-style: bold;
+    -unity-text-align: upper-center;
+    letter-spacing: 3px;
+    color: rgb(235, 238, 242);
+}
+
 .hidden {
     display: none;
 }

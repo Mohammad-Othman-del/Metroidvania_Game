@@ -34,22 +34,28 @@ namespace Metroidvania.EditorTools
                 return;
 
             EnemySetup.AddWalkerWarning();
-            bool network = BuildFrom("NetworkTest", "NetworkEnemyTest", network: true);
+            bool network = BuildFrom("NetworkTest", "NetworkEnemyTest", network: true, BuildHall);
             if (network)
             {
                 NetworkSetup.AddToBuildSettings(SceneDir + "NetworkEnemyTest.unity");
-                // Enemies placed in a new scene get their network ids once it exists on disk: open and save it again.
-                var saved = EditorSceneManager.OpenScene(SceneDir + "NetworkEnemyTest.unity", OpenSceneMode.Single);
-                EditorSceneManager.MarkSceneDirty(saved);
-                EditorSceneManager.SaveScene(saved);
+                GiveNetworkIds("NetworkEnemyTest");
             }
-            bool offline = BuildFrom("MovementTest", "EnemyTest", network: false); // last, so it is the one left open
+            bool offline = BuildFrom("MovementTest", "EnemyTest", network: false, BuildHall); // last, so it is the one left open
             AssetDatabase.SaveAssets();
             if (network && offline)
                 Debug.Log("[EnemyTestSceneBuilder] Built EnemyTest and NetworkEnemyTest: walker (x 16), drone (x 33), ceiling turret (x 51), wall turret (x 82).");
         }
 
-        static bool BuildFrom(string source, string target, bool network)
+        /// <summary>Enemies placed in a new scene get their network ids once it exists on disk: opens and saves it again.</summary>
+        internal static void GiveNetworkIds(string target)
+        {
+            var saved = EditorSceneManager.OpenScene($"{SceneDir}{target}.unity", OpenSceneMode.Single);
+            EditorSceneManager.MarkSceneDirty(saved);
+            EditorSceneManager.SaveScene(saved);
+        }
+
+        /// <summary>Copies a scene for its camera, players, HUD and network menu, and replaces its level.</summary>
+        internal static bool BuildFrom(string source, string target, bool network, System.Action buildLevel)
         {
             string sourcePath = $"{SceneDir}{source}.unity", targetPath = $"{SceneDir}{target}.unity";
             if (!File.Exists(sourcePath))
@@ -70,7 +76,7 @@ namespace Metroidvania.EditorTools
             var scene = EditorSceneManager.OpenScene(targetPath, OpenSceneMode.Single);
 
             ClearLevel();
-            BuildHall();
+            buildLevel();
             if (network)
                 NetworkSetup.AddWorldState(); // so the host knows what the second player unlocked (NetworkTest has none)
             SideCameraSetup.ConfigureBounds();
@@ -93,7 +99,7 @@ namespace Metroidvania.EditorTools
             }
         }
 
-        static Material Greybox(string name) =>
+        internal static Material Greybox(string name) =>
             AssetDatabase.LoadAssetAtPath<Material>($"Assets/_Project/Art/Materials/Greybox/M_Greybox_{name}.mat");
 
         static void BuildHall()
@@ -111,13 +117,7 @@ namespace Metroidvania.EditorTools
             TestLevelBuilder.Box(level, "CurbRight", 22f, 22.5f, 0f, 0.7f, wall, Ground);
             TestLevelBuilder.Box(level, "TurretCeiling", 46f, 56f, 4.5f, 5.5f, wall, Ground);
 
-            Vector3 start = new(3f, 0f, 0f);
-            GameObject spawn = GameObject.Find("PlayerSpawn");
-            if (spawn == null)
-                spawn = new GameObject("PlayerSpawn");
-            spawn.transform.position = start;
-            foreach (PlayerController player in Object.FindObjectsByType<PlayerController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                player.transform.position = start + new Vector3(0f, 0.05f, 0f);
+            PlacePlayers(new Vector3(3f, 0f, 0f));
 
             var walker = AssetDatabase.LoadAssetAtPath<GameObject>(WalkerPrefabPath);
             if (walker != null)
@@ -125,6 +125,17 @@ namespace Metroidvania.EditorTools
             EnemySetup.Place(DroneSetup.GetOrBuildPrefab(), new Vector3(33f, 2.6f, 0f));
             TurretSetup.Place(new Vector3(51f, 4.5f, 0f), SentryTurret.MountSide.Ceiling);
             TurretSetup.Place(new Vector3(End - 2f, 1.3f, 0f), SentryTurret.MountSide.RightWall);
+        }
+
+        /// <summary>Moves the spawn point, and the players already in the scene, to the start of the new level.</summary>
+        internal static void PlacePlayers(Vector3 start)
+        {
+            GameObject spawn = GameObject.Find("PlayerSpawn");
+            if (spawn == null)
+                spawn = new GameObject("PlayerSpawn");
+            spawn.transform.position = start;
+            foreach (PlayerController player in Object.FindObjectsByType<PlayerController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                player.transform.position = start + new Vector3(0f, 0.05f, 0f);
         }
     }
 }

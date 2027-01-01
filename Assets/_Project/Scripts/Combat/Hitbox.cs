@@ -31,6 +31,7 @@ namespace Metroidvania.Combat
         float swingKnockback;
         AttackDefinition swingAttack;
         bool swingShock;
+        bool swingBreaksGuard;
 
         public bool IsActive => Time.time < activeUntil;
 
@@ -47,7 +48,7 @@ namespace Metroidvania.Combat
             size = boxSize;
         }
 
-        /// <summary>Raised for every target this hitbox damages.</summary>
+        /// <summary>Raised for every target this hitbox damages (not when a shield or a brace blocked it).</summary>
         public event Action<Hurtbox, DamageInfo> Hit;
 
         void Awake()
@@ -70,10 +71,16 @@ namespace Metroidvania.Combat
         public void ActivateShock(AttackDefinition attack, int bonusDamage, float knockbackScale) =>
             Activate(attack.active, attack.damage + bonusDamage, attack.knockback * knockbackScale, attack, true);
 
-        void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed, AttackDefinition attack, bool shock)
+        /// <summary>Forge's Ground Slam shockwave: breaks an Enforcer's guard.</summary>
+        public void ActivateGuardBreak(float duration, int swingDamageAmount, float swingKnockbackSpeed) =>
+            Activate(duration, swingDamageAmount, swingKnockbackSpeed, null, false, true);
+
+        void Activate(float duration, int swingDamageAmount, float swingKnockbackSpeed, AttackDefinition attack, bool shock,
+            bool breaksGuard = false)
         {
             swingAttack = attack;
             swingShock = shock;
+            swingBreaksGuard = breaksGuard;
             swingDamage = Mathf.Max(1, swingDamageAmount);
             swingKnockback = Mathf.Max(0f, swingKnockbackSpeed);
             alreadyHit.Clear();
@@ -121,14 +128,18 @@ namespace Metroidvania.Combat
 
                 Vector2 toTarget = hurtbox.transform.position - owner.transform.position;
                 Vector2 direction = new Vector2(toTarget.x >= 0f ? 1f : -1f, 0f);
-                var info = new DamageInfo(swingDamage, direction, swingKnockback, team, owner, swingAttack, shock: swingShock);
+                var info = new DamageInfo(swingDamage, direction, swingKnockback, team, owner, swingAttack, shock: swingShock,
+                    breaksGuard: swingBreaksGuard);
+                // Asked before the hit: an enemy may turn or drop its shield because of it.
+                bool blocked = hurtbox.Owner is Health targetHealth && targetHealth.WouldBlock(info);
 
                 // A target that is dodging isn't marked as hit, so the swing can still connect
                 // if its invulnerability ends while the hitbox is active.
                 if (DamageSystem.Apply(hurtbox, info))
                 {
                     alreadyHit.Add(hurtbox.Owner);
-                    Hit?.Invoke(hurtbox, info);
+                    if (!blocked)
+                        Hit?.Invoke(hurtbox, info); // a blocked launcher doesn't launch, and gives no charge
                 }
             }
         }

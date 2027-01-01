@@ -114,6 +114,8 @@ namespace Metroidvania.Abilities
             if (thrower == null)
                 return;
             float dt = Time.deltaTime;
+            if (dt <= 0f)
+                return; // frozen by hit-stop: it hasn't reached the end of its range
             switch (State)
             {
                 case SpikeState.Flying:

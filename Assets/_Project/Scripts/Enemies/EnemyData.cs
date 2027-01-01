@@ -25,6 +25,12 @@ namespace Metroidvania.Enemies
         [SerializeField, Min(1)] int attackDamage = 1;
         [SerializeField, Min(0f)] float attackKnockback = 7f;
 
+        [Header("Getting hit")]
+        [Tooltip("Share of a hit's push it takes. 1 = normal, 0 = too heavy to move.")]
+        [SerializeField, Range(0f, 1f)] float knockbackTaken = 1f;
+        [Tooltip("Flinches for a moment when hit (never during its warning or attack). Off for heavy enemies.")]
+        [SerializeField] bool flinches = true;
+
         [Header("Shock (Spark's Power Surge and Cut Through)")]
         [Tooltip("Seconds a shocked enemy is frozen and can't attack.")]
         [SerializeField, Min(0f)] float stunTime = 1f;
@@ -37,6 +43,12 @@ namespace Metroidvania.Enemies
         [Tooltip("Flies by itself: no gravity once released. Air lights hold it, the slam drops it.")]
         [SerializeField] bool flying;
 
+        [Header("Scrap")]
+        [Tooltip("Scrap it drops when it is destroyed.")]
+        [SerializeField, Min(0)] int scrap = 3;
+        [Tooltip("What a dropped piece looks like. Empty = it drops nothing.")]
+        [SerializeField] World.ScrapPiece scrapPrefab;
+
         public int MaxHealth => maxHealth;
         public float PatrolSpeed => patrolSpeed;
         public float ChaseSpeed => chaseSpeed;
@@ -44,6 +56,10 @@ namespace Metroidvania.Enemies
         public float RecoverTime => recoverTime;
         public int AttackDamage => attackDamage;
         public float AttackKnockback => attackKnockback;
+        public float KnockbackTaken => knockbackTaken;
+        public bool Flinches => flinches;
+        public int Scrap => scrap;
+        public World.ScrapPiece ScrapPrefab => scrapPrefab;
         public float StunTime => stunTime;
         public float StunImmunity => stunImmunity;
         public bool CanBeLaunched => canBeLaunched;

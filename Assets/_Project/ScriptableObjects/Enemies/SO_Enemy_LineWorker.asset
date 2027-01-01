@@ -19,5 +19,11 @@ MonoBehaviour:
   recoverTime: 0.6
   attackDamage: 1
   attackKnockback: 7
+  knockbackTaken: 1
+  flinches: 1
+  stunTime: 1
+  stunImmunity: 3
   canBeLaunched: 1
   flying: 0
+  scrap: 3
+  scrapPrefab: {fileID: 6393545269985018733, guid: f565ef3d5b5cb6143a6374e0774015a1, type: 3}

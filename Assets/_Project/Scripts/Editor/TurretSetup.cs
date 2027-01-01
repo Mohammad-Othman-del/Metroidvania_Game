@@ -41,7 +41,7 @@ namespace Metroidvania.EditorTools
             return turret;
         }
 
-        static GameObject GetOrBuildPrefab()
+        internal static GameObject GetOrBuildPrefab()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             if (prefab != null)

@@ -377,7 +377,10 @@ namespace Metroidvania.EditorTools
             Debug.Log($"[NetworkSetup] Built {NetworkAbilityRoomsScene} with {gates} networked gates. Host plays Forge, the client plays Spark.");
         }
 
-        /// <summary>Syncs ability unlocks (host-owned). Without it, what the client unlocks stays unknown to the host.</summary>
+        /// <summary>
+        /// Syncs what belongs to the whole world and not to one object: ability unlocks and scrap (both host-owned). Without
+        /// it, what the client unlocks stays unknown to the host.
+        /// </summary>
         internal static void AddWorldState()
         {
             if (Object.FindFirstObjectByType<NetworkAbilityUnlocks>(FindObjectsInactive.Include) != null)
@@ -385,6 +388,7 @@ namespace Metroidvania.EditorTools
             var world = new GameObject("WorldState");
             world.AddComponent<NetworkObject>();
             world.AddComponent<NetworkAbilityUnlocks>();
+            EnemySetup.Edit(world.AddComponent<NetworkScrap>(), so => so.FindProperty("piecePrefab").objectReferenceValue = Phase5EnemySetup.Scrap());
         }
 
         /// <summary>Crates move: the host runs their physics and a NetworkTransform shows it to clients.</summary>
@@ -570,7 +574,7 @@ namespace Metroidvania.EditorTools
                 if (!root.TryGetComponent(out NetworkObject _))
                     root.AddComponent<NetworkObject>();
 
-                if (root.TryGetComponent(out CharacterMotor _)) // enemies fixed in place have none
+                if (root.TryGetComponent(out CharacterMotor _) || root.TryGetComponent(out Metroidvania.Enemies.CargoClaw _)) // turrets never move
                 {
                     if (!root.TryGetComponent(out NetworkTransform transform))
                         transform = root.AddComponent<NetworkTransform>();

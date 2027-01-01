@@ -1,5 +1,7 @@
 using System;
 using Metroidvania.Combat;
+using Metroidvania.Player;
+using Metroidvania.World;
 using UnityEngine;
 
 namespace Metroidvania.Enemies
@@ -16,7 +18,7 @@ namespace Metroidvania.Enemies
     public abstract class EnemyBase : MonoBehaviour
     {
         // Keep new states at the end: the number is what gets sent over the network.
-        public enum State : byte { Patrol, TurnPause, Notice, Chase, Telegraph, Attack, Recover, Stagger, Dead, Airborne, Stunned }
+        public enum State : byte { Patrol, TurnPause, Notice, Chase, Telegraph, Attack, Recover, Stagger, Dead, Airborne, Stunned, Dazed, Grab }
 
         const float MaxStep = 1f / 30f;
         const float TargetSearchInterval = 0.25f;
@@ -63,6 +65,9 @@ namespace Metroidvania.Enemies
         float stunnedUntil;
         float stunAllowedAt;
         bool shownStunned; // clients: what the host says
+        float dazedUntil;
+        bool shownDazed; // clients: what the host says
+        bool inWave;
         float nextTargetSearch;
         Vector3 spawnPosition;
         Vector3 bodyRestScale = Vector3.one;
@@ -75,6 +80,21 @@ namespace Metroidvania.Enemies
         /// clients show the host's answer.
         /// </summary>
         public bool IsStunned => shownStunned || (state != State.Dead && Time.time < stunnedUntil);
+
+        /// <summary>
+        /// Knocked silly by its own mistake or a broken guard (the Hauler hit a wall, the Enforcer's shield was slammed):
+        /// it can't act for a while. Not the same as <see cref="IsStunned"/>, which is Spark's Shock.
+        /// </summary>
+        public bool IsDazed => shownDazed || (state != State.Dead && Time.time < dazedUntil);
+
+        /// <summary>An attack is coming: glow orange and sound the warning (see <see cref="AttackWarning"/>).</summary>
+        public virtual bool IsWarning => state == State.Telegraph;
+
+        /// <summary>The player it is holding right now (Cargo Claw), or null. Synced online.</summary>
+        public virtual PlayerController Held => null;
+
+        /// <summary>Clients only: shows the player the host's enemy is holding (null = nobody).</summary>
+        public virtual void ShowHeld(PlayerController player) { }
 
         /// <summary>Where its beam or barrel points, in degrees (0 = right, 90 = up). Synced online; enemies that don't aim leave it at 0.</summary>
         public float AimAngle { get; protected set; }
@@ -137,7 +157,7 @@ namespace Metroidvania.Enemies
                 return;
             }
             if (state == State.Airborne)
-                Enter(IsStunned ? State.Stunned : AlertOrCalm()); // back on its feet
+                Enter(IsStunned ? State.Stunned : IsDazed ? State.Dazed : AlertOrCalm()); // back on its feet
 
             stateTime += dt;
             if (Time.time >= nextTargetSearch)
@@ -189,13 +209,27 @@ namespace Metroidvania.Enemies
 
                 case State.Stunned:
                     if (!IsStunned)
-                        Enter(AlertOrCalm()); // never straight into an attack: it has to warn again first
+                        Enter(IsDazed ? State.Dazed : AlertOrCalm()); // never straight into an attack: it has to warn again first
+                    break;
+
+                case State.Dazed:
+                    if (!IsDazed)
+                        Enter(AlertOrCalm());
                     break;
             }
         }
 
         /// <summary>Moves it for this frame. Enemies fixed in place leave it empty. While Stunned it must stand still and not aim.</summary>
         protected virtual void Act(float dt) { }
+
+        /// <summary>A hit just landed on it (host only), before it is pushed, flinches or is shocked.</summary>
+        protected virtual void OnHitTaken(in DamageInfo info) { }
+
+        /// <summary>Does it spin round to whoever hits it? Off for enemies you are meant to get behind.</summary>
+        protected virtual bool TurnsWhenHit => true;
+
+        /// <summary>In an arena wave, does it go after the players wherever they are? Off for enemies fixed in place.</summary>
+        protected virtual bool HuntsInWave => true;
 
         /// <summary>Extra looks for a state (e.g. beam off while diving). Runs on every machine.</summary>
         protected virtual void ShowState(State s) { }
@@ -247,6 +281,25 @@ namespace Metroidvania.Enemies
         /// <summary>Clients only: whether the host's enemy is shocked right now.</summary>
         public void ShowStunned(bool on) => shownStunned = on;
 
+        /// <summary>Clients only: whether the host's enemy is dazed right now.</summary>
+        public void ShowDazed(bool on) => shownDazed = on;
+
+        /// <summary>Knocks it silly for a while: whatever it was doing ends, and hits don't wake it early.</summary>
+        protected void Daze(float seconds)
+        {
+            dazedUntil = Mathf.Max(dazedUntil, Time.time + seconds);
+            velocity = Vector2.zero;
+            if (!IsStunned && (airborne == null || !airborne.IsBusy)) // otherwise it starts when that is over
+                Enter(State.Dazed);
+        }
+
+        /// <summary>It was spawned for an arena wave: it knows where the players are, and stays dead.</summary>
+        public void JoinWave()
+        {
+            inWave = true;
+            respawnDelay = 0f;
+        }
+
         void ApplyFacing()
         {
             if (visual == null)
@@ -263,7 +316,10 @@ namespace Metroidvania.Enemies
             if (telegraphGlow != null)
                 telegraphGlow.SetActive(winding);
             if (body != null)
+            {
                 body.localScale = winding ? Vector3.Scale(bodyRestScale, new Vector3(1.12f, 0.88f, 1.12f)) : bodyRestScale;
+                body.localRotation = Quaternion.Euler(0f, 0f, s == State.Dazed ? -14f : 0f); // slumps forward
+            }
             if (visual != null)
                 visual.gameObject.SetActive(s != State.Dead);
             ShowState(s);
@@ -275,6 +331,7 @@ namespace Metroidvania.Enemies
         {
             if (state == State.Dead)
                 return;
+            OnHitTaken(info);
             bool justStunned = info.Stuns && TryStun();
             if (airborne != null && airborne.IsBusy)
                 return; // in the air or getting up: the combo moves it, not knockback
@@ -286,14 +343,15 @@ namespace Metroidvania.Enemies
             }
 
             float side = Mathf.Abs(info.Direction.x) > 0.01f ? Mathf.Sign(info.Direction.x) : -facing;
-            velocity = new Vector2(side * info.Knockback, info.Knockback > 0f ? hitPopUp : 0f);
-            if (state == State.Stunned)
+            velocity = new Vector2(side * info.Knockback, info.Knockback > 0f ? hitPopUp : 0f) * data.KnockbackTaken;
+            if (state is State.Stunned or State.Dazed)
                 return; // still pushed, but frozen: it doesn't turn or wake up early
-            facing = (int)-side; // turn towards whoever hit it
+            if (TurnsWhenHit)
+                facing = (int)-side; // turn towards whoever hit it
 
             // Hits push it back but don't cancel a wind-up or an attack already under way:
             // the telegraph is a promise, so the player still has to respect it.
-            if (state != State.Telegraph && state != State.Attack && !health.IsDead)
+            if (data.Flinches && state != State.Telegraph && state != State.Attack && !health.IsDead)
                 Enter(State.Stagger);
         }
 
@@ -311,15 +369,23 @@ namespace Metroidvania.Enemies
         {
             Enter(State.Dead); // hides the visual
             velocity = Vector2.zero;
+            ScrapField.Drop(Middle(), data.Scrap, data.ScrapPrefab);
             if (respawnDelay > 0f)
                 Invoke(nameof(Respawn), respawnDelay);
+        }
+
+        /// <summary>The middle of its body. Not a fixed height above its origin: a turret hangs below its ceiling.</summary>
+        Vector3 Middle()
+        {
+            Hurtbox hurtbox = GetComponentInChildren<Hurtbox>();
+            return hurtbox != null && hurtbox.TryGetComponent(out Collider area) ? area.bounds.center : transform.position + Vector3.up * 0.8f;
         }
 
         void Respawn()
         {
             transform.position = spawnPosition;
             velocity = Vector2.zero;
-            stunnedUntil = stunAllowedAt = 0f;
+            stunnedUntil = stunAllowedAt = dazedUntil = 0f;
             health.RestoreFull();
             Enter(State.Patrol); // shows the visual again
         }
@@ -348,9 +414,15 @@ namespace Metroidvania.Enemies
         {
             if (player == null || player.IsDead)
                 return false;
+            if (inWave && HuntsInWave)
+                return true;
             Vector2 offset = player.transform.position - transform.position;
             return Mathf.Abs(offset.x) <= detectRange && Mathf.Abs(offset.y) <= verticalRange;
         }
+
+        /// <summary>Has the player got away? Never in an arena wave.</summary>
+        protected bool HasLost(Health player) =>
+            player == null || player.IsDead || (!(inWave && HuntsInWave) && Distance(player) > loseRange);
 
         /// <summary>Roughly the middle of a player's body: what beams and barrels aim at.</summary>
         protected static Vector3 CenterOf(Health player) => player.transform.position + Vector3.up;
@@ -371,11 +443,13 @@ namespace Metroidvania.Enemies
             child.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x * facing) * Mathf.Rad2Deg);
         }
 
-        State AlertOrCalm() => CanSee(target) ? State.Chase : State.Patrol;
+        protected State AlertOrCalm() => CanSee(target) ? State.Chase : State.Patrol;
 
         protected float Distance(Health other) => Vector2.Distance(other.transform.position, transform.position);
 
-        protected void FaceTarget()
+        protected float AttackActiveTime => attackActiveTime;
+
+        protected virtual void FaceTarget()
         {
             if (target == null)
                 return;

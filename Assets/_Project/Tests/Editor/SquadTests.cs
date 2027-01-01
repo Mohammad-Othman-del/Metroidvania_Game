@@ -882,6 +882,19 @@ namespace Metroidvania.Tests
         }
 
         [Test]
+        public void DebugView_KnowsWhenTheMoveStarted_AndWhetherItIsPastItsSignal()
+        {
+            var brain = new SquadBrain(tuning);
+            var members = new List<SquadMemberView> { Member(10, SquadRole.Front, 1.5f), Member(11, SquadRole.Front, -3.5f), Member(20, SquadRole.Ranged, 7f) };
+            Assert.AreEqual(-1f, brain.Moves.StartedAtOf(1), "No squad, no move.");
+            Think(brain, 2f, members, PlayerAt(Forge, 0f));
+            int squad = brain.Orders[0].Squad;
+            Assert.AreEqual(2f, brain.Moves.StartedAtOf(squad), 1e-4f);
+            Assert.IsFalse(brain.Moves.IsActive(squad, 2f), "Still signalling.");
+            Assert.IsTrue(brain.Moves.IsActive(squad, 2f + tuning.signalLead));
+        }
+
+        [Test]
         public void CoverFire_TheFrontWaitsForTheShot_ThenGoesIn()
         {
             var brain = new SquadBrain(tuning);

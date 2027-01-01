@@ -99,6 +99,12 @@ namespace Metroidvania.Enemies
             }
         }
 
+        /// <summary>Where the barrel points right now, on every machine (clients turn it to the host's aim).</summary>
+        public float BarrelAngle { get; private set; }
+
+        /// <summary>The end of the barrel, where its squad aim line starts.</summary>
+        public Vector3 MuzzlePosition => head.position + (Vector3)DirectionOf(BarrelAngle) * barrelLength;
+
         // ------------------------------------------------------------------ deciding (host only)
 
         protected override void Think()
@@ -167,6 +173,7 @@ namespace Metroidvania.Enemies
 
         public override void ShowAim(float angle)
         {
+            BarrelAngle = angle;
             if (barrel != null)
                 PointAt(barrel, angle);
         }

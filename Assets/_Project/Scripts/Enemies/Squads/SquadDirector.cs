@@ -72,6 +72,15 @@ namespace Metroidvania.Enemies.Squads
         public SquadBrain Brain => brain;
         public SquadTuning Tuning => tuning;
 
+        /// <summary>The enemies of the last tick, in the order of <see cref="SquadBrain.Orders"/> (debug view).</summary>
+        public IReadOnlyList<SquadAgent> Listed => listed;
+
+        /// <summary>Counts the ticks, so the debug view only rebuilds its text when something new was decided.</summary>
+        public int Ticks { get; private set; }
+
+        /// <summary>A player's health by id (debug view names).</summary>
+        public Health PlayerById(int playerId) => HealthOf(playerId);
+
         /// <summary>The squads are being run on this machine (host or offline, teamwork on).</summary>
         public bool IsRunning => teamwork && DamageSystem.IsAuthority;
 
@@ -165,6 +174,14 @@ namespace Metroidvania.Enemies.Squads
                 SquadOrder order = brain.Orders[i];
                 listed[i].Apply(order, HealthOf(order.Target), HealthOf(order.AlertTo));
             }
+
+            // Team-move signals: the leader blinks and beeps (online the host sends only that, never the plan).
+            IReadOnlyList<int> signals = brain.Moves.Signals;
+            for (int s = 0; s < signals.Count; s++)
+                for (int i = 0; i < listed.Count; i++)
+                    if (listed[i].Id == signals[s])
+                        listed[i].Signal();
+            Ticks++;
         }
 
         Health HealthOf(int playerId) => playerId >= 0 && healthOf.TryGetValue(playerId, out Health h) && h != null ? h : null;
@@ -274,6 +291,7 @@ namespace Metroidvania.Enemies.Squads
         {
             thinking = false;
             brain.Clear();
+            listed.Clear();
             foreach (SquadAgent agent in agents)
                 if (agent != null)
                     agent.ResetOrders();

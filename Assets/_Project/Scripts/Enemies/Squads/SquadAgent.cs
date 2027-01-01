@@ -1,3 +1,4 @@
+using System;
 using Metroidvania.Combat;
 using UnityEngine;
 
@@ -17,6 +18,11 @@ namespace Metroidvania.Enemies.Squads
         Health health;
         SquadOrder order = SquadOrder.Alone;
         Health target;
+        SquadSignal signal;
+        bool remoteSquadAim;
+
+        /// <summary>Host: it just gave the team-move signal. NetworkEnemy sends it on to the other players.</summary>
+        public event Action Signalled;
 
         public EnemyBase Enemy => enemy;
         public Health Health => health;
@@ -50,11 +56,17 @@ namespace Metroidvania.Enemies.Squads
         /// <summary>Flyers: the side of the player the squad wants it on (-1 left, 1 right), 0 = its own choice.</summary>
         public int HoverSide => InSquad ? order.HoverSide : 0;
 
+        /// <summary>A turret aiming where its squad tells it to (shows the aim line). On other players' machines the host says so.</summary>
+        public bool ShowsSquadAim => (InSquad && order.HasAim) || remoteSquadAim;
+
         void Awake()
         {
             enemy = GetComponent<EnemyBase>();
             health = GetComponent<Health>();
             Id = gameObject.GetInstanceID();
+            signal = gameObject.AddComponent<SquadSignal>();
+            if (enemy is TurretBase)
+                gameObject.AddComponent<AimLine>();
         }
 
         void OnEnable()
@@ -117,6 +129,23 @@ namespace Metroidvania.Enemies.Squads
             order.Aim = fresh.Aim;
             order.AimIsPrediction = fresh.AimIsPrediction;
         }
+
+        /// <summary>Host: the team-move signal (red light blinks twice, one beep), here and on every other player's machine.</summary>
+        public void Signal()
+        {
+            ShowSignal();
+            Signalled?.Invoke();
+        }
+
+        /// <summary>Shows the signal on this machine only (the host's message arrived).</summary>
+        public void ShowSignal()
+        {
+            if (signal != null)
+                signal.Play();
+        }
+
+        /// <summary>Other players' machines: whether the host's turret is aiming for its squad.</summary>
+        public void ShowRemoteSquadAim(bool on) => remoteSquadAim = on;
 
         internal void ResetOrders()
         {

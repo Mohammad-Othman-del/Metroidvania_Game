@@ -560,6 +560,9 @@ namespace Metroidvania.Enemies.Squads
         /// <summary>The team move this squad is doing, or null.</summary>
         public TeamMove CurrentOf(int squadId) => squads.TryGetValue(squadId, out SquadMoves s) ? s.Current : null;
 
+        /// <summary>When this squad's current move was chosen (its signal), for the debug view.</summary>
+        public float StartedAtOf(int squadId) => squads.TryGetValue(squadId, out SquadMoves s) && s.Current != null ? s.StartedAt : -1f;
+
         /// <summary>Is the move past its signal and changing orders?</summary>
         public bool IsActive(int squadId, float now) => squads.TryGetValue(squadId, out SquadMoves s) && s.Current != null && now >= s.ActiveAt;
 

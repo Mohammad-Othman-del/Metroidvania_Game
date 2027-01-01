@@ -380,11 +380,28 @@ namespace Metroidvania.EditorTools
             Debug.Log("[CombatSetup] Hit feedback set up in this scene. Tune it on SO_HitFeedback.");
         }
 
+        /// <summary>
+        /// Hit-stop that pauses only attacker and target: 0.04 s for a normal hit (0.09 s for a combo's last hit is a new
+        /// field and starts there by itself). Only moves a value still at the old default, so tuning stays.
+        /// </summary>
+        internal static void ApplyHitStopDefaults()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<HitFeedbackSettings>(FeedbackSettingsPath);
+            if (settings == null || !Mathf.Approximately(settings.hitStop, 0.05f))
+                return;
+            settings.hitStop = 0.04f;
+            EditorUtility.SetDirty(settings);
+            Debug.Log("[CombatSetup] SO_HitFeedback: normal hit-stop 0.04 s, last hit 0.09 s.");
+        }
+
         static HitFeedbackSettings GetOrCreateFeedbackSettings()
         {
             var settings = AssetDatabase.LoadAssetAtPath<HitFeedbackSettings>(FeedbackSettingsPath);
             if (settings != null)
+            {
+                ApplyHitStopDefaults();
                 return settings;
+            }
 
             Directory.CreateDirectory(Path.GetDirectoryName(FeedbackSettingsPath));
             settings = ScriptableObject.CreateInstance<HitFeedbackSettings>();

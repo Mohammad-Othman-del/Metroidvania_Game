@@ -6,6 +6,8 @@ namespace Metroidvania.Combat
     /// <summary>
     /// Plays the "juice" for every hit in the scene: hit-stop, camera shake, sparks and sound.
     /// It listens to <see cref="DamageSystem.Applied"/>, so new attacks and enemies get it for free.
+    /// Hit-stop pauses only the attacker and the target (<see cref="HitStop"/>); the game itself never freezes, and a
+    /// partner's hit online doesn't pause anything of mine but the two bodies it involves.
     /// One per scene (later: in the Persistent scene). Without it, hits still work, just silently.
     /// </summary>
     [DefaultExecutionOrder(-50)]
@@ -32,10 +34,6 @@ namespace Metroidvania.Combat
         AudioSource audioSource;
         ParticleSystem sparks;
 
-        bool frozen;
-        float resumeAt;
-        float timeScaleBeforeFreeze = 1f;
-
         void Awake()
         {
             if (settings == null)
@@ -45,8 +43,6 @@ namespace Metroidvania.Combat
             impulse.ImpulseDefinition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
             impulse.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Bump;
             impulse.ImpulseDefinition.ImpulseDuration = settings.shakeDuration;
-            // Keep shaking while hit-stop has frozen the game.
-            CinemachineImpulseManager.Instance.IgnoreTimeScale = true;
 
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake = false;
@@ -66,16 +62,8 @@ namespace Metroidvania.Combat
         {
             DamageSystem.Applied -= OnDamageApplied;
             DamageSystem.BlockedHit -= OnHitBlocked;
-            if (frozen)
-                Unfreeze();
             if (instance == this)
                 instance = null;
-        }
-
-        void Update()
-        {
-            if (frozen && Time.unscaledTime >= resumeAt)
-                Unfreeze();
         }
 
         // ------------------------------------------------------------------ hits
@@ -83,15 +71,18 @@ namespace Metroidvania.Combat
         void OnDamageApplied(Hurtbox target, DamageInfo info)
         {
             bool playerHurt = target.Team == Team.Players;
-            // The big "you got hurt" freeze and shake only for my own character; a partner's hit plays like a normal one.
+            // The big "you got hurt" shake only for my own character; a partner's hit shakes like a normal one.
             bool iGotHurt = playerHurt && DamageSystem.IsLocallyControlled(target.OwnerObject);
             int extra = Mathf.Max(0, info.Amount - 1);
 
-            // A player attack can set its own hit-stop and shake (finishers); -1 = the shared values.
+            // A player attack can set its own hit-stop and shake; -1 = the shared values (longer for a combo's last hit).
             AttackDefinition attack = info.Attack;
-            float hitStop = attack != null && attack.hitStop >= 0f ? attack.hitStop : settings.hitStop + extra * settings.hitStopPerExtraDamage;
+            float hitStop = playerHurt ? settings.hitStopPlayerHurt
+                : attack != null && attack.hitStop >= 0f ? attack.hitStop
+                : IsLastHit(info) ? settings.lastHitStop
+                : settings.hitStop;
+            PauseBoth(target, info, hitStop);
             float shake = attack != null && attack.cameraShake >= 0f ? attack.cameraShake : settings.shake + extra * settings.shakePerExtraDamage;
-            Freeze(iGotHurt ? settings.hitStopPlayerHurt : hitStop);
             Shake(info.Direction, iGotHurt ? settings.shakePlayerHurt : shake);
 
             Vector3 point = HitPoint(target, info.Direction);
@@ -110,10 +101,10 @@ namespace Metroidvania.Combat
             }
         }
 
-        /// <summary>A blocked hit: clang, blue-white sparks, a tiny freeze and a light kick.</summary>
+        /// <summary>A blocked hit: clang, blue-white sparks, a tiny pause for both and a light kick.</summary>
         void OnHitBlocked(Hurtbox target, DamageInfo info)
         {
-            Freeze(settings.hitStopBlock);
+            PauseBoth(target, info, settings.hitStopBlock);
             Shake(info.Direction, settings.shake * 0.5f);
             EmitSparks(HitPoint(target, info.Direction), -info.Direction, settings.blockSparkColor, settings.sparkCount);
             PlaySound(settings.blockClip, settings.volume, 1f);
@@ -146,30 +137,26 @@ namespace Metroidvania.Combat
 
         // ------------------------------------------------------------------ effects
 
-        /// <summary>Freezes the game for a moment. Overlapping freezes extend each other up to the max.</summary>
-        public void Freeze(float seconds)
-        {
-            seconds = Mathf.Min(seconds, settings.maxHitStop);
-            if (seconds <= 0f)
-                return;
+        /// <summary>Pauses one body (e.g. Forge as his Ground Slam lands), never longer than the max.</summary>
+        public void PauseBody(GameObject body, float seconds) => HitStop.Pause(body, Mathf.Min(seconds, settings.maxHitStop));
 
-            if (!frozen)
-            {
-                timeScaleBeforeFreeze = Time.timeScale; // respects the debug panel's slow motion
-                Time.timeScale = 0f;
-                frozen = true;
-                resumeAt = Time.unscaledTime + seconds;
-            }
-            else
-            {
-                resumeAt = Mathf.Max(resumeAt, Time.unscaledTime + seconds);
-            }
+        /// <summary>
+        /// Hit-stop for a hit: the target and the attacker pause. A projectile's shooter doesn't: it may be far away and
+        /// busy with something else.
+        /// </summary>
+        void PauseBoth(Hurtbox target, in DamageInfo info, float seconds)
+        {
+            PauseBody(target.OwnerObject, seconds);
+            if (!info.Ranged)
+                PauseBody(info.Source, seconds);
         }
 
-        void Unfreeze()
+        /// <summary>Is this the last hit of the attacker's combo (its ground or air finisher)?</summary>
+        static bool IsLastHit(in DamageInfo info)
         {
-            frozen = false;
-            Time.timeScale = timeScaleBeforeFreeze;
+            if (info.Attack == null || info.Source == null || !info.Source.TryGetComponent(out Player.PlayerCombat combat))
+                return false;
+            return combat.Combo != null && combat.Combo.IsFinisher(info.Attack);
         }
 
         void Shake(Vector2 direction, float strength)

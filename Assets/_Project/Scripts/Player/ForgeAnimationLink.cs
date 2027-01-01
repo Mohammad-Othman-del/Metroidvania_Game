@@ -161,6 +161,12 @@ namespace Metroidvania.Player
             float dt = Time.deltaTime;
             if (model == null || dt <= 0f)
                 return;
+            // Hit-stop: the model holds its pose (its animator doesn't run) and picks up where it was afterwards.
+            bool paused = HitStop.IsPaused(gameObject);
+            if (model.enabled == paused)
+                model.enabled = !paused;
+            if (paused)
+                return;
 
             bool local = controller.isActiveAndEnabled;
             PlayerStateId state = controller.ObservedState;

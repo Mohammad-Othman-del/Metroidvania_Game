@@ -769,9 +769,20 @@ namespace Metroidvania.Player
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, MaxStep);
-            if (dt > 0f)
-                Tick(input.ReadInput(), dt);
+            if (dt <= 0f)
+                return;
+            PlayerInputFrame frame = input.ReadInput();
+            // Hit-stop: this character doesn't move or count attack time, but presses made now are kept for afterwards.
+            if (HitStop.IsPaused(gameObject))
+            {
+                pausedInput = PlayerInputFrame.Combine(pausedInput, frame);
+                return;
+            }
+            Tick(PlayerInputFrame.Combine(pausedInput, frame), dt);
+            pausedInput = default;
         }
+
+        PlayerInputFrame pausedInput;
 
         void Tick(PlayerInputFrame frame, float dt)
         {

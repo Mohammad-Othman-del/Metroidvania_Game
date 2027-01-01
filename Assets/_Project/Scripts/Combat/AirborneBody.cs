@@ -290,6 +290,12 @@ namespace Metroidvania.Combat
 
         void Update()
         {
+            // Hit-stop: nothing moves and every timer waits, so the rise, the hang and the get-up keep their length.
+            if (HitStop.IsPaused(gameObject))
+            {
+                DelayTimers(Time.deltaTime);
+                return;
+            }
             bool authority = DamageSystem.IsAuthority;
             if (!authority && (!predicting || blendingOut))
                 return; // clients show the host's body (or are blending back to it in LateUpdate)
@@ -312,6 +318,16 @@ namespace Metroidvania.Combat
                 if (State == AirState.None)
                     blendingOut = true; // settled: hand over to the host's position
             }
+        }
+
+        void DelayTimers(float seconds)
+        {
+            riseUntil += seconds;
+            heldUntil += seconds;
+            airSince += seconds;
+            recoverUntil += seconds;
+            relaunchAllowedAt += seconds;
+            awaitingSince += seconds;
         }
 
         void Simulate()

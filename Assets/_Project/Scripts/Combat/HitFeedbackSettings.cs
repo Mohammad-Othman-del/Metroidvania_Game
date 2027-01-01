@@ -5,21 +5,22 @@ namespace Metroidvania.Combat
     /// <summary>
     /// How hits feel (GDD section 5, "juice"): hit-stop, camera shake, sparks and sound.
     /// One asset for the whole game so every hit is consistent; tune it in the Inspector.
-    /// "Heavy" hits are ones dealing more than 1 damage (e.g. Forge's light attack).
+    /// Hit-stop pauses only the attacker and the target (see HitStop), never the whole game.
+    /// "Heavy" hits are ones dealing more than 1 damage, for their sound and sparks.
     /// </summary>
     [CreateAssetMenu(menuName = "Metroidvania/Hit Feedback Settings", fileName = "SO_HitFeedback")]
     public class HitFeedbackSettings : ScriptableObject
     {
-        [Header("Hit-stop (seconds the game freezes on a hit)")]
-        [Tooltip("Normal hit. The GDD suggests 2 to 4 frames: 0.033 to 0.067 s at 60 fps.")]
-        [Min(0f)] public float hitStop = 0.05f;
-        [Tooltip("Added per point of damage above 1, so heavy hits freeze longer.")]
-        [Min(0f)] public float hitStopPerExtraDamage = 0.02f;
+        [Header("Hit-stop (seconds attacker and target pause on a hit)")]
+        [Tooltip("A normal hit (and projectiles and abilities). About 2 to 3 frames.")]
+        [Min(0f)] public float hitStop = 0.04f;
+        [Tooltip("The last hit of a combo (the ground or air finisher).")]
+        [Min(0f)] public float lastHitStop = 0.09f;
         [Tooltip("When a player gets hurt.")]
         [Min(0f)] public float hitStopPlayerHurt = 0.1f;
-        [Tooltip("A blocked hit (Shield Brace): a tiny freeze so the block registers.")]
+        [Tooltip("A blocked hit (Shield Brace): a tiny pause so the block registers.")]
         [Min(0f)] public float hitStopBlock = 0.03f;
-        [Tooltip("Upper limit, so stacked hits never freeze the game noticeably long.")]
+        [Tooltip("Upper limit for any single pause.")]
         [Min(0f)] public float maxHitStop = 0.15f;
 
         [Header("Camera shake")]

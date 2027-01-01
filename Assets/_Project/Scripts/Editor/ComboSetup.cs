@@ -152,6 +152,7 @@ namespace Metroidvania.EditorTools
 
             Assign(ForgePrefabPath, forge, tuning);
             Assign(SparkPrefabPath, spark, tuning);
+            CombatSetup.ApplyHitStopDefaults();
             AssetDatabase.SaveAssets();
 
             // Only now that both combos use the new attacks: remove the ones nothing uses any more.

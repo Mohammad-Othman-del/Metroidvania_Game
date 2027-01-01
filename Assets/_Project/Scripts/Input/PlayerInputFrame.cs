@@ -52,5 +52,23 @@ namespace Metroidvania.Input
 
         /// <summary>Interact was pressed since the previous read (pick up and throw, later benches and levers).</summary>
         public bool InteractPressed;
+
+        /// <summary>
+        /// Two reads in a row as one (e.g. input kept during hit-stop): every press from either, what is held now from the
+        /// later one. Up counts if it is held now or was held when an attack in the earlier read was pressed.
+        /// </summary>
+        public static PlayerInputFrame Combine(in PlayerInputFrame earlier, in PlayerInputFrame later)
+        {
+            PlayerInputFrame frame = later;
+            frame.JumpPressed |= earlier.JumpPressed;
+            frame.DodgePressed |= earlier.DodgePressed;
+            frame.AttackPressed |= earlier.AttackPressed;
+            frame.UpHeld |= earlier.AttackPressed && earlier.UpHeld;
+            frame.AbilityPressed |= earlier.AbilityPressed;
+            frame.Ability2Pressed |= earlier.Ability2Pressed;
+            frame.Ability3Pressed |= earlier.Ability3Pressed;
+            frame.InteractPressed |= earlier.InteractPressed;
+            return frame;
+        }
     }
 }

@@ -92,8 +92,15 @@ namespace Metroidvania.Combat
 
         void Update()
         {
-            if (IsActive)
-                CheckHits();
+            if (!IsActive)
+                return;
+            // Hit-stop: its attacker's swing is paused, so its window waits too (it would otherwise run out during the pause).
+            if (HitStop.IsPaused(owner))
+            {
+                activeUntil += Time.deltaTime;
+                return;
+            }
+            CheckHits();
         }
 
         void CheckHits()

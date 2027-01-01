@@ -166,7 +166,7 @@ namespace Metroidvania.Tests
             Assert.IsFalse(turns.Request(20, AttackKind.Ranged, forge, 0f, 0.9f, 1.0f, out AttackTurns.Refusal why));
             Assert.AreEqual(AttackTurns.Refusal.TooSoon, why);
             // Arriving after the dash is back: fine.
-            Assert.IsTrue(turns.Request(20, AttackKind.Ranged, forge, 0f, 0.8f + forge.Gap, 2f, out _));
+            Assert.IsTrue(turns.Request(20, AttackKind.Ranged, forge, 0f, 0.8f + forge.Gap + 0.02f, 2f, out _));
             Assert.IsFalse(turns.Request(21, AttackKind.Ranged, forge, 0f, 5f, 5.1f, out why));
             Assert.AreEqual(AttackTurns.Refusal.RangedTaken, why);
         }

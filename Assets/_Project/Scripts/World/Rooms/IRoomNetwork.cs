@@ -26,5 +26,8 @@ namespace Metroidvania.World
 
         /// <summary>Host: this player's door didn't work; their screen comes back.</summary>
         void TurnAway(PlayerController player);
+
+        /// <summary>Host: this player's screen goes black until they are moved (the level is being reset).</summary>
+        void Darken(PlayerController player);
     }
 }

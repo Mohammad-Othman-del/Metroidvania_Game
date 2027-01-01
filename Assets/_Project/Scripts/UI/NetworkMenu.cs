@@ -12,8 +12,9 @@ namespace Metroidvania.UI
     /// Host / Join screen (UI Toolkit). Layout and look live in NetworkMenu.uxml / .uss so they can be
     /// restyled without touching this script.
     /// Before a session: host or join with a code. During one: a small card with the code and
-    /// connection info, and Esc / Start opens a menu to copy the code or leave. The game keeps
-    /// running while that menu is open (it's online), but your character stops taking input.
+    /// connection info, and Esc / Start opens a menu to copy the code or leave (and, for the host, reset the level: the
+    /// save is deleted and both players start over, for testing). The game keeps running while that menu is open (it's
+    /// online), but your character stops taking input.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class NetworkMenu : MonoBehaviour
@@ -24,7 +25,7 @@ namespace Metroidvania.UI
         [SerializeField] SessionService sessions;
 
         VisualElement startPanel, sessionCard, pausePanel;
-        Button hostButton, joinButton, quitButton, resumeButton, copyButton, leaveButton;
+        Button hostButton, joinButton, quitButton, resumeButton, copyButton, leaveButton, resetButton;
         TextField codeField;
         Label statusLabel, sessionTitle, codeLabel, pingLabel, noticeLabel, pauseCodeLabel;
 
@@ -63,6 +64,8 @@ namespace Metroidvania.UI
             resumeButton.clicked += CloseMenu;
             copyButton.clicked += CopyCode;
             leaveButton.clicked += Leave;
+            resetButton = WorldMenu.AddResetButton(leaveButton);
+            resetButton.clicked += ResetLevel;
             codeField.RegisterValueChangedCallback(OnCodeTyped);
             codeField.RegisterCallback<KeyDownEvent>(OnCodeKeyDown, TrickleDown.TrickleDown);
         }
@@ -77,6 +80,8 @@ namespace Metroidvania.UI
             resumeButton.clicked -= CloseMenu;
             copyButton.clicked -= CopyCode;
             leaveButton.clicked -= Leave;
+            resetButton.clicked -= ResetLevel;
+            resetButton.RemoveFromHierarchy();
             codeField.UnregisterValueChangedCallback(OnCodeTyped);
             codeField.UnregisterCallback<KeyDownEvent>(OnCodeKeyDown, TrickleDown.TrickleDown);
             SetLocalInput(true);
@@ -130,6 +135,13 @@ namespace Metroidvania.UI
             _ = sessions.LeaveAsync();
         }
 
+        /// <summary>Host only: deletes the save and starts the level over for both players (testing).</summary>
+        void ResetLevel()
+        {
+            SetMenuOpen(false);
+            RoomManager.Instance?.ResetLevel();
+        }
+
         void CopyCode()
         {
             if (!sessions.InSession)
@@ -163,6 +175,9 @@ namespace Metroidvania.UI
             var session = sessions.Session;
             bool host = session.IsHost;
             bool connected = sessions.PartnerConnected; // real Netcode connection, not just lobby membership
+            RoomManager rooms = RoomManager.Instance;
+            Show(resetButton, host && rooms != null); // the host runs the rooms
+            resetButton.SetEnabled(rooms != null && rooms.CanResetLevel);
 
             sessionTitle.text = host
                 ? (connected ? "Partner connected" : "Waiting for partner...")

@@ -414,6 +414,74 @@ namespace Metroidvania.World
             changingRooms = false;
         }
 
+        // ------------------------------------------------------------------ resetting the level (testing)
+
+        /// <summary>Host or alone, nobody changing rooms or respawning: the level can be reset now.</summary>
+        public bool CanResetLevel => Playing && IsHost && !changingRooms && !closing && !SomeoneIsRespawning();
+
+        /// <summary>
+        /// Host or alone, for testing: starts the level over as a new game. Everyone's screen goes black, the save file is
+        /// deleted (the bench checkpoint with it), everything done is forgotten (arenas, doors, floors, found rooms, scrap,
+        /// abilities learned; the starting ones stay), every room is unloaded, and both players start in the first room
+        /// with full health (a downed player gets up).
+        /// </summary>
+        public void ResetLevel()
+        {
+            if (CanResetLevel)
+                StartCoroutine(ResetLevelRoutine());
+        }
+
+        IEnumerator ResetLevelRoutine()
+        {
+            changingRooms = true;
+
+            // Everyone's screen goes black first; the rooms go only once they can't see them.
+            foreach (PlayerLife player in new List<PlayerLife>(Players))
+            {
+                if (player == null)
+                    continue;
+                if (player.Controller.isActiveAndEnabled)
+                    SetDark(true);
+                else
+                    Network?.Darken(player.Controller);
+            }
+            yield return new WaitForSeconds(FadeTime);
+
+            if (!SaveFile.Delete())
+                Debug.LogError("[RoomManager] The save file couldn't be deleted; the level was reset in memory only.");
+            WorldProgress.Load(null);
+            AbilityUnlocks.Instance.Restore(WorldProgress.AbilitiesOf(null));
+            ScrapField.SetTotal(0);
+
+            // Every room goes, the first one too, so it loads fresh with every enemy back.
+            yield return UnloadAllBut(null);
+            RoomDefinition first = map.StartRoom;
+            yield return Load(first);
+            Room room = Room.Find(first);
+            if (room == null)
+                Debug.LogError($"[RoomManager] The first room '{first.SceneName}' didn't load after the reset.", first);
+            else
+                WorldProgress.MarkFound(first.SceneName);
+            Vector3 start = room != null ? room.StartPoint : RespawnPosition;
+            RespawnPosition = start;
+            lastEntry = start;
+
+            foreach (PlayerLife player in new List<PlayerLife>(Players))
+            {
+                if (player == null)
+                    continue;
+                if (player.State == LifeState.Downed)
+                    player.Revive(player.Health.Max);
+                else if (player.Health != null)
+                    player.Health.RestoreFull();
+                Move(player.Controller, start, "LEVEL RESET");
+            }
+            changingRooms = false;
+        }
+
+        /// <summary>This machine's screen goes black until its player is moved (the host is resetting the level).</summary>
+        public void GoDark() => SetDark(true);
+
         // ------------------------------------------------------------------ every frame
 
         void Update()

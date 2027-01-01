@@ -206,6 +206,8 @@ namespace Metroidvania.Player
                 else if (Mathf.Abs(velocity.x) > 0.5f && !(velocity.x * facing < 0f && model.Clip != null
                          && model.Clip.StartsWith("Dash_Back", StringComparison.Ordinal)))
                     direction = facing; // landing from the backward dash he still moves backwards: that is not running
+                else if (state == PlayerStateId.Run && model.Clip != null && model.Clip.StartsWith("Turn_", StringComparison.Ordinal))
+                    direction = facing; // sliding round, his speed passes through 0: he is turning, not stopping
             }
 
             // A clip the current state doesn't own was cut short (dodge, jump, landing, moving out of a move): back to

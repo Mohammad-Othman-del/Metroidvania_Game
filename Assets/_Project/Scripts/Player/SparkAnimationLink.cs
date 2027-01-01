@@ -172,6 +172,8 @@ namespace Metroidvania.Player
                 else if (Mathf.Abs(velocity.x) > 0.5f && !(velocity.x * facing < 0f && model.Clip != null
                          && model.Clip.StartsWith("Dash_Back", StringComparison.Ordinal)))
                     direction = facing; // landing from the backward dash he still moves backwards: that is not running
+                else if (state == PlayerStateId.Run && model.IsChangingDirection)
+                    direction = facing; // changing direction, his speed passes through 0: he is turning, not stopping
             }
 
             // Turned without running (a tap the other way, or the partner's turn): just face that way. Never in the

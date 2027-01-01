@@ -297,8 +297,11 @@ namespace Metroidvania.Enemies
         public void JoinWave()
         {
             inWave = true;
-            respawnDelay = 0f;
+            StayDead();
         }
+
+        /// <summary>Doesn't come back by itself. In a room, enemies come back when the players do.</summary>
+        public void StayDead() => respawnDelay = 0f;
 
         void ApplyFacing()
         {

@@ -375,7 +375,7 @@ namespace Metroidvania.Tests
             ComboRunner runner = NewRunner(character);
             Play(runner, "L L L L", grounded: false);
             Assert.IsTrue(runner.AirAttacksLocked);
-            Wait(runner, 1f, false);
+            Wait(runner, 2f, false); // the whole finisher (Forge's takes 1.65 s)
             runner.Press(ComboButton.Light, false);
             Wait(runner, 0.5f, false);
             Assert.IsFalse(runner.IsAttacking, "no attacks after the air finisher until landing");

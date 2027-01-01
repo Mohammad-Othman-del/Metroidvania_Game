@@ -26,7 +26,7 @@ namespace Metroidvania.Abilities
         /// </summary>
         public static Func<string, bool, bool> RequestFromHost;
 
-        /// <summary>Raised with the ability whenever something is unlocked or locked again.</summary>
+        /// <summary>Raised with the ability whenever something is unlocked or locked again. Null = everything was replaced (a save).</summary>
         public event Action<AbilityDefinition> Changed;
 
         /// <summary>A newly found ability (shrine, boss reward), for the "ability unlocked" message. Not raised for starting abilities.</summary>
@@ -82,9 +82,7 @@ namespace Metroidvania.Abilities
             // Starting abilities are the same on every machine, so they're applied locally even online.
             if (announce && !DamageSystem.IsAuthority && RequestFromHost != null && RequestFromHost(ability.id, true))
                 return false;
-            if (!unlocked.TryGetValue(ability.owner, out var set))
-                unlocked[ability.owner] = set = new HashSet<string>();
-            if (!set.Add(ability.id))
+            if (!Add(ability.owner, ability.id))
                 return false;
             Changed?.Invoke(ability);
             if (announce)
@@ -111,6 +109,29 @@ namespace Metroidvania.Abilities
             foreach (var pair in unlocked)
                 foreach (string id in pair.Value)
                     yield return (pair.Key, id);
+        }
+
+        /// <summary>
+        /// Replaces every unlock, without announcing anything: a save was loaded, or the players are back at the title.
+        /// Starting abilities are always unlocked.
+        /// </summary>
+        public void Restore(IEnumerable<(CharacterSlot slot, string id)> entries)
+        {
+            unlocked.Clear();
+            foreach (var (slot, id) in entries)
+                Add(slot, id);
+            foreach (AbilityDefinition ability in known.Values)
+                if (ability.startsUnlocked)
+                    Add(ability.owner, ability.id);
+            receivedFirstSync = false;
+            Changed?.Invoke(null);
+        }
+
+        bool Add(CharacterSlot slot, string id)
+        {
+            if (!unlocked.TryGetValue(slot, out var set))
+                unlocked[slot] = set = new HashSet<string>();
+            return set.Add(id);
         }
 
         /// <summary>

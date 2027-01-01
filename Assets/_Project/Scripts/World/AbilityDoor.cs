@@ -12,7 +12,7 @@ namespace Metroidvania.World
     /// Online, the client asks the host, which checks the unlock itself before opening the door.
     /// </summary>
     [RequireComponent(typeof(SlidingDoor))]
-    public class AbilityDoor : MonoBehaviour, INetworkedGate
+    public class AbilityDoor : MonoBehaviour, ISaveable
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -70,6 +70,9 @@ namespace Metroidvania.World
         }
 
         public void ApplyNetworkState(int state, double time) => door.SetOpen(state == 1);
+
+        public bool IsDone => door != null && door.IsOpen;
+        public void RestoreDone() => door.SetOpen(true);
 
         void Open()
         {

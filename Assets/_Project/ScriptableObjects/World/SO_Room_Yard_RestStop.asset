@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36c47840ccf17b447828f251c7ae1254, type: 3}
+  m_Name: SO_Room_Yard_RestStop
+  m_EditorClassIdentifier: 
+  sceneName: Yard_RestStop
+  displayName: Rest Stop
+  zone: Intake Yard
+  area:
+    serializedVersion: 2
+    x: 60
+    y: -3
+    width: 28
+    height: 15
+  exits:
+  - {x: 60.9, y: 1.75}
+  - {x: 87.1, y: 1.75}
+  - {x: 87.1, y: 6.75}
+  hasBench: 1

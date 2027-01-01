@@ -1,3 +1,4 @@
+using Metroidvania.Input;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,7 +8,7 @@ namespace Metroidvania.Player
     /// <summary>
     /// Test-scene helper for comparing characters: keeps one of several player objects active and
     /// swaps to the next one in place (Tab, or the debug panel button). The camera follows along.
-    /// Not used in the real game, where each player picks a character before the level loads.
+    /// Playing alone uses it too, until the AI companion takes the second character (Phase 7).
     /// </summary>
     public class TestCharacterSwitcher : MonoBehaviour
     {
@@ -20,6 +21,23 @@ namespace Metroidvania.Player
 
         public PlayerController Current => characters != null && characters.Length > 0 ? characters[current] : null;
         public int Count => characters?.Length ?? 0;
+
+        /// <summary>Makes one while playing: puts both characters in the world, and the first one is yours.</summary>
+        public static TestCharacterSwitcher Create(Vector3 position, CinemachineCamera camera, params PlayerController[] prefabs)
+        {
+            var go = new GameObject("SoloPlayers");
+            go.SetActive(false); // Awake waits until the characters are set
+            var switcher = go.AddComponent<TestCharacterSwitcher>();
+            switcher.followCamera = camera;
+            switcher.characters = new PlayerController[prefabs.Length];
+            for (int i = 0; i < prefabs.Length; i++)
+            {
+                switcher.characters[i] = Instantiate(prefabs[i], position, Quaternion.identity, go.transform);
+                switcher.characters[i].name = prefabs[i].name;
+            }
+            go.SetActive(true);
+            return switcher;
+        }
 
         void Awake()
         {
@@ -37,7 +55,7 @@ namespace Metroidvania.Player
 
         void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
+            if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame && !InputBlock.Active)
                 SwitchToNext();
         }
 
@@ -47,6 +65,8 @@ namespace Metroidvania.Player
                 return;
 
             PlayerController from = characters[current];
+            if (from.TryGetComponent(out PlayerLife life) && life.State != LifeState.Alive)
+                return; // no slipping out of a respawn
             current = (current + 1) % characters.Length;
             PlayerController to = characters[current];
 

@@ -9,7 +9,7 @@ namespace Metroidvania.World
     /// owns whether it is broken.
     /// </summary>
     [DisallowMultipleComponent]
-    public class LoadBreakableFloor : MonoBehaviour, INetworkedGate
+    public class LoadBreakableFloor : MonoBehaviour, ISaveable
     {
         [SerializeField] AudioClip breakClip;
 
@@ -40,6 +40,9 @@ namespace Metroidvania.World
         public void PerformNetworkAction(int action) { } // only loads break it, and they fall on the host
 
         public void ApplyNetworkState(int state, double time) => SetBroken(state == 1);
+
+        public bool IsDone => IsBroken;
+        public void RestoreDone() => SetBroken(true);
 
         void SetBroken(bool broken)
         {

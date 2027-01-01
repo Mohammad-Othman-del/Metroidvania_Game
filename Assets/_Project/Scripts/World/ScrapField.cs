@@ -113,6 +113,16 @@ namespace Metroidvania.World
                 Destroy(entry.piece.gameObject);
         }
 
+        /// <summary>A room was unloaded: what still lay there is gone.</summary>
+        public static void RemoveInside(Rect area)
+        {
+            if (instance == null)
+                return;
+            foreach (var pair in new List<KeyValuePair<int, (ScrapPiece piece, int worth)>>(instance.pieces))
+                if (pair.Value.piece == null || area.Contains(pair.Value.piece.transform.position))
+                    Remove(pair.Key);
+        }
+
         /// <summary>The new total. Clients get the host's.</summary>
         public static void SetTotal(int total)
         {

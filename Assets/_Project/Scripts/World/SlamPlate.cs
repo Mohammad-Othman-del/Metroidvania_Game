@@ -10,7 +10,7 @@ namespace Metroidvania.World
     /// Online, the host owns whether it is pressed.
     /// </summary>
     [DisallowMultipleComponent]
-    public class SlamPlate : MonoBehaviour, ISlamTarget, ISwitch, INetworkedGate
+    public class SlamPlate : MonoBehaviour, ISlamTarget, ISwitch, ISaveable
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -59,6 +59,10 @@ namespace Metroidvania.World
             releaseAt = time;
             SetOn(state == 1);
         }
+
+        /// <summary>Only a plate that stays down is remembered.</summary>
+        public bool IsDone => IsOn && latch;
+        public void RestoreDone() => SetOn(true);
 
         void Update()
         {

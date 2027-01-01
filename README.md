@@ -47,7 +47,7 @@ git clone https://github.com/Mohammad-Othman-del/Metroidvania_Game.git
 
 1. Open Unity Hub, click **Add**, and pick the cloned folder.
 2. Open it with Unity 6000.0.85f2. The first open takes a few minutes while Unity rebuilds the `Library` folder.
-3. Open `Assets/_Project/Scenes/Test/Test.unity` and press Play.
+3. Open `Assets/_Project/Scenes/Persistent.unity` and press Play. The rooms load by themselves. `Scenes/Test/` holds the older test scenes.
 
 ## Folder structure
 
@@ -67,6 +67,17 @@ Assets/
 
 - Everything we make goes under `Assets/_Project`.
 - Downloaded packs go under `Assets/ThirdParty`.
+
+## Rooms and saving
+
+Every room is its own scene, loaded next to `Persistent.unity`. To add one:
+
+1. Right-click in `ScriptableObjects/World` > **Create > Metroidvania > Room**. Give it the scene's name and the name for the map, then add it to the end of the list in `SO_WorldMap`.
+2. Make the scene. It needs one `Room` (camera bounds, start point) and a `RoomDoor` per exit. No camera and no players: those are in `Persistent.unity`. Build it at its own place in the world, so rooms don't overlap.
+3. Run **Tools > Metroidvania > World > Give Save Ids**. It gives doors, floors and arenas their save ids, adds the room to the build and the map, and lists mistakes in the Console.
+
+- Don't rename a room's scene or change a save id once people have saves: the save file uses those names.
+- The save is `save.json` in Unity's persistent data folder. Only resting at a bench writes it, and only on the host.
 
 ## Git rules
 

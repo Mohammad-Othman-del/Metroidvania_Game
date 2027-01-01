@@ -10,7 +10,7 @@ namespace Metroidvania.World
     /// that is about to break, and tells the host, which breaks it for everyone.
     /// </summary>
     [DisallowMultipleComponent]
-    public class WeakWall : MonoBehaviour, INetworkedGate
+    public class WeakWall : MonoBehaviour, ISaveable
     {
         [SerializeField] AudioClip breakClip;
 
@@ -43,6 +43,9 @@ namespace Metroidvania.World
         public void PerformNetworkAction(int action) => Smash();
 
         public void ApplyNetworkState(int state, double time) => SetBroken(state == 1);
+
+        public bool IsDone => IsBroken;
+        public void RestoreDone() => SetBroken(true);
 
         void SetBroken(bool broken)
         {

@@ -19,13 +19,17 @@ namespace Metroidvania.World
 
         void Awake() => closedPosition = transform.position;
 
+        // Already open when its room appears (a saved door): it is simply open, without sliding.
+        void Start() => transform.position = Target;
+
+        Vector3 Target => closedPosition + (IsOpen ? Vector3.up * openHeight : Vector3.zero);
+
         public void SetOpen(bool open) => IsOpen = open;
 
         void Update()
         {
-            Vector3 target = closedPosition + (IsOpen ? Vector3.up * openHeight : Vector3.zero);
-            if (transform.position != target)
-                transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);
+            if (transform.position != Target)
+                transform.position = Vector3.MoveTowards(transform.position, Target, speed * Time.deltaTime);
         }
     }
 }

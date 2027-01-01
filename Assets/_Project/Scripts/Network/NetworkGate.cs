@@ -33,7 +33,7 @@ namespace Metroidvania.Network
             }
             else
             {
-                Apply();
+                Metroidvania.Combat.CombatFeedback.Silently(Apply); // how it is now, not something that just happened
                 state.OnValueChanged += OnStateChanged;
                 time.OnValueChanged += OnTimeChanged;
             }

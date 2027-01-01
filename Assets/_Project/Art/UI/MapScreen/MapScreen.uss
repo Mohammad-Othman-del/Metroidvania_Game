@@ -1,0 +1,87 @@
+/* The map. Placeholder look: the final UI skin comes with the art track. */
+
+.map-panel {
+    position: absolute;
+    left: 8%;
+    top: 10%;
+    right: 8%;
+    bottom: 10%;
+    padding: 20px 28px;
+    background-color: rgba(14, 17, 23, 0.95);
+    border-radius: 12px;
+    border-width: 2px;
+    border-color: rgb(90, 110, 130);
+}
+
+.hidden {
+    display: none;
+}
+
+.map-title {
+    font-size: 32px;
+    -unity-font-style: bold;
+    -unity-text-align: upper-center;
+    letter-spacing: 6px;
+    color: rgb(220, 230, 240);
+}
+
+.map-area {
+    flex-grow: 1;
+    overflow: hidden;
+}
+
+.map-empty {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 48%;
+    font-size: 20px;
+    -unity-text-align: middle-center;
+    color: rgb(150, 158, 170);
+}
+
+.map-hint {
+    font-size: 20px;
+    -unity-text-align: lower-center;
+    color: rgb(150, 158, 170);
+}
+
+.map-room {
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(44, 58, 74);
+    border-width: 2px;
+    border-color: rgb(130, 160, 185);
+    border-radius: 3px;
+}
+
+.map-room-name {
+    font-size: 20px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    color: rgb(215, 225, 235);
+}
+
+/* A door. Centred on its place. */
+.map-exit {
+    position: absolute;
+    width: 10px;
+    height: 16px;
+    translate: -50% -50%;
+    background-color: rgb(170, 245, 205);
+    border-radius: 2px;
+}
+
+.map-player {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    translate: -50% -50%;
+    border-radius: 7px;
+    background-color: rgb(95, 185, 255);
+}
+
+.map-player--me {
+    background-color: rgb(255, 255, 255);
+}

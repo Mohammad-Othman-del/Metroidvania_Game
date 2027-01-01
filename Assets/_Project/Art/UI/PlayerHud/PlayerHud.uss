@@ -112,6 +112,18 @@
     color: rgb(235, 238, 242);
 }
 
+.hint-label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 90px;
+    font-size: 24px;
+    -unity-font-style: bold;
+    -unity-text-align: lower-center;
+    letter-spacing: 2px;
+    color: rgb(170, 245, 205);
+}
+
 .hidden {
     display: none;
 }

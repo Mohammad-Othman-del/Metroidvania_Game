@@ -14,7 +14,7 @@ namespace Metroidvania.World
     /// online the host decides when it is released and does the damage and breaking.
     /// </summary>
     [DisallowMultipleComponent]
-    public class HangingLoad : MonoBehaviour, INetworkedGate
+    public class HangingLoad : MonoBehaviour, ISaveable
     {
         const float MaxDrop = 60f;
 
@@ -62,6 +62,11 @@ namespace Metroidvania.World
             if (state == 1 && !released)
                 Begin(time);
         }
+
+        public bool IsDone => released;
+
+        /// <summary>It fell long ago: it lies where it landed, without a thud.</summary>
+        public void RestoreDone() => Begin(double.NegativeInfinity);
 
         void Begin(double time)
         {

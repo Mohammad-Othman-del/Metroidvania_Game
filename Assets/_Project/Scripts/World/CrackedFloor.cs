@@ -10,7 +10,7 @@ namespace Metroidvania.World
     /// test rooms can make it rebuild for repeat tries. Online, the host owns whether it is broken.
     /// </summary>
     [DisallowMultipleComponent]
-    public class CrackedFloor : MonoBehaviour, ISlamTarget, INetworkedGate
+    public class CrackedFloor : MonoBehaviour, ISlamTarget, ISaveable
     {
         [Tooltip("Seconds until it rebuilds after breaking. 0 = stays broken (normal in the game).")]
         [SerializeField, Min(0f)] float rebuildAfter;
@@ -51,6 +51,9 @@ namespace Metroidvania.World
             rebuildAt = time;
             SetBroken(state == 1);
         }
+
+        public bool IsDone => IsBroken && rebuildAfter <= 0f;
+        public void RestoreDone() => SetBroken(true);
 
         void Update()
         {

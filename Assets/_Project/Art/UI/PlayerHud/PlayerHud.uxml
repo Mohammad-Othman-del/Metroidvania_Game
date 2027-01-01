@@ -16,7 +16,10 @@
         <ui:Label name="scrap-label" class="scrap-label" picking-mode="Ignore" />
         <ui:Label name="arena-label" class="arena-label" picking-mode="Ignore" />
 
-        <!-- "Ability unlocked" message, shown for a few seconds. -->
+        <!-- Near the bottom: what Interact does here, or a message about the partner. -->
+        <ui:Label name="hint-label" class="hint-label" picking-mode="Ignore" />
+
+        <!-- "Ability unlocked" and "Game saved", shown for a few seconds. -->
         <ui:VisualElement name="toast" class="toast hidden" picking-mode="Ignore">
             <ui:Label name="toast-title" class="toast-title" picking-mode="Ignore" />
             <ui:Label name="toast-detail" class="toast-detail" picking-mode="Ignore" />

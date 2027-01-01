@@ -13,7 +13,20 @@ namespace Metroidvania.Combat
     {
         [SerializeField] HitFeedbackSettings settings;
 
-        public static CombatFeedback Instance { get; private set; }
+        static CombatFeedback instance;
+        static bool silent;
+
+        /// <summary>Null while there is none in the scene, or while something is done <see cref="Silently"/>.</summary>
+        public static CombatFeedback Instance => silent ? null : instance;
+
+        /// <summary>Does something without sparks or sound, e.g. putting a room back the way the players left it.</summary>
+        public static void Silently(System.Action action)
+        {
+            bool before = silent;
+            silent = true;
+            try { action(); }
+            finally { silent = before; }
+        }
 
         CinemachineImpulseSource impulse;
         AudioSource audioSource;
@@ -44,7 +57,7 @@ namespace Metroidvania.Combat
 
         void OnEnable()
         {
-            Instance = this;
+            instance = this;
             DamageSystem.Applied += OnDamageApplied;
             DamageSystem.BlockedHit += OnHitBlocked;
         }
@@ -55,8 +68,8 @@ namespace Metroidvania.Combat
             DamageSystem.BlockedHit -= OnHitBlocked;
             if (frozen)
                 Unfreeze();
-            if (Instance == this)
-                Instance = null;
+            if (instance == this)
+                instance = null;
         }
 
         void Update()

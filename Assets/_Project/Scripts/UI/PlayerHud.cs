@@ -11,7 +11,8 @@ namespace Metroidvania.UI
     /// <summary>
     /// In-game HUD for the local player: health pips (top left, GDD section 6), a revive bar above
     /// every downed player, a "you're down" / "partner down" message, and the fade to black around
-    /// respawning. Also the team's scrap (top right) and the arena's wave banner. Follows whichever character this machine controls, offline and online.
+    /// respawning or between rooms. Also the team's scrap (top right), the arena's wave banner, and a line near the bottom
+    /// for what Interact does here and short messages about the partner. Follows whichever character this machine controls, offline and online.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class PlayerHud : MonoBehaviour
@@ -37,12 +38,14 @@ namespace Metroidvania.UI
         Label centerDetail;
         Label scrapLabel;
         Label arenaLabel;
+        Label hintLabel;
         readonly List<VisualElement> pips = new();
 
         Health health;
         PlayerLife life;
         ChargeMeter charge;
         float nextSearch;
+        bool respawnDark;
         readonly List<PlayerLife> allPlayers = new();
         readonly Dictionary<PlayerLife, VisualElement> markerFor = new();
 
@@ -63,6 +66,8 @@ namespace Metroidvania.UI
             centerDetail = root.Q<Label>("center-detail");
             scrapLabel = root.Q<Label>("scrap-label");
             arenaLabel = root.Q<Label>("arena-label");
+            hintLabel = root.Q<Label>("hint-label");
+            Bench.Rested += OnRested;
             ScrapField.TotalChanged += OnScrapChanged;
             OnScrapChanged(ScrapField.Total);
             Bind(null);
@@ -71,16 +76,23 @@ namespace Metroidvania.UI
         void OnDisable()
         {
             ScrapField.TotalChanged -= OnScrapChanged;
+            Bench.Rested -= OnRested;
             if (unlocks != null)
                 unlocks.Announced -= OnAbilityAnnounced;
             Bind(null);
         }
 
         /// <summary>"SPARK LEARNED POWER SURGE" with the ability's description, for a few seconds.</summary>
-        void OnAbilityAnnounced(AbilityDefinition ability)
+        void OnAbilityAnnounced(AbilityDefinition ability) =>
+            ShowToast($"{ability.owner.ToString().ToUpperInvariant()} LEARNED {ability.displayName.ToUpperInvariant()}", ability.description);
+
+        void OnRested(bool saved) => ShowToast(saved ? "GAME SAVED" : "THE GAME COULD NOT BE SAVED",
+            saved ? "Health restored. You come back here." : "Health restored, but the save file can't be written. Is the disk full?");
+
+        void ShowToast(string title, string detail)
         {
-            toast.Q<Label>("toast-title").text = $"{ability.owner.ToString().ToUpperInvariant()} LEARNED {ability.displayName.ToUpperInvariant()}";
-            toast.Q<Label>("toast-detail").text = ability.description;
+            toast.Q<Label>("toast-title").text = title;
+            toast.Q<Label>("toast-detail").text = detail;
             toast.RemoveFromClassList("hidden");
             hideToast?.Pause();
             hideToast = toast.schedule.Execute(() => toast.AddToClassList("hidden"));
@@ -102,6 +114,21 @@ namespace Metroidvania.UI
             UpdateCenterMessage();
             if (arenaLabel != null)
                 arenaLabel.text = CombatArena.Current != null ? CombatArena.Current.Banner : "";
+            RoomManager rooms = RoomManager.Instance;
+            scrapLabel?.EnableInClassList("hidden", rooms != null && !rooms.Playing); // on the title screen there is nothing to count yet
+            fade.EnableInClassList("fade--on", respawnDark || (rooms != null && rooms.ScreenDark));
+            if (hintLabel != null)
+                hintLabel.text = Hint(rooms);
+        }
+
+        /// <summary>The most important thing to say right now, or nothing.</summary>
+        string Hint(RoomManager rooms)
+        {
+            if (rooms != null && rooms.Notice.Length > 0)
+                return rooms.Notice;
+            if (PlayerLeash.PullIn > 0f)
+                return $"TOO FAR FROM YOUR PARTNER  {Mathf.CeilToInt(PlayerLeash.PullIn)}";
+            return life != null && life.Controller.Nearby != null ? $"E / LT   {life.Controller.Nearby.Prompt}" : "";
         }
 
         void OnScrapChanged(int total)
@@ -141,7 +168,7 @@ namespace Metroidvania.UI
 
             if (healthRow == null)
                 return;
-            fade.RemoveFromClassList("fade--on");
+            respawnDark = false;
             healthRow.visible = health != null;
             characterLabel.text = health != null ? CharacterName(health.gameObject) : "";
             if (health != null)
@@ -224,12 +251,12 @@ namespace Metroidvania.UI
                 fade.schedule.Execute(() =>
                 {
                     if (life != null && life.State == LifeState.Respawning)
-                        fade.AddToClassList("fade--on");
+                        respawnDark = true;
                 }).ExecuteLater(delayMs);
             }
             else if (next == LifeState.Alive)
             {
-                fade.RemoveFromClassList("fade--on");
+                respawnDark = false;
             }
         }
 

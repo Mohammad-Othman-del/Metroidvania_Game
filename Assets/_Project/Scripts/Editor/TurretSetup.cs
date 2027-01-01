@@ -53,7 +53,7 @@ namespace Metroidvania.EditorTools
             return AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
         }
 
-        static EnemyShot GetOrBuildShot()
+        internal static EnemyShot GetOrBuildShot()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ShotPath);
             if (prefab == null)

@@ -37,10 +37,10 @@ namespace Metroidvania.Combat
         [Header("Cancels (during recovery, unless allowed below)")]
         public bool dodgeCancelsRecovery = true;
         public bool jumpCancelsRecovery = true;
-        [Tooltip("A dodge (dash) can cut the attack short at any moment, wind-up and swing included (Spark). Never during an air slam's dive.")]
+        [Tooltip("A dodge (dash) can cut the attack short at any moment, wind-up and swing included.")]
         public bool dodgeCancelsAnytime;
         [Tooltip("On the ground, a jump can cut the attack short during its wind-up and anywhere in its recovery, finishers included, "
-                 + "but not during the swing (Spark).")]
+                 + "but not during the swing.")]
         public bool jumpCancelsOutsideSwing;
 
         [Header("Combo window")]
@@ -48,8 +48,8 @@ namespace Metroidvania.Combat
         public float nextAttackAfter = -1f;
 
         [Header("Combo behaviour")]
-        [Tooltip("What the attack does beyond hitting: Normal, Launcher (W+H), AirHold (air lights keep both up), "
-                 + "AirKnockAway (air finisher), AirSlam (H in the air).")]
+        [Tooltip("What the attack does beyond hitting: Normal (ground hits), Launcher (up + attack), AirHold (air hits that keep "
+                 + "both up), AirKnockAway (the last air hit). Set by the combo's lists; Create Combo Assets fills it in.")]
         public AttackKind kind = AttackKind.Normal;
         [Tooltip("Metres the attacker steps forward during the wind-up (stops at walls, ledges and enemies). 0 = planted.")]
         [Min(0f)] public float forwardStep;
@@ -57,7 +57,7 @@ namespace Metroidvania.Combat
         [Min(0f)] public float knockbackUp;
 
         [Header("Feel (-1 = use the shared SO_HitFeedback values)")]
-        [Tooltip("Seconds the game freezes when this attack lands.")]
+        [Tooltip("Seconds attacker and target pause when this attack lands (-1: SO_HitFeedback's normal or last-hit value).")]
         public float hitStop = -1f;
         [Tooltip("Camera shake strength when this attack lands.")]
         public float cameraShake = -1f;
@@ -67,8 +67,7 @@ namespace Metroidvania.Combat
         public AudioClip hitClip;
 
         [Header("Animation")]
-        [Tooltip("Clip played for this attack. Its speed is fitted to the timings above; gameplay never waits on it. "
-                 + "Air Slam uses <name>_Start, <name>_Loop and <name>_Land.")]
+        [Tooltip("Clip played for this attack. Its speed is fitted to the timings above; gameplay never waits on it.")]
         public string animationClip = "";
 
         public float TotalTime => startup + active + recovery;
@@ -77,7 +76,7 @@ namespace Metroidvania.Combat
         public float NextOpensAt(CombatTuning tuning) =>
             startup + active + (nextAttackAfter >= 0f ? Mathf.Min(nextAttackAfter, recovery) : recovery * (tuning != null ? tuning.nextAttackOpensAt : 0.5f));
 
-        /// <summary>Hits that stay in the air with the target (air lights, launcher rise).</summary>
+        /// <summary>Hits that stay in the air with the target (air hits but the last).</summary>
         public bool IsAirHold => kind == AttackKind.AirHold;
     }
 
@@ -85,9 +84,8 @@ namespace Metroidvania.Combat
     public enum AttackKind : byte
     {
         Normal,
-        Launcher,     // ground W+H: throws a launchable enemy up and rises with it
-        AirHold,      // air light: on a hit, attacker and target stop falling for the combo window
-        AirKnockAway, // air finisher: knocks the target away, then both fall
-        AirSlam,      // air H: drives straight down to the ground, carrying hit enemies
+        Launcher,     // up + attack on the ground: throws a launchable enemy up and rises with it
+        AirHold,      // air hit: on a hit, attacker and target stop falling for the combo window
+        AirKnockAway, // the last air hit: knocks the target away, then both fall
     }
 }

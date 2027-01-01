@@ -76,8 +76,6 @@ namespace Metroidvania.Network
             }
             if (local && controller.ComboRunner != null)
                 controller.ComboRunner.StepStarted += OnComboStepStarted;
-            if (local && combat != null)
-                combat.SlamLanded += OnSlamLanded;
             if (IsServer && !local && combat != null && combat.HasCombos)
                 validator = new ComboValidator(combat.Combo, combat.Tuning);
             if (!local)
@@ -109,8 +107,6 @@ namespace Metroidvania.Network
             }
             if (controller.ComboRunner != null)
                 controller.ComboRunner.StepStarted -= OnComboStepStarted;
-            if (combat != null)
-                combat.SlamLanded -= OnSlamLanded;
             validator = null;
         }
 
@@ -130,15 +126,6 @@ namespace Metroidvania.Network
                 validator.OnStepStarted(index, serial, Time.timeAsDouble);
             if (combat != null)
                 combat.PlayRemoteStep(index);
-        }
-
-        void OnSlamLanded() => SlamLandedRpc();
-
-        [Rpc(SendTo.NotMe)]
-        void SlamLandedRpc()
-        {
-            if (combat != null)
-                combat.PlayRemoteSlamLanding();
         }
 
         /// <summary>

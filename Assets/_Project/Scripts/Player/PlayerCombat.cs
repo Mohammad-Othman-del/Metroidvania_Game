@@ -18,7 +18,7 @@ namespace Metroidvania.Player
         [SerializeField] AttackDefinition lightAttack;
         [Tooltip("Ground hits, launcher and air hits. Empty = only the single light attack above.")]
         [SerializeField] ComboDefinition combo;
-        [Tooltip("Shared combo, launch and slam values (SO_CombatTuning).")]
+        [Tooltip("Shared combo and launch values (SO_CombatTuning).")]
         [SerializeField] CombatTuning tuning;
         [Tooltip("Hitbox under the mirrored Visual child, so it faces the same way as the character.")]
         [SerializeField] Hitbox hitbox;
@@ -33,10 +33,7 @@ namespace Metroidvania.Player
         /// <summary>An attack began (wind-up starts). For sound, animation and effects later.</summary>
         public event Action<AttackDefinition> AttackStarted;
 
-        /// <summary>
-        /// Play this attack clip, fitted to this many seconds (0 = loop until the next request). Normal attacks
-        /// ask once; the air slam asks for its _Start, _Loop and _Land parts. The model's animator listens.
-        /// </summary>
+        /// <summary>Play this attack clip, fitted to this many seconds. The model's animator listens.</summary>
         public event Action<string, float> AnimationRequested;
 
         PlayerController player;
@@ -82,8 +79,8 @@ namespace Metroidvania.Player
         float HoldExtra => tuning != null && DamageSystem.Network != null ? tuning.hostHoldExtra : 0f;
 
         /// <summary>
-        /// One of this character's hits landed (detected on this machine). Launchers launch, air lights hold,
-        /// the air finisher knocks away, the slam carries down. Enemies that can't be launched just take the damage.
+        /// One of this character's hits landed (detected on this machine). Launchers launch, air hits hold, the last
+        /// air hit knocks away. Enemies that can't be launched just take the damage.
         /// </summary>
         void OnHitLanded(Hurtbox target, DamageInfo info)
         {
@@ -121,27 +118,8 @@ namespace Metroidvania.Player
                     if (body != null)
                         body.KnockAway(info.Direction, attack.knockback, attack.knockbackUp, gameObject);
                     break;
-
-                case AttackKind.AirSlam:
-                    if (body != null && !player.IsGrounded)
-                        body.Slam(tuning.airSlamSpeed, gameObject);
-                    break;
             }
         }
-
-        /// <summary>The air slam touched down: hitbox off, the big impact, then its landing clip during recovery.</summary>
-        internal void OnAirSlamLanded(AttackDefinition attack)
-        {
-            hitbox.Deactivate();
-            CombatFeedback feedback = CombatFeedback.Instance;
-            if (feedback != null)
-                feedback.PlaySlamLanding(transform.position, attack, freeze: true);
-            RequestAnimation(attack.animationClip + "_Land", attack.recovery);
-            SlamLanded?.Invoke();
-        }
-
-        /// <summary>This character's air slam landed (the network tells the partner).</summary>
-        public event Action SlamLanded;
 
         /// <summary>
         /// The combo step playing right now, as its network id (index in the combo), or -1. The host uses it to
@@ -175,23 +153,7 @@ namespace Metroidvania.Player
             remoteStrikeAt = Time.time + remoteAttack.startup;
             remoteStruck = false;
             BeginSwing(remoteAttack);
-            if (remoteAttack.kind == AttackKind.AirSlam)
-                RequestAnimation(remoteAttack.animationClip + "_Start", remoteAttack.startup);
-            else
-                RequestAnimation(remoteAttack.animationClip, remoteAttack.TotalTime);
-        }
-
-        /// <summary>Online: the partner's air slam landed. Dust and thud here (the freeze is only for the attacker).</summary>
-        public void PlayRemoteSlamLanding()
-        {
-            if (hitbox != null)
-                hitbox.Deactivate();
-            CombatFeedback feedback = CombatFeedback.Instance;
-            if (feedback != null && remoteAttack != null)
-                feedback.PlaySlamLanding(transform.position, remoteAttack, freeze: false);
-            if (remoteAttack != null)
-                RequestAnimation(remoteAttack.animationClip + "_Land", remoteAttack.recovery);
-            remoteAttack = null;
+            RequestAnimation(remoteAttack.animationClip, remoteAttack.TotalTime);
         }
 
         void Update()
@@ -201,8 +163,6 @@ namespace Metroidvania.Player
                 return;
             remoteStruck = true;
             hitbox.Activate(remoteAttack);
-            if (remoteAttack.kind == AttackKind.AirSlam)
-                RequestAnimation(remoteAttack.animationClip + "_Loop", 0f);
         }
 
         /// <summary>The hitbox just switched on.</summary>

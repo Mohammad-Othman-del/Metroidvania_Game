@@ -87,7 +87,7 @@ namespace Metroidvania.Combat
             bool iGotHurt = playerHurt && DamageSystem.IsLocallyControlled(target.OwnerObject);
             int extra = Mathf.Max(0, info.Amount - 1);
 
-            // A player attack can set its own hit-stop and shake (heavies, finishers, the slam); -1 = the shared values.
+            // A player attack can set its own hit-stop and shake (finishers); -1 = the shared values.
             AttackDefinition attack = info.Attack;
             float hitStop = attack != null && attack.hitStop >= 0f ? attack.hitStop : settings.hitStop + extra * settings.hitStopPerExtraDamage;
             float shake = attack != null && attack.cameraShake >= 0f ? attack.cameraShake : settings.shake + extra * settings.shakePerExtraDamage;
@@ -117,24 +117,6 @@ namespace Metroidvania.Combat
             Shake(info.Direction, settings.shake * 0.5f);
             EmitSparks(HitPoint(target, info.Direction), -info.Direction, settings.blockSparkColor, settings.sparkCount);
             PlaySound(settings.blockClip, settings.volume, 1f);
-        }
-
-        /// <summary>
-        /// The air slam hitting the floor: strong hit-stop and shake (the attack's own, or the strongest shared
-        /// values), dust both ways along the floor and a heavy thud. Plays even if it hit nothing.
-        /// </summary>
-        public void PlaySlamLanding(Vector3 feet, AttackDefinition attack, bool freeze)
-        {
-            float shake = attack != null && attack.cameraShake >= 0f ? attack.cameraShake : settings.shakePlayerHurt;
-            if (freeze) // the attacker's own slam; a partner's slam only shakes a little
-                Freeze(attack != null && attack.hitStop >= 0f ? attack.hitStop : settings.maxHitStop);
-            Shake(Vector2.zero, freeze ? shake : shake * 0.4f);
-            var dust = new Color(0.75f, 0.7f, 0.62f);
-            Vector3 point = feet + Vector3.up * 0.1f;
-            EmitSparks(point, Vector2.right, dust, settings.sparkCount);
-            EmitSparks(point, Vector2.left, dust, settings.sparkCount);
-            AudioClip clip = attack != null && attack.hitClip != null ? attack.hitClip : settings.heavyHitClip;
-            PlaySound(clip, settings.volume, 0.75f);
         }
 
         /// <summary>A camera kick of the given strength (scaled by the shake setting), e.g. a Ground Slam landing.</summary>

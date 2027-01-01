@@ -70,7 +70,7 @@ namespace Metroidvania.Player
                 life.StateChanged -= OnLifeChanged;
         }
 
-        // Each attack (and each step of a combo, and each part of the air slam) plays its clip, fitted to its timing,
+        // Each attack (each step of a combo) plays its clip, fitted to its timing,
         // facing the same way as the hitbox. No clip yet: nothing happens here and the slash placeholder shows it.
         void OnAnimationRequested(string clip, float duration)
         {

@@ -98,7 +98,7 @@ namespace Metroidvania.Player
 
         // ------------------------------------------------------------------ moments
 
-        // Each combo step (and each part of the air slam) plays its clip, fitted to its timing, facing like the hitbox.
+        // Each combo step plays its clip, fitted to its timing, facing like the hitbox.
         void OnAnimationRequested(string clip, float duration)
         {
             if (model != null)

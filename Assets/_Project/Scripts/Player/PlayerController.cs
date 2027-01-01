@@ -1082,14 +1082,6 @@ namespace Metroidvania.Player
                 holdFollowing = false;
         }
 
-        /// <summary>The air slam: hangs during the wind-up, then drives straight down at <paramref name="speed"/>.</summary>
-        internal void AirSlamMovement(float dt, bool diving, float speed)
-        {
-            velocity = diving ? new Vector2(0f, -speed) : Vector2.zero;
-            isJumping = false;
-            MoveMotor(dt, velocity.y);
-        }
-
         internal void MoveMotor(float dt, float verticalBefore)
         {
             var stepVelocity = new Vector2(velocity.x, 0.5f * (verticalBefore + velocity.y));

@@ -20,8 +20,8 @@ namespace Metroidvania.Combat
         void OnHoldRejected();
     }
 
-    /// <summary>What a combo hit asks an enemy's body to do (sent to the host online).</summary>
-    public enum AirAction : byte { Launch, Hold, KnockAway, Slam, Pin }
+    /// <summary>What a combo hit (or Spark's thrown spike) asks an enemy's body to do (sent to the host online).</summary>
+    public enum AirAction : byte { Launch, Hold, KnockAway, Pin }
 
     /// <summary>
     /// Lets bodies ask the host without depending on the network code (like GateNetwork for gates).
@@ -37,18 +37,17 @@ namespace Metroidvania.Combat
     }
 
     /// <summary>
-    /// What player combos can do to an enemy's body: launch it, hold it in the air, knock it away, and slam it
-    /// down. It moves the enemy through its own <see cref="CharacterMotor"/>, so it stays on the gameplay plane
+    /// What player combos can do to an enemy's body: launch it, hold it in the air and knock it away (and Spark's spike
+    /// pins it). It moves the enemy through its own <see cref="CharacterMotor"/>, so it stays on the gameplay plane
     /// and never passes through walls, floors or ceilings. While it is not <see cref="AirState.None"/>, the
     /// enemy's own AI waits and it can't attack (the walker checks <see cref="IsBusy"/>).
     ///
     /// "Can be launched" is the enemy-data flag from the combo spec: on for the training dummy, walkers and
     /// other light enemies; off for bosses, side bosses, turrets, wall/ceiling enemies and heavy enemies,
-    /// which still take damage from every attack but never move. Flying enemies are held by air lights and
-    /// dropped by the slam.
+    /// which still take damage from every attack but never move. Flying enemies are held by air hits.
     ///
     /// Online the host owns it (position through NetworkTransform, state through NetworkAirborneBody). On the
-    /// attacking client, a launch, hold, knock-away or slam shows at once (predicted here, the same simulation)
+    /// attacking client, a launch, hold or knock-away shows at once (predicted here, the same simulation)
     /// while the request goes to the host; when the enemy settles it blends to the host's position. If the
     /// host refuses, it blends back straight away and the attacker is told to fall.
     /// </summary>
@@ -58,18 +57,18 @@ namespace Metroidvania.Combat
     public class AirborneBody : MonoBehaviour
     {
         // Keep new states at the end: the number is what gets sent over the network.
-        public enum AirState : byte { None, Launched, Held, Slammed, Recover }
+        public enum AirState : byte { None, Launched, Held, Recover }
 
         const float MaxStep = 1f / 30f;
         const float AirDrag = 6f;              // m/s² that slows sideways drift in the air
         const float BlendTime = 0.3f;          // seconds to blend from the predicted to the host's position
         const float HostAnswerTimeout = 1f;    // no answer from the host this long: treat as refused
 
-        [Tooltip("Enemy data: can combos launch, hold and slam it? Off for bosses, turrets, wall/ceiling and heavy enemies.")]
+        [Tooltip("Enemy data: can combos launch and hold it? Off for bosses, turrets, wall/ceiling and heavy enemies.")]
         [SerializeField] bool canBeLaunched = true;
-        [Tooltip("Flies by itself: no gravity once released. Air lights hold it, the slam drops it.")]
+        [Tooltip("Flies by itself: no gravity once released. Air hits hold it.")]
         [SerializeField] bool flying;
-        [Tooltip("Shared combo values (max air time, re-launch cooldown, slam stun).")]
+        [Tooltip("Shared combo values (max air time, re-launch cooldown).")]
         [SerializeField] CombatTuning tuning;
         [SerializeField, Min(0f)] float gravity = 35f;
         [SerializeField, Min(0f)] float maxFallSpeed = 25f;
@@ -85,7 +84,6 @@ namespace Metroidvania.Combat
         float airSince;
         float recoverUntil;
         float relaunchAllowedAt;
-        float slamSpeed;
         IAirHolder holder;
 
         // Client prediction (online, on the attacker's machine only).
@@ -158,9 +156,6 @@ namespace Metroidvania.Combat
         /// <summary>The air finisher: knocked away and falls. On the ground it is just a normal hit.</summary>
         public void KnockAway(Vector2 direction, float speed, float up, GameObject attacker = null) =>
             Request(AirAction.KnockAway, new Vector4(direction.x, speed, up, 0f), null, attacker);
-
-        /// <summary>The air slam hit it: carried straight down at the slam's speed, then stunned on the ground.</summary>
-        public bool Slam(float speed, GameObject attacker = null) => Request(AirAction.Slam, new Vector4(speed, 0f, 0f, 0f), null, attacker);
 
         /// <summary>Spark's thrown spike hit it: pinned in place (ground or air) for <paramref name="seconds"/>, then free again.</summary>
         public bool Pin(float seconds, GameObject attacker = null) => Request(AirAction.Pin, new Vector4(seconds, 0f, 0f, 0f), null, attacker);
@@ -249,7 +244,7 @@ namespace Metroidvania.Combat
                 case AirAction.Hold:
                     if (!canBeLaunched && !flying)
                         return false;
-                    if (State is AirState.Slammed or AirState.Recover)
+                    if (State == AirState.Recover)
                         return false;
                     if (State == AirState.None)
                     {
@@ -267,7 +262,7 @@ namespace Metroidvania.Combat
                     return true;
 
                 case AirAction.KnockAway:
-                    if (!canBeLaunched || State is AirState.None or AirState.Recover or AirState.Slammed)
+                    if (!canBeLaunched || State is AirState.None or AirState.Recover)
                         return false;
                     riseUntil = 0f;
                     heldUntil = 0f;
@@ -277,7 +272,7 @@ namespace Metroidvania.Combat
                     return true;
 
                 case AirAction.Pin:
-                    if ((!canBeLaunched && !flying) || State is AirState.Slammed or AirState.Recover)
+                    if ((!canBeLaunched && !flying) || State == AirState.Recover)
                         return false;
                     if (State == AirState.None)
                         airSince = Time.time;
@@ -286,18 +281,6 @@ namespace Metroidvania.Combat
                     holder = null;
                     velocity = Vector2.zero;
                     Enter(AirState.Held);
-                    return true;
-
-                case AirAction.Slam:
-                    if ((!canBeLaunched && !flying) || State == AirState.Recover)
-                        return false;
-                    slamSpeed = v.x;
-                    riseUntil = 0f;
-                    heldUntil = 0f;
-                    holder = null;
-                    velocity = new Vector2(0f, -slamSpeed);
-                    motor.Unground();
-                    Enter(AirState.Slammed);
                     return true;
             }
             return false;
@@ -382,12 +365,6 @@ namespace Metroidvania.Combat
                         else
                             Enter(AirState.Launched);
                     }
-                    break;
-
-                case AirState.Slammed:
-                    velocity = motor.Move(new Vector2(0f, -slamSpeed), dt);
-                    if (motor.IsGrounded)
-                        Land(tuning != null ? tuning.slamStunTime : 0.6f);
                     break;
 
                 case AirState.Recover:

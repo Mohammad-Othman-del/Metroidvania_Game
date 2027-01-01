@@ -6,7 +6,7 @@ namespace Metroidvania.Combat
     /// Placeholder "slash": shows a box matching the hitbox while it is active, so attacks can be
     /// read before animations exist. Remove it once real attack animations and VFX are in.
     /// Player attacks are colour-coded: quick lights white, heavier wind-ups orange to red (finishers),
-    /// launcher yellow, air lights cyan, air slam purple.
+    /// launcher yellow, air hits cyan.
     /// </summary>
     [RequireComponent(typeof(Hitbox))]
     public class HitboxVisual : MonoBehaviour
@@ -36,7 +36,6 @@ namespace Metroidvania.Combat
             {
                 case AttackKind.Launcher: return new Color(1f, 0.9f, 0.2f);
                 case AttackKind.AirHold: return new Color(0.4f, 0.95f, 1f);
-                case AttackKind.AirSlam: return new Color(0.75f, 0.35f, 1f);
             }
             // Longer wind-up = heavier: white → orange → red.
             float weight = Mathf.InverseLerp(0.06f, 0.35f, attack.startup);

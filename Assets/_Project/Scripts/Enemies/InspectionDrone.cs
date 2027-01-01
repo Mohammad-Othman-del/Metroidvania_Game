@@ -8,7 +8,7 @@ namespace Metroidvania.Enemies
     /// Inspection Drone (flyer): hovers around its post sweeping a scan beam. When it notices a player the beam locks
     /// on and it flies up beside them; the beam then turns orange along the line it is about to dive
     /// (<see cref="AttackWarning"/>), it dives, and stays low for a moment, which is the opening to punish it.
-    /// Air lights hold it and the Air Slam drops it: <see cref="AirborneBody"/> does that for every enemy whose data
+    /// Air hits hold it: <see cref="AirborneBody"/> does that for every enemy whose data
     /// says "flying". Everything it shares with other enemies is in <see cref="EnemyBase"/>.
     /// </summary>
     [RequireComponent(typeof(CharacterMotor), typeof(AirborneBody))]

@@ -76,6 +76,11 @@ namespace Metroidvania.Input
             ability3.performed -= OnAbility3;
             interact.performed -= OnInteract;
             instance.Disable();
+            ForgetPresses();
+        }
+
+        void ForgetPresses()
+        {
             jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = ability2Pressed = ability3Pressed = interactPressed = false;
             upAtHeavyPress = false;
         }
@@ -105,6 +110,11 @@ namespace Metroidvania.Input
         {
             if (!isActiveAndEnabled)
                 return default;
+            if (InputBlock.Active) // the map, a menu or a black screen is in front
+            {
+                ForgetPresses();
+                return default;
+            }
 
             Vector2 moveValue = move.ReadValue<Vector2>();
             var frame = new PlayerInputFrame
@@ -126,8 +136,7 @@ namespace Metroidvania.Input
                 InteractPressed = interactPressed,
             };
 
-            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = ability2Pressed = ability3Pressed = interactPressed = false;
-            upAtHeavyPress = false;
+            ForgetPresses();
             return frame;
         }
 

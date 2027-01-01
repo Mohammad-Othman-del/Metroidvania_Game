@@ -85,7 +85,7 @@ namespace Metroidvania.EditorTools
         }
 
         /// <summary>Takes the copied level, its enemies and its test hazards out.</summary>
-        static void ClearLevel()
+        internal static void ClearLevel()
         {
             foreach (EnemyBase enemy in Object.FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 Object.DestroyImmediate(enemy.gameObject);

@@ -11,7 +11,7 @@ namespace Metroidvania.World
     /// asks the host, and timers run on the shared clock so every screen agrees.
     /// </summary>
     [DisallowMultipleComponent]
-    public class PowerNode : MonoBehaviour, ISwitch, INetworkedGate
+    public class PowerNode : MonoBehaviour, ISwitch, ISaveable
     {
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -89,6 +89,10 @@ namespace Metroidvania.World
             poweredUntil = time;
             SetPowered(state == 1);
         }
+
+        /// <summary>Only a node that stays on is remembered, not a timed one or one that can be switched off again.</summary>
+        public bool IsDone => IsPowered && mode == PowerMode.Latch;
+        public void RestoreDone() => SetPowered(true);
 
         void Update()
         {

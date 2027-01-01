@@ -6,11 +6,11 @@ namespace Metroidvania.World
     /// <summary>
     /// Something Spark's Cut Through slices (GDD section 4): bars and grates that block a path, or a chain that holds a
     /// <see cref="HangingLoad"/>. Marked with the violet "cuttable" material so players can read it. Once cut it stays
-    /// cut (the save system will remember it by id in Phase 6). Online the host owns the state; a client's cut is sent
+    /// cut: the save file remembers it. Online the host owns the state; a client's cut is sent
     /// to the host. Enemy shields and armour are never cuttable.
     /// </summary>
     [DisallowMultipleComponent]
-    public class CuttableObject : MonoBehaviour, INetworkedGate
+    public class CuttableObject : MonoBehaviour, ISaveable
     {
         public enum Kind { Bars, Grate, Chain }
 
@@ -70,6 +70,15 @@ namespace Metroidvania.World
             Show();
             if (cut)
                 PlayCut();
+        }
+
+        public bool IsDone => IsCut;
+
+        /// <summary>Its load remembers by itself that it fell.</summary>
+        public void RestoreDone()
+        {
+            IsCut = true;
+            Show();
         }
 
         void Show()

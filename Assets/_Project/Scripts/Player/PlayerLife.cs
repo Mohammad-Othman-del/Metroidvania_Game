@@ -1,5 +1,6 @@
 using System;
 using Metroidvania.Combat;
+using Metroidvania.World;
 using UnityEngine;
 
 namespace Metroidvania.Player
@@ -25,7 +26,7 @@ namespace Metroidvania.Player
         [SerializeField, Min(0f)] float respawnDelay = 1.5f;
         [Tooltip("Seconds of immunity after respawning or being revived.")]
         [SerializeField, Min(0f)] float immunityAfterReturning = 1.5f;
-        [Tooltip("Where to respawn. Empty = the scene's 'PlayerSpawn' object (later: the last bench).")]
+        [Tooltip("Where to respawn. Empty = the last bench, or the scene's 'PlayerSpawn' object in scenes without rooms.")]
         [SerializeField] Transform respawnPoint;
 
         PlayerController controller;
@@ -59,7 +60,8 @@ namespace Metroidvania.Player
 
         void Update()
         {
-            if (!IsMirror && State == LifeState.Respawning && DamageSystem.SharedTime >= respawnAt)
+            if (!IsMirror && State == LifeState.Respawning && DamageSystem.SharedTime >= respawnAt
+                && (RoomManager.Instance == null || RoomManager.Instance.CanRespawn)) // the bench may be in another room
                 FinishRespawn();
         }
 
@@ -139,6 +141,8 @@ namespace Metroidvania.Player
         {
             if (respawnPoint != null)
                 return respawnPoint.position;
+            if (RoomManager.Instance != null && RoomManager.Instance.Playing)
+                return RoomManager.Instance.RespawnPosition;
             GameObject spawn = GameObject.Find("PlayerSpawn");
             return spawn != null ? spawn.transform.position : transform.position;
         }

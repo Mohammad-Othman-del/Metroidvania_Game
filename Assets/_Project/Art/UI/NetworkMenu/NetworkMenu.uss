@@ -52,6 +52,14 @@
     margin-bottom: 6px;
 }
 
+.save-label {
+    font-size: 18px;
+    color: rgb(170, 245, 205);
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 10px;
+}
+
 .divider {
     font-size: 18px;
     color: rgb(150, 158, 170);

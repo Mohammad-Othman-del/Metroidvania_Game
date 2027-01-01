@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Player;
+using Metroidvania.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -335,7 +336,13 @@ namespace Metroidvania.UI
 
             GUILayout.BeginHorizontal();
             if (player != null && hasSpawn && GUILayout.Button("Respawn", buttonStyle))
-                player.Teleport(spawnPosition + Vector3.up * 0.05f);
+            {
+                // With rooms, the old spawn point may be in a room that isn't loaded: go back to where he came in.
+                if (RoomManager.Instance != null && RoomManager.Instance.Playing)
+                    RoomManager.Instance.ReturnToEntry();
+                else
+                    player.Teleport(spawnPosition + Vector3.up * 0.05f);
+            }
             if (GUILayout.Button("Normal speed", buttonStyle))
                 Time.timeScale = timeScale = 1f;
             GUILayout.EndHorizontal();

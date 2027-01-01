@@ -7,6 +7,13 @@
             <ui:Label text="PROJECT FOUNDRY" class="title" />
             <ui:Label text="Online co-op" class="subtitle" />
 
+            <!-- Only in the Persistent scene (WorldMenu.cs): the saved game, and playing it alone. -->
+            <ui:VisualElement name="world-section" class="hidden">
+                <ui:Label name="save-label" class="save-label" />
+                <ui:Button name="alone-button" text="Play alone" class="button primary" />
+                <ui:Label text="You have both characters. Tab switches." class="hint" />
+            </ui:VisualElement>
+
             <ui:Button name="host-button" text="Host game" class="button primary" />
             <ui:Label text="You play Forge. Send the join code to your partner." class="hint" />
 
@@ -18,6 +25,7 @@
             <ui:Label text="You play Spark." class="hint" />
 
             <ui:Label name="status-label" class="status" />
+            <ui:Button name="erase-button" text="Start over" class="button subtle hidden" />
             <ui:Button name="quit-button" text="Quit" class="button subtle" />
         </ui:VisualElement>
 
@@ -37,6 +45,14 @@
             <ui:Button name="resume-button" text="Resume" class="button primary" />
             <ui:Button name="copy-button" text="Copy join code" class="button" />
             <ui:Button name="leave-button" text="Leave session" class="button danger" />
+        </ui:VisualElement>
+
+        <!-- Opened with Esc / Start while playing alone in the world (WorldMenu.cs). -->
+        <ui:VisualElement name="alone-panel" class="panel hidden">
+            <ui:Label text="Playing alone" class="title small-title" />
+            <ui:Label text="Only what you did before your last rest at a bench is saved." class="hint" />
+            <ui:Button name="alone-resume-button" text="Resume" class="button primary" />
+            <ui:Button name="alone-leave-button" text="Back to title" class="button danger" />
         </ui:VisualElement>
 
     </ui:VisualElement>

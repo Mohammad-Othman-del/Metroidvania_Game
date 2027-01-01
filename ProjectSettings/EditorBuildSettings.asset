@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/Persistent.unity
+    guid: 010cdd6be03075341b4fd42f19e5e710
+  - enabled: 1
     path: Assets/_Project/Scenes/Test/MovementTest.unity
     guid: f38b05abe9c7f8f77bfdc6dbbabcf73b
   - enabled: 1
@@ -23,6 +26,21 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Test/NetworkCombatArena.unity
     guid: 87f271efc2dadc340a892a372c05d1e4
+  - enabled: 1
+    path: Assets/_Project/Scenes/Rooms/IntakeYard/Yard_Breakout.unity
+    guid: efdec0b2b82d2bd40a6bb084dd9f10e7
+  - enabled: 1
+    path: Assets/_Project/Scenes/Rooms/IntakeYard/Yard_RestStop.unity
+    guid: ddea42fde0ff04c4d9f8d3b7259c9cc1
+  - enabled: 1
+    path: Assets/_Project/Scenes/Rooms/IntakeYard/Yard_LoadingDock.unity
+    guid: 9ac3ff83c25ea724fa66ce41cdef4217
+  - enabled: 1
+    path: Assets/_Project/Scenes/Rooms/IntakeYard/Yard_Shaft.unity
+    guid: d845d355ebadb3c4aa1604c91b7a8c2b
+  - enabled: 1
+    path: Assets/_Project/Scenes/Rooms/IntakeYard/Yard_SortingHall.unity
+    guid: b76ff403dd7f473419edbdbe3f791731
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

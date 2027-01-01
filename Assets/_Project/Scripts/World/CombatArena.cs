@@ -11,10 +11,11 @@ namespace Metroidvania.World
     /// A room that locks its doors and sends waves of enemies (GDD Phase 5). It starts once every standing player is inside,
     /// sends the next wave when the last one is beaten, and opens the exit after the final wave. If nobody inside is left
     /// standing it resets: the enemies go, the entrance opens, and the players can try again.
-    /// Online the host runs it; doors and banner follow the state NetworkGate sends (<see cref="INetworkedGate"/>).
+    /// Once won it stays won: the save file remembers it. Online the host runs it; doors and banner follow the state
+    /// NetworkGate sends (<see cref="INetworkedGate"/>).
     /// </summary>
     [DisallowMultipleComponent]
-    public class CombatArena : MonoBehaviour, INetworkedGate
+    public class CombatArena : MonoBehaviour, ISaveable
     {
         public enum Phase { Waiting, Countdown, Fighting, Cleared }
 
@@ -91,6 +92,8 @@ namespace Metroidvania.World
         {
             if (Current == this)
                 Current = null;
+            if (DamageSystem.IsAuthority) // its room is unloaded: the enemies it made go with it
+                RemoveEnemies();
         }
 
         void Update()
@@ -168,12 +171,20 @@ namespace Metroidvania.World
             emptyTime = inside > 0 ? 0f : emptyTime + Time.deltaTime;
             if (emptyTime < EmptyBeforeReset)
                 return false;
+            RemoveEnemies();
+            Go(Phase.Waiting, 0);
+            return true;
+        }
+
+        void RemoveEnemies()
+        {
             foreach (EnemyBase enemy in alive)
                 if (enemy != null)
                     EnemySpawner.Despawn(enemy.gameObject);
+            foreach ((GameObject enemy, _) in dead)
+                EnemySpawner.Despawn(enemy);
             alive.Clear();
-            Go(Phase.Waiting, 0);
-            return true;
+            dead.Clear();
         }
 
         // ------------------------------------------------------------------ enemies (host)
@@ -223,7 +234,7 @@ namespace Metroidvania.World
         void Show(Phase next, int nextWave)
         {
             if (next != phase)
-                phaseTime = 0f;
+                phaseTime = phase == Phase.Waiting && next == Phase.Cleared ? ClearedBannerTime : 0f; // won on an earlier visit: no banner
             emptyTime = 0f;
             phase = next;
             wave = nextWave;
@@ -259,6 +270,9 @@ namespace Metroidvania.World
         public void ApplyNetworkState(int state, double time) => Show((Phase)(state & 15), state >> 4);
 
         public void PerformNetworkAction(int action) { } // clients don't act on the arena
+
+        public bool IsDone => phase == Phase.Cleared;
+        public void RestoreDone() => Show(Phase.Cleared, WaveCount - 1);
 
         void OnDrawGizmosSelected()
         {

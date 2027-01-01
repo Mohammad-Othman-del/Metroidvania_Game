@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8038fb2e14a89fb46b586944f60ed7bf, type: 3}
+  m_Name: SO_WorldMap
+  m_EditorClassIdentifier: 
+  startRoom: {fileID: 11400000, guid: 6ef19b83f082e4e4a86b5f81e42d2090, type: 2}
+  rooms:
+  - {fileID: 11400000, guid: 6ef19b83f082e4e4a86b5f81e42d2090, type: 2}
+  - {fileID: 11400000, guid: 9a4c69726308bef40ac00552db50a0eb, type: 2}
+  - {fileID: 11400000, guid: a5c2f34d56125e64f93a61decfbf14a9, type: 2}
+  - {fileID: 11400000, guid: b16e54f6616b3ee4595fa96e1a4d2ad9, type: 2}
+  - {fileID: 11400000, guid: 1c9789d77bcbc38449af719c7850454e, type: 2}

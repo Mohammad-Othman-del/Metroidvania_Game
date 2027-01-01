@@ -130,12 +130,25 @@ namespace Metroidvania.EditorTools
                 },
             };
 
+            SetUpArena(root, entrance, exit, new Bounds(new Vector3(middle, 5f, 0f), new Vector3(RoomRight - RoomLeft - 10f, 14f, 4f)),
+                new Bounds(new Vector3(middle, 9f, 0f), new Vector3(RoomRight - RoomLeft, 18f, 4f)), waves);
+            if (Object.FindFirstObjectByType<NetworkManager>() != null)
+            {
+                root.AddComponent<NetworkObject>();
+                root.AddComponent<NetworkGate>(); // the host runs the arena; this sends its state
+            }
+        }
+
+        /// <summary>Adds the arena's script to an object. Each wave is a list of enemies and where they appear.</summary>
+        internal static void SetUpArena(GameObject root, SlidingDoor entrance, SlidingDoor exit, Bounds startArea, Bounds room,
+            params (GameObject enemy, Transform point)[][] waves)
+        {
             EnemySetup.Edit(root.AddComponent<CombatArena>(), so =>
             {
                 so.FindProperty("entrance").objectReferenceValue = entrance;
                 so.FindProperty("exit").objectReferenceValue = exit;
-                so.FindProperty("startArea").boundsValue = new Bounds(new Vector3(middle, 5f, 0f), new Vector3(RoomRight - RoomLeft - 10f, 14f, 4f));
-                so.FindProperty("room").boundsValue = new Bounds(new Vector3(middle, 9f, 0f), new Vector3(RoomRight - RoomLeft, 18f, 4f));
+                so.FindProperty("startArea").boundsValue = startArea;
+                so.FindProperty("room").boundsValue = room;
                 SerializedProperty list = so.FindProperty("waves");
                 list.arraySize = waves.Length;
                 for (int w = 0; w < waves.Length; w++)
@@ -149,11 +162,6 @@ namespace Metroidvania.EditorTools
                     }
                 }
             });
-            if (Object.FindFirstObjectByType<NetworkManager>() != null)
-            {
-                root.AddComponent<NetworkObject>();
-                root.AddComponent<NetworkGate>(); // the host runs the arena; this sends its state
-            }
         }
 
         // ------------------------------------------------------------------ pieces
@@ -179,14 +187,15 @@ namespace Metroidvania.EditorTools
             TestLevelBuilder.Box(level, "ClawRail", left, right, bottom, bottom + 0.3f, EnemyTestSceneBuilder.Greybox("Wall"), Ground, depth: 0.6f);
 
         /// <summary>A 4 m door that slides up behind the wall above it.</summary>
-        static SlidingDoor Door(Transform level, string name, float x)
+        internal static SlidingDoor Door(Transform level, string name, float x, float floor = 0f, float top = Top)
         {
-            Wall(level, name + "Wall", x - 0.5f, x + 0.5f, 4f, Top);
-            Renderer door = EnemySetup.Primitive(PrimitiveType.Cube, name, level, new Vector3(x, 2f, 0f), new Vector3(0.7f, 4f, 5.8f),
-                TestPlayerSetup.GetOrCreateMaterial("M_ArenaDoor", new Color(0.35f, 0.42f, 0.5f)));
+            Wall(level, name + "Wall", x - 0.5f, x + 0.5f, floor + 4f, top);
+            Renderer door = EnemySetup.Primitive(PrimitiveType.Cube, name, level, new Vector3(x, floor + 2f, 0f), new Vector3(0.7f, 4f, 5.8f), DoorMaterial());
             door.gameObject.layer = Ground;
             door.gameObject.AddComponent<BoxCollider>();
             return door.gameObject.AddComponent<SlidingDoor>();
         }
+
+        internal static Material DoorMaterial() => TestPlayerSetup.GetOrCreateMaterial("M_ArenaDoor", new Color(0.35f, 0.42f, 0.5f));
     }
 }

@@ -360,15 +360,7 @@ namespace Metroidvania.EditorTools
             {
                 if (behaviour is not Metroidvania.World.INetworkedGate)
                     continue;
-                GameObject go = behaviour.gameObject;
-                if (go.transform.parent != null)
-                    go.transform.SetParent(null, true);
-                if (!go.TryGetComponent(out NetworkObject _))
-                    go.AddComponent<NetworkObject>();
-                if (!go.TryGetComponent(out NetworkGate _))
-                    go.AddComponent<NetworkGate>();
-                if (behaviour is Metroidvania.World.ThrowableCrate)
-                    MakeCrateNetworked(go);
+                MakeGateNetworked(behaviour);
                 gates++;
             }
 
@@ -389,6 +381,20 @@ namespace Metroidvania.EditorTools
             world.AddComponent<NetworkObject>();
             world.AddComponent<NetworkAbilityUnlocks>();
             EnemySetup.Edit(world.AddComponent<NetworkScrap>(), so => so.FindProperty("piecePrefab").objectReferenceValue = Phase5EnemySetup.Scrap());
+        }
+
+        /// <summary>Gives a gate in the open scene its network identity, at the scene's top level. Safe to run again.</summary>
+        internal static void MakeGateNetworked(MonoBehaviour gate)
+        {
+            GameObject go = gate.gameObject;
+            if (go.transform.parent != null)
+                go.transform.SetParent(null, true);
+            if (!go.TryGetComponent(out NetworkObject _))
+                go.AddComponent<NetworkObject>();
+            if (!go.TryGetComponent(out NetworkGate _))
+                go.AddComponent<NetworkGate>();
+            if (gate is Metroidvania.World.ThrowableCrate)
+                MakeCrateNetworked(go);
         }
 
         /// <summary>Crates move: the host runs their physics and a NetworkTransform shows it to clients.</summary>

@@ -174,6 +174,24 @@ namespace Metroidvania.Player
         }
 
         /// <summary>
+        /// Puts the character somewhere else as they are: someone who is down stays down (the partner can still revive them
+        /// there). <see cref="Teleport"/> gets them back on their feet.
+        /// </summary>
+        public void CarryTo(Vector3 position)
+        {
+            if (State != PlayerStateId.Dead)
+            {
+                Teleport(position);
+                return;
+            }
+            transform.position = GameplayPlane.Project(position);
+            velocity = Vector2.zero;
+        }
+
+        /// <summary>What Interact would use right now (a bench), or null. Set by the thing itself while the character is next to it.</summary>
+        public IInteractable Nearby { get; set; }
+
+        /// <summary>
         /// The state as seen on this machine: the real one where this character is controlled, and the
         /// synced one (see <see cref="ShowRemoteState"/>) on machines that only display it.
         /// </summary>
@@ -760,6 +778,12 @@ namespace Metroidvania.Player
 
         void Tick(PlayerInputFrame frame, float dt)
         {
+            // A bench goes before abilities on the same button.
+            if (frame.InteractPressed && Nearby != null && !HandsBusy && motor.IsGrounded && State is PlayerStateId.Idle or PlayerStateId.Run)
+            {
+                frame.InteractPressed = false;
+                Nearby.Interact(this);
+            }
             LastInput = frame;
             ApplySettingsToMotor(); // cheap, and keeps values edited while playing in sync
 

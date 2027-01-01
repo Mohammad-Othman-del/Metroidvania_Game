@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Style src="MapScreen.uss" />
+    <!-- Opened with M. Rooms, doors and player dots are added by MapScreen.cs. -->
+    <ui:VisualElement name="map-panel" class="map-panel hidden" picking-mode="Ignore">
+        <ui:Label text="MAP" class="map-title" picking-mode="Ignore" />
+        <ui:VisualElement name="map-area" class="map-area" picking-mode="Ignore" />
+        <ui:Label name="map-empty" text="Nothing explored yet." class="map-empty hidden" picking-mode="Ignore" />
+        <ui:Label text="M: close      white: you      blue: your partner      small marks: doors" class="map-hint" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

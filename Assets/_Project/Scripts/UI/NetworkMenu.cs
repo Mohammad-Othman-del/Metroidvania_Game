@@ -1,5 +1,6 @@
 using Metroidvania.Input;
 using Metroidvania.Network;
+using Metroidvania.World;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -79,6 +80,7 @@ namespace Metroidvania.UI
             codeField.UnregisterValueChangedCallback(OnCodeTyped);
             codeField.UnregisterCallback<KeyDownEvent>(OnCodeKeyDown, TrickleDown.TrickleDown);
             SetLocalInput(true);
+            InputBlock.Set(this, false);
         }
 
         void Update()
@@ -93,9 +95,12 @@ namespace Metroidvania.UI
                 menuOpen = false;
 
             // Start screen
-            Show(startPanel, !inSession);
-            hostButton.SetEnabled(!sessions.Busy);
-            joinButton.SetEnabled(!sessions.Busy);
+            RoomManager rooms = RoomManager.Instance;
+            bool playingAlone = rooms != null && rooms.PlayingAlone; // WorldMenu takes over then
+            bool free = !sessions.Busy && (rooms == null || !rooms.Closing);
+            Show(startPanel, !inSession && !playingAlone);
+            hostButton.SetEnabled(free);
+            joinButton.SetEnabled(free);
             codeField.SetEnabled(!sessions.Busy);
             statusLabel.text = sessions.Status;
             statusLabel.EnableInClassList("error", sessions.LastActionFailed);
@@ -109,6 +114,7 @@ namespace Metroidvania.UI
                 RefreshSessionInfo();
 
             SetLocalInput(!menuOpen);
+            InputBlock.Set(this, menuOpen); // the map stays closed too
             wasInSession = inSession;
         }
 

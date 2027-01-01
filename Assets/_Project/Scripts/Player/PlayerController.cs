@@ -243,6 +243,20 @@ namespace Metroidvania.Player
             velocity = Vector2.zero;
         }
 
+        // ------------------------------------------------------------------ free to start an ability
+
+        /// <summary>
+        /// An attack may be cut short by an ability now: in its wind-up or recovery, never during the swing or a launcher's
+        /// rise (the ability's own rules still apply). The single attack of the test capsule can't be.
+        /// </summary>
+        bool AttackInterruptible => State == PlayerStateId.Attack && comboRunner != null && comboRunner.CanBeInterrupted;
+
+        /// <summary>Free for an ability on the ground: idle or running, or in an interruptible attack on the ground.</summary>
+        bool FreeOnGround => State is PlayerStateId.Idle or PlayerStateId.Run || (AttackInterruptible && motor.IsGrounded);
+
+        /// <summary>Free for an ability in the air: jumping or falling, or in an interruptible air attack.</summary>
+        bool FreeInAir => State is PlayerStateId.Jump or PlayerStateId.Fall || (AttackInterruptible && !motor.IsGrounded);
+
         // ------------------------------------------------------------------ Furnace Charge
 
         float shoulderWindup;
@@ -252,9 +266,8 @@ namespace Metroidvania.Player
         internal float ShoulderWindup => shoulderWindup;
         internal float ShoulderDuration => shoulderDuration;
 
-        /// <summary>Free to start a shoulder charge: idle, running, jumping or falling.</summary>
-        public bool CanStartShoulderCharge =>
-            stateMachine != null && State is PlayerStateId.Idle or PlayerStateId.Run or PlayerStateId.Jump or PlayerStateId.Fall;
+        /// <summary>Free to start a shoulder charge: idle, running, jumping, falling, or cutting an attack short.</summary>
+        public bool CanStartShoulderCharge => stateMachine != null && (FreeOnGround || FreeInAir);
 
         /// <summary>
         /// Forge's Furnace Charge: a short wind-up (<paramref name="windup"/> s, held in place), then a level dash at
@@ -329,9 +342,8 @@ namespace Metroidvania.Player
             _ => frame.Ability3Held,
         };
 
-        /// <summary>On the ground and free to start charging (idle or running).</summary>
-        public bool CanStartChargedAction =>
-            stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+        /// <summary>On the ground and free to start charging (idle, running, or cutting an attack short).</summary>
+        public bool CanStartChargedAction => stateMachine != null && motor.IsGrounded && FreeOnGround;
 
         /// <summary>
         /// Stand still and charge for <paramref name="chargeTime"/> while <paramref name="button"/> is held (letting go
@@ -465,10 +477,8 @@ namespace Metroidvania.Player
         internal float CastDuration => castDuration;
         internal float CastCancelFrom => castCancelFrom;
 
-        /// <summary>Free to start a cast: idle or running (or, if allowed, jumping or falling).</summary>
-        public bool CanStartCast(bool allowAir) =>
-            stateMachine != null && (State is PlayerStateId.Idle or PlayerStateId.Run
-                                     || allowAir && State is PlayerStateId.Jump or PlayerStateId.Fall);
+        /// <summary>Free to start a cast: idle or running (or, if allowed, jumping or falling), or cutting an attack short.</summary>
+        public bool CanStartCast(bool allowAir) => stateMachine != null && (FreeOnGround || (allowAir && FreeInAir));
 
         /// <summary>
         /// A timed move that plays out on its own (its clip has a fixed timing): no steering for
@@ -499,9 +509,8 @@ namespace Metroidvania.Player
 
         internal void EndCast() => castEvent = null;
 
-        /// <summary>Standing on the ground and free to raise a shield.</summary>
-        public bool CanStartBrace =>
-            stateMachine != null && !HandsBusy && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+        /// <summary>Standing on the ground and free to raise a shield (also out of an attack, to stop a combo and block).</summary>
+        public bool CanStartBrace => stateMachine != null && !HandsBusy && motor.IsGrounded && FreeOnGround;
 
         /// <summary>Starts bracing (Shield Brace), moving at <paramref name="moveShare"/> of run speed.</summary>
         public void EnterBrace(float moveShare)
@@ -537,9 +546,8 @@ namespace Metroidvania.Player
         /// <summary>The Ground Slam just hit the ground (shockwave, breaking floors).</summary>
         public event Action SlamImpact;
 
-        /// <summary>In the air and free to start a Ground Slam.</summary>
-        public bool CanStartSlam =>
-            stateMachine != null && !HandsBusy && !motor.IsGrounded && (State == PlayerStateId.Jump || State == PlayerStateId.Fall);
+        /// <summary>In the air and free to start a Ground Slam (also out of an air attack).</summary>
+        public bool CanStartSlam => stateMachine != null && !HandsBusy && !motor.IsGrounded && FreeInAir;
 
         /// <summary>Starts a Ground Slam: hang for <paramref name="windup"/>, then dive at <paramref name="speed"/>.
         /// The impact comes <paramref name="impactDelay"/> s after touching down (when the fists reach the floor).</summary>
@@ -822,6 +830,8 @@ namespace Metroidvania.Player
 
             if (abilities != null && State != PlayerStateId.Dead && !landingHard)
                 abilities.Tick(frame, dt);
+            else
+                abilities?.ForgetPresses(); // down, landing hard or held: a press from before doesn't fire afterwards
 
             // Revived: once the get-up is over, back on his feet.
             if (gettingUpUntil > 0f && Time.time >= gettingUpUntil)

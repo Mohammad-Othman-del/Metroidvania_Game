@@ -20,15 +20,12 @@ namespace Metroidvania.Input
         /// <summary>Dodge was pressed since the previous read.</summary>
         public bool DodgePressed;
 
-        /// <summary>Light attack was pressed since the previous read (the Attack button).</summary>
+        /// <summary>Attack was pressed since the previous read (the one attack button).</summary>
         public bool AttackPressed;
 
-        /// <summary>Heavy attack was pressed since the previous read.</summary>
-        public bool HeavyPressed;
-
         /// <summary>
-        /// Up is held (W, up arrow, stick or D-pad up), now or at the moment Heavy was pressed, so a quick
-        /// W+H is never missed. Up + Heavy on the ground is the launcher.
+        /// Up is held (W, up arrow, stick or D-pad up), now or at the moment Attack was pressed, so a quick up + attack
+        /// is never missed. Up + attack on the ground is the launcher.
         /// </summary>
         public bool UpHeld;
 

@@ -803,7 +803,7 @@ namespace Metroidvania.Player
                 // Carrying (Heavy Throw), downed or landing hard: attack presses don't count.
                 if (!HandsBusy && State != PlayerStateId.Dead && !landingHard)
                 {
-                    if ((frame.AttackPressed && !LightAttacksBlocked) || frame.HeavyPressed)
+                    if (frame.AttackPressed && !LightAttacksBlocked)
                         comboRunner.Press(frame.UpHeld);
                 }
                 comboRunner.Tick(dt, motor.IsGrounded);

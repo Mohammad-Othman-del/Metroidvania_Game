@@ -7,20 +7,20 @@ namespace Metroidvania.Input
     /// Reads keyboard and gamepad through the Input System's PlayerControls asset.
     /// Button presses are latched by callbacks, so a press is never lost even if the controller
     /// reads input less often than once per frame (for example from FixedUpdate).
-    /// Whether up was held is also captured at the moment Heavy is pressed (for the launcher, W+H).
+    /// Whether up was held is also captured at the moment Attack is pressed (for the launcher, up + attack).
     /// </summary>
     [DisallowMultipleComponent]
     public class HumanInputProvider : MonoBehaviour, IInputProvider
     {
-        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heavy, Heal, Ability, Ability2, Ability3 and Interact.")]
+        [Tooltip("Input actions with a 'Player' map containing Move, Jump, Dodge, Attack, Heal, Ability, Ability2, Ability3 and Interact.")]
         [SerializeField] InputActionAsset actions;
 
         InputActionAsset instance;
         const float UpThreshold = 0.5f; // how far up the stick must be for "up held"
 
-        InputAction move, jump, dodge, attack, heavy, heal, ability, ability2, ability3, interact;
-        bool jumpPressed, dodgePressed, attackPressed, heavyPressed, abilityPressed, ability2Pressed, ability3Pressed, interactPressed;
-        bool upAtHeavyPress;
+        InputAction move, jump, dodge, attack, heal, ability, ability2, ability3, interact;
+        bool jumpPressed, dodgePressed, attackPressed, abilityPressed, ability2Pressed, ability3Pressed, interactPressed;
+        bool upAtAttackPress;
 
         void Awake()
         {
@@ -38,7 +38,6 @@ namespace Metroidvania.Input
             jump = map.FindAction("Jump", throwIfNotFound: true);
             dodge = map.FindAction("Dodge", throwIfNotFound: true);
             attack = map.FindAction("Attack", throwIfNotFound: true);
-            heavy = map.FindAction("Heavy", throwIfNotFound: true);
             heal = map.FindAction("Heal", throwIfNotFound: true);
             ability = map.FindAction("Ability", throwIfNotFound: true);
             ability2 = map.FindAction("Ability2", throwIfNotFound: true);
@@ -54,7 +53,6 @@ namespace Metroidvania.Input
             jump.performed += OnJump;
             dodge.performed += OnDodge;
             attack.performed += OnAttack;
-            heavy.performed += OnHeavy;
             ability.performed += OnAbility;
             ability2.performed += OnAbility2;
             ability3.performed += OnAbility3;
@@ -70,7 +68,6 @@ namespace Metroidvania.Input
             jump.performed -= OnJump;
             dodge.performed -= OnDodge;
             attack.performed -= OnAttack;
-            heavy.performed -= OnHeavy;
             ability.performed -= OnAbility;
             ability2.performed -= OnAbility2;
             ability3.performed -= OnAbility3;
@@ -81,8 +78,8 @@ namespace Metroidvania.Input
 
         void ForgetPresses()
         {
-            jumpPressed = dodgePressed = attackPressed = heavyPressed = abilityPressed = ability2Pressed = ability3Pressed = interactPressed = false;
-            upAtHeavyPress = false;
+            jumpPressed = dodgePressed = attackPressed = abilityPressed = ability2Pressed = ability3Pressed = interactPressed = false;
+            upAtAttackPress = false;
         }
 
         void OnDestroy()
@@ -93,12 +90,10 @@ namespace Metroidvania.Input
 
         void OnJump(InputAction.CallbackContext _) => jumpPressed = true;
         void OnDodge(InputAction.CallbackContext _) => dodgePressed = true;
-        void OnAttack(InputAction.CallbackContext _) => attackPressed = true;
-
-        void OnHeavy(InputAction.CallbackContext _)
+        void OnAttack(InputAction.CallbackContext _)
         {
-            heavyPressed = true;
-            upAtHeavyPress = move.ReadValue<Vector2>().y > UpThreshold;
+            attackPressed = true;
+            upAtAttackPress = move.ReadValue<Vector2>().y > UpThreshold; // up let go before the next read still counts
         }
 
         void OnAbility(InputAction.CallbackContext _) => abilityPressed = true;
@@ -124,8 +119,7 @@ namespace Metroidvania.Input
                 JumpPressed = jumpPressed,
                 DodgePressed = dodgePressed,
                 AttackPressed = attackPressed,
-                HeavyPressed = heavyPressed,
-                UpHeld = moveValue.y > UpThreshold || (heavyPressed && upAtHeavyPress),
+                UpHeld = moveValue.y > UpThreshold || (attackPressed && upAtAttackPress),
                 HealHeld = heal.IsPressed(),
                 AbilityPressed = abilityPressed,
                 AbilityHeld = ability.IsPressed(),

@@ -57,14 +57,15 @@ namespace Metroidvania.Player.States
             playing = null;
         }
 
-        /// <summary>A combo step begins: face the way the stick points (only between attacks), shape the hitbox.</summary>
+        /// <summary>A combo step begins: face the way the stick points (only between attacks; right after a
+        /// backward dash the way he faced in it), shape the hitbox.</summary>
         void BeginStep(ComboStep step)
         {
             Player.Combat.EndSwing();
             playing = step;
             attack = step.Attack;
             struck = false;
-            Player.FaceTowards(Player.LastInput.Move.x);
+            Player.FaceForAttack(Player.LastInput.Move.x);
             Player.Combat.BeginSwing(attack);
             Player.Combat.RequestAnimation(attack.animationClip, attack.TotalTime);
         }

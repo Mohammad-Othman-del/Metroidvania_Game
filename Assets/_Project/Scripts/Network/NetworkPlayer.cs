@@ -22,6 +22,7 @@ namespace Metroidvania.Network
         // Owner writes, everyone reads. Sent only when the value changes.
         readonly NetworkVariable<sbyte> facing = new(1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<byte> state = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<bool> dodgingBack = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
         PlayerController controller;
         HumanInputProvider humanInput;
@@ -203,10 +204,12 @@ namespace Metroidvania.Network
             {
                 facing.Value = (sbyte)controller.Facing;
                 state.Value = (byte)controller.State;
+                dodgingBack.Value = controller.IsDodgingBack;
             }
             else
             {
                 controller.ShowFacing(facing.Value);
+                controller.IsDodgingBack = dodgingBack.Value; // before the state: the animation link reads it when the dodge starts
                 controller.ShowRemoteState(State); // e.g. lets the host judge a remote Forge's Shield Brace
                 controller.SetCollapsed(State == PlayerStateId.Dead);
             }

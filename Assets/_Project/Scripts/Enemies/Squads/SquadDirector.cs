@@ -43,7 +43,7 @@ namespace Metroidvania.Enemies.Squads
             public PlayerLife Life;
             public AirDashAbility AirDash; // Spark only
             public Vector2 DashStart;
-            public int DashMove;
+            public int DashMove, DashDirection;
             public readonly Vector2[] Positions = new Vector2[Samples];
             public readonly float[] Times = new float[Samples];
             public int Head, Count;
@@ -355,13 +355,14 @@ namespace Metroidvania.Enemies.Squads
             if (dashing && !track.WasDashing)
             {
                 track.DashStart = position;
+                track.DashDirection = track.Controller.IsDodgingBack ? -track.Controller.Facing : track.Controller.Facing;
                 track.DashMove = Mathf.Abs(track.Velocity.x) > 0.5f ? (track.Velocity.x > 0f ? 1 : -1) : 0; // mostly before the dash
             }
             else if (track.WasDashing && !dashing)
             {
                 track.LastDashEnd = now;
                 float moved = position.x - track.DashStart.x;
-                int direction = Mathf.Abs(moved) > 0.3f ? (moved > 0f ? 1 : -1) : track.Controller.Facing;
+                int direction = Mathf.Abs(moved) > 0.3f ? (moved > 0f ? 1 : -1) : track.DashDirection;
                 brain.NoteDash(track.Health.GetInstanceID(), direction, track.DashMove);
             }
             track.WasDashing = dashing;

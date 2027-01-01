@@ -856,6 +856,11 @@ namespace Metroidvania.Player
                     stateMachine.ChangeState(PlayerStateId.Hurt);
             }
 
+            turnedFor += dt;
+            sinceBackDash += dt;
+            if (frame.Move.x * backDashFacing > -MoveDeadzone)
+                keepFacing = false;
+
             bool wasGrounded = motor.IsGrounded;
             stateMachine.Tick(frame, dt);
 
@@ -1144,9 +1149,32 @@ namespace Metroidvania.Player
             return true;
         }
 
-        internal void BeginDodge(int direction)
+        // ------------------------------------------------------------------ backward dash
+
+        const float BackDashMinSpeed = 2f;      // m/s he must be running
+        const float BackDashAttackTime = 0.2f;  // this long after a backward dash an attack still goes the way he faced in it
+        float turnedFor = 99f;                  // seconds since he changed direction on the ground
+        bool turnedInRun;                       // he was running when he did
+        float sinceBackDash = 99f;
+        int backDashFacing = 1;
+        bool keepFacing;                        // attacking out of a backward dash, its direction still held
+
+        /// <summary>This dodge is the backward dash. The partner's copy gets it from NetworkPlayer.</summary>
+        public bool IsDodgingBack { get; internal set; }
+
+        /// <summary>The way his body faces. For a moment after changing direction that is still the old way.</summary>
+        int BodyFacing => turnedInRun && turnedFor <= settings.turnTime ? -Facing : Facing;
+
+        /// <summary>A dash this way would go backwards: on the ground, against the way he runs (or ran until just now).</summary>
+        internal bool DodgesBackwards(int direction) =>
+            settings.backDash && motor.IsGrounded && direction == -BodyFacing
+            && (BodyFacing != Facing || velocity.x * Facing > BackDashMinSpeed);
+
+        internal void BeginDodge(int direction, bool backwards = false)
         {
-            Facing = direction;
+            Facing = backwards ? -direction : direction;
+            IsDodgingBack = backwards;
+            turnedFor = 99f;
             if (!motor.IsGrounded)
                 airDodgesUsed++;
             dodgeBufferTimer = 0f;
@@ -1185,14 +1213,50 @@ namespace Metroidvania.Player
 
         internal void EndDodge()
         {
+            if (IsDodgingBack)
+            {
+                sinceBackDash = 0f;
+                backDashFacing = Facing;
+            }
+            IsDodgingBack = false;
             dodgeCooldownTimer = settings.dodgeCooldown;
             velocity.x = Mathf.Clamp(velocity.x, -settings.maxRunSpeed, settings.maxRunSpeed);
         }
 
         internal void FaceTowards(float moveX)
         {
-            if (Mathf.Abs(moveX) > MoveDeadzone)
-                Facing = moveX > 0f ? 1 : -1;
+            if (Mathf.Abs(moveX) <= MoveDeadzone)
+                return;
+            keepFacing = false;
+            int want = moveX > 0f ? 1 : -1;
+            if (want != Facing && motor.IsGrounded)
+            {
+                if (turnedInRun && turnedFor <= settings.turnTime)
+                {
+                    turnedInRun = false; // the first direction again: his body never came round
+                }
+                else
+                {
+                    turnedInRun = velocity.x * Facing > BackDashMinSpeed;
+                    turnedFor = 0f;
+                }
+            }
+            Facing = want;
+        }
+
+        /// <summary>
+        /// Between attacks he turns to where the stick points. Right after a backward dash he attacks the enemy he still faces,
+        /// and goes on doing so until the player lets go of the direction of the dash.
+        /// </summary>
+        internal void FaceForAttack(float moveX)
+        {
+            if (sinceBackDash < BackDashAttackTime)
+                keepFacing = true;
+            if (keepFacing)
+                Facing = backDashFacing;
+            else
+                FaceTowards(moveX);
+            turnedFor = 99f;
         }
 
         // ------------------------------------------------------------------ internals
@@ -1229,7 +1293,7 @@ namespace Metroidvania.Player
                 rate = grounded ? settings.groundAcceleration : settings.airAcceleration;
                 bool turning = velocity.x != 0f && Mathf.Sign(target) != Mathf.Sign(velocity.x);
                 if (turning)
-                    rate *= settings.turnMultiplier;
+                    rate = grounded && settings.groundTurnBrake > 0f ? settings.groundTurnBrake : rate * settings.turnMultiplier;
             }
 
             velocity.x = Mathf.MoveTowards(velocity.x, target, rate * dt);

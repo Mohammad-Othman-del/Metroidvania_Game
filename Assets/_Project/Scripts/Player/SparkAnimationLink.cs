@@ -1,3 +1,4 @@
+using System;
 using Metroidvania.Combat;
 using Metroidvania.Player.States;
 using UnityEngine;
@@ -168,8 +169,9 @@ namespace Metroidvania.Player
                     if (Mathf.Abs(x) > InputDeadzone)
                         direction = Mathf.Sign(x);
                 }
-                else if (Mathf.Abs(velocity.x) > 0.5f)
-                    direction = facing;
+                else if (Mathf.Abs(velocity.x) > 0.5f && !(velocity.x * facing < 0f && model.Clip != null
+                         && model.Clip.StartsWith("Dash_Back", StringComparison.Ordinal)))
+                    direction = facing; // landing from the backward dash he still moves backwards: that is not running
             }
 
             // Turned without running (a tap the other way, or the partner's turn): just face that way. Never in the
@@ -186,7 +188,10 @@ namespace Metroidvania.Player
             switch (to)
             {
                 case PlayerStateId.Dodge when grounded:
-                    model.Dash();
+                    if (controller.IsDodgingBack)
+                        model.DashBack(facing);
+                    else
+                        model.Dash();
                     break;
                 case PlayerStateId.AirDash:
                     model.PlayMove("AirDash", facing);

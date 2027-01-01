@@ -22,6 +22,8 @@ namespace Metroidvania.Player
         [Min(0f)] public float airDeceleration = 30f;
         [Tooltip("Acceleration multiplier when pushing against current motion, for snappy turns.")]
         [Min(1f)] public float turnMultiplier = 1.5f;
+        [Tooltip("m/s² while turning round on the ground. Low = he slides. 0 = use turnMultiplier.")]
+        [Min(0f)] public float groundTurnBrake = 0f;
 
         [Header("Jump")]
         [Tooltip("Apex height in metres of a full (held) jump.")]
@@ -63,6 +65,12 @@ namespace Metroidvania.Player
         [Tooltip("How long the dodge's invulnerability lasts. GDD starting value: 0.2 s, the whole dash. " +
                  "Shorter makes dodging stricter.")]
         [Min(0f)] public float dodgeInvulnerableTime = 0.2f;
+
+        [Header("Backward dash")]
+        [Tooltip("Dashing against the way his body faces while running is a hop backwards: he keeps facing the way he ran.")]
+        public bool backDash = false;
+        [Tooltip("Seconds after changing direction in a run during which his body still faces the old way. Forge 0.15, Spark 0.28.")]
+        [Min(0f)] public float turnTime = 0.15f;
 
         [Header("Getting hit")]
         [Tooltip("Seconds without control after taking a hit.")]

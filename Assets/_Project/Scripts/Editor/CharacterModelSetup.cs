@@ -326,6 +326,7 @@ namespace Metroidvania.EditorTools
                 so.FindProperty("heavyHurtStunTime").floatValue = 0.5f; // heavy hit: 0.50
                 so.FindProperty("wallJumpWindup").floatValue = 0.2f;    // feet leave the wall at 0.20
                 so.ApplyModifiedPropertiesWithoutUndo();
+                MovementSetup.ApplyBackwardDash(settings, "Spark");
                 EditorUtility.SetDirty(settings);
             }
 
@@ -366,6 +367,7 @@ namespace Metroidvania.EditorTools
             {
                 SetFloat(settings, "hurtStunTime", 0.22f);
                 SetFloat(settings, "heavyHurtStunTime", 0.6f);
+                MovementSetup.ApplyBackwardDash(settings, "Forge");
                 EditorUtility.SetDirty(settings);
             }
 

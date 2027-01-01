@@ -203,8 +203,9 @@ namespace Metroidvania.Player
                     if (Mathf.Abs(x) > InputDeadzone)
                         direction = Mathf.Sign(x);
                 }
-                else if (Mathf.Abs(velocity.x) > 0.5f)
-                    direction = facing;
+                else if (Mathf.Abs(velocity.x) > 0.5f && !(velocity.x * facing < 0f && model.Clip != null
+                         && model.Clip.StartsWith("Dash_Back", StringComparison.Ordinal)))
+                    direction = facing; // landing from the backward dash he still moves backwards: that is not running
             }
 
             // A clip the current state doesn't own was cut short (dodge, jump, landing, moving out of a move): back to
@@ -240,7 +241,10 @@ namespace Metroidvania.Player
             switch (to)
             {
                 case PlayerStateId.Dodge when grounded:
-                    model.Dash();
+                    if (controller.IsDodgingBack)
+                        model.DashBack(facing);
+                    else
+                        model.Dash();
                     break;
                 case PlayerStateId.Slam:
                     model.SetMotion(0f, velocity, false); // the slam always starts in the air, also where that is only a guess

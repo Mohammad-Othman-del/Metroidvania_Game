@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Metroidvania.Combat;
 using UnityEngine;
@@ -134,11 +135,12 @@ namespace Metroidvania.Player
             else
             {
                 lastClipTime = clipTime;
-                clipTime += dt;
+                if (!HitStop.IsPaused(gameObject)) // hit-stop: the pose waits, so its effects do too
+                    clipTime += dt;
             }
 
             trailsWanted.Clear();
-            if (effectsOn && clip != null && table.TryGetValue(clip, out List<Effect> effects))
+            if (effectsOn && clip != null && table.TryGetValue(BaseClip(clip), out List<Effect> effects))
                 foreach (Effect effect in effects)
                     Play(effect);
             foreach (KeyValuePair<string, TrailRenderer> pair in trails)
@@ -288,42 +290,47 @@ namespace Metroidvania.Player
 
         // ------------------------------------------------------------------ the list
 
+        /// <summary>Attack_1_Run, Launcher_After_2 and so on are versions of one attack, with the same times.</summary>
+        static string BaseClip(string clip)
+        {
+            if (clip.StartsWith("Attack_", StringComparison.Ordinal))
+                return clip.Substring(0, 8);
+            if (clip.StartsWith("Launcher", StringComparison.Ordinal) && clip != "Launcher_Rise")
+                return "Launcher";
+            return clip;
+        }
+
         static Dictionary<string, List<Effect>> BuildTable()
         {
             var list = new List<Effect>
             {
-                // Light combo
-                S("Atk_L", "Spike_Tip", 0.05f, 0.19f), T("Atk_L", "Spike_Tip", 0.17f, 0.30f),
-                S("Atk_L_Run", "Spike_Tip", 0.05f, 0.19f), T("Atk_L_Run", "Spike_Tip", 0.17f, 0.30f),
-                T("Atk_LL", "Spike_Tip", 0.17f, 0.28f), B("Atk_LL", "Spike_Tip", 0.29f), D("Atk_LL", "Spike_Tip", 0.29f),
-                T("Atk_LLL", "Spike_Tip", 0.15f, 0.30f),
-                T("Atk_LLLL", "Spike_Tip", 0.05f, 0.35f), T("Atk_LLLL", "Spike_Tip", 0.52f, 0.72f), D("Atk_LLLL", "Foot_L", 0.57f),
-
-                // Ground combos
-                T("Atk_LLLH", "Cutter_Tip", 0.42f, 0.60f), B("Atk_LLLH", "Cutter_Tip", 0.60f, 18),
-                T("Atk_LLH", "Cutter_Tip", 0.26f, 0.42f),
-                S("Atk_LLHL", "Spike_Tip", 0.24f, 0.34f), T("Atk_LLHL", "Spike_Tip", 0.34f, 0.54f),
-                T("Atk_LH", "Cutter_Tip", 0.26f, 0.42f),
-                T("Atk_LHL", "Spike_Tip", 0.34f, 0.54f), T("Atk_LHL", "Cutter_Tip", 0.34f, 0.54f),
-                B("Atk_LHL", "Spike_Tip", 0.55f), D("Atk_LHL", "Spike_Tip", 0.55f),
-                T("Atk_LHLL", "Spike_Tip", 0.54f, 0.76f),
-                B("Atk_LHH", "Cutter_Tip", 0.44f, 18), P("Atk_LHH", "Foot_L", 0.46f, 0.66f, 0.1f), P("Atk_LHH", "Foot_R", 0.46f, 0.66f, 0.1f),
-                T("Atk_H", "Cutter_Tip", 0.26f, 0.42f),
-                T("Atk_HH", "Cutter_Tip", 0.26f, 0.42f),
-                T("Atk_HHH", "Cutter_Tip", 0.52f, 0.80f), T("Atk_HHH", "Spike_Tip", 0.52f, 0.80f), S("Atk_HHH", "Spike_Tip", 0.52f, 0.80f),
-                T("Atk_HHL", "Spike_Tip", 0.15f, 0.28f),
-                T("Atk_HHLL", "Spike_Tip", 0.15f, 0.28f),
-                T("Atk_HHLLL", "Spike_Tip", 0.54f, 0.66f), B("Atk_HHLLL", "Spike_Tip", 0.67f, 18), D("Atk_HHLLL", "Spike_Tip", 0.67f),
-                B("Atk_HHLLH", "Spike_Tip", 0.18f, 8), T("Atk_HHLLH", "Cutter_Tip", 0.62f, 0.80f),
-                B("Atk_HHLLH", "Cutter_Tip", 0.80f, 20), D("Atk_HHLLH", "Cutter_Tip", 0.80f),
+                // Ground combo (every version of an attack has the same times: BaseClip)
+                T("Attack_1", "Spike_Tip", 0.22f, 0.39f),
+                T("Attack_2", "Spike_Tip", 0.21f, 0.37f),
+                T("Attack_3", "Spike_Tip", 0.22f, 0.40f),
+                T("Attack_4", "Spike_Tip", 0.05f, 0.34f), T("Attack_4", "Spike_Tip", 0.50f, 0.70f), B("Attack_4", "Spike_Tip", 0.66f, 20), D("Attack_4", "Foot_R", 0.35f),
 
                 // Launcher and air
-                T("Atk_Launcher", "Cutter_Tip", 0.26f, 0.42f),
-                T("AirAtk_L", "Spike_Tip", 0.15f, 0.28f),
-                T("AirAtk_LL", "Spike_Tip", 0.23f, 0.40f),
-                B("AirAtk_LLL", "Claw_Middle_R", 0.23f), T("AirAtk_LLL", "Spike_Tip", 0.25f, 0.40f),
-                T("AirAtk_LLLL", "Spike_Tip", 0.48f, 0.68f), T("AirAtk_LLLL", "Cutter_Tip", 0.48f, 0.68f),
-                B("AirSlam_LH_Land", "Spike_Tip", 0.15f), D("AirSlam_LH_Land", "Spike_Tip", 0.15f),
+                T("Launcher", "Cutter_Tip", 0.26f, 0.42f),
+                T("Launcher_Rise", "Cutter_Tip", 0f, 0.15f), T("Launcher_Rise", "Spike_Tip", 0f, 0.15f),
+                T("Air_1", "Spike_Tip", 0.20f, 0.34f),
+                T("Air_2", "Spike_Tip", 0.24f, 0.41f),
+                B("Air_3", "Claw_Middle_R", 0.24f), T("Air_3", "Spike_Tip", 0.25f, 0.41f),
+                T("Air_4", "Spike_Tip", 0.48f, 0.66f), B("Air_4", "Spike_Tip", 0.62f, 20),
+                S("Air_1_Hang", "Foot_L", 0.20f, Forever, 0.7f, 1), S("Air_1_Hang", "Foot_R", 0.55f, Forever, 0.7f, 1),
+                S("Air_2_Hang", "Foot_L", 0.20f, Forever, 0.7f, 1), S("Air_2_Hang", "Foot_R", 0.55f, Forever, 0.7f, 1),
+                S("Air_3_Hang", "Foot_L", 0.20f, Forever, 0.7f, 1), S("Air_3_Hang", "Foot_R", 0.55f, Forever, 0.7f, 1),
+
+                // Hop and backward dash
+                D("Turn_Hop", "Foot_L", 0.06f, 6), D("Turn_Hop_Mirror", "Foot_R", 0.06f, 6),
+                D("Turn_Hop_ToRun", "Foot_R", 0.03f, 6), D("Turn_Hop_ToRun_Mirror", "Foot_L", 0.03f, 6),
+                D("Turn_Quick", "Foot_R", 0.05f, 4),
+                D("Dash_Back", "Foot_L", 0.02f, 16), T("Dash_Back", "Chest", 0.03f, 0.17f),
+                D("Dash_Back_Mirror", "Foot_R", 0.02f, 16), T("Dash_Back_Mirror", "Chest", 0.03f, 0.17f),
+                D("Dash_Back_End", "Foot_R", 0.03f), D("Dash_Back_End", "Foot_L", 0.08f), P("Dash_Back_End", "Foot_R", 0.06f, 0.15f, 0.04f, 2), P("Dash_Back_End", "Foot_L", 0.10f, 0.15f, 0.04f, 2),
+                D("Dash_Back_End_Mirror", "Foot_L", 0.03f), D("Dash_Back_End_Mirror", "Foot_R", 0.08f), P("Dash_Back_End_Mirror", "Foot_L", 0.06f, 0.15f, 0.04f, 2), P("Dash_Back_End_Mirror", "Foot_R", 0.10f, 0.15f, 0.04f, 2),
+                D("Dash_Back_ToRun", "Foot_R", 0.10f, 8), D("Dash_Back_ToRun_Mirror", "Foot_L", 0.10f, 8),
+                D("Dash_Back_Turn", "Foot_R", 0.03f), D("Dash_Back_Turn_Mirror", "Foot_L", 0.03f),
 
                 // Power Surge: the glow grows with the phase (Sparks scale with SparkAnimator.SurgePhase)
                 S("PowerSurge_Charge", "Cutter_Tip", 0.15f, Forever, 0.08f, 1),
@@ -370,19 +377,6 @@ namespace Metroidvania.Player
                 B("GetUp", "Chest", 0.30f), D("GetUp", "Spike_Tip", 0.90f),
                 B("Death", "LowerArm_R", 0.10f), B("Death", "LowerArm_L", 0.40f), D("Death", "Hips", 1.56f), B("Death", "Chest", 2.75f),
             };
-
-            // The four air slams: a falling streak through the dive, then a floor burst and dust on landing.
-            foreach ((string slam, string[] slamBones) in new[]
-                     {
-                         ("H", new[] { "Spike_Tip" }), ("LLLH", new[] { "Spike_Tip" }),
-                         ("LH", new[] { "Claw_Middle_L", "Claw_Middle_R" }), ("LLH", new[] { "Cutter_Tip" }),
-                     })
-                foreach (string bone in slamBones)
-                {
-                    list.Add(T($"AirSlam_{slam}_Loop", bone, 0f, Forever));
-                    list.Add(B($"AirSlam_{slam}_Land", bone, 0f, 18));
-                    list.Add(D($"AirSlam_{slam}_Land", bone, 0f));
-                }
 
             var byClip = new Dictionary<string, List<Effect>>();
             foreach (Effect effect in list)

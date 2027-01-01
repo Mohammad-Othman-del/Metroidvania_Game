@@ -206,11 +206,25 @@ namespace Metroidvania.EditorTools
         static AttackDefinition GetOrConvertAttack(string character, AttackSpec spec)
         {
             string path = AttackPath(character, spec.Role);
+            string oldPath = AttackPath(character, spec.Clip);
             var attack = AssetDatabase.LoadAssetAtPath<AttackDefinition>(path);
+            bool oldExists = AssetDatabase.LoadAssetAtPath<AttackDefinition>(oldPath) != null;
+
+            // An old asset that only has this hit's name (the original tree's generic "Launcher") while the per-clip attack
+            // still exists: move it aside so the per-clip attack takes the name; the unused one is deleted at the end.
+            // A role asset whose clip was changed later (new animations) has no per-clip attack left, so it is kept.
+            if (attack != null && oldExists && attack.animationClip != spec.Clip)
+            {
+                string aside = Path.GetFileNameWithoutExtension(path) + "_Unused";
+                string error = AssetDatabase.RenameAsset(path, aside);
+                if (!string.IsNullOrEmpty(error))
+                    Debug.LogError($"[ComboSetup] Couldn't move {path} aside: {error}");
+                attack = AssetDatabase.LoadAssetAtPath<AttackDefinition>(path);
+            }
+
             if (attack == null)
             {
-                string oldPath = AttackPath(character, spec.Clip);
-                if (AssetDatabase.LoadAssetAtPath<AttackDefinition>(oldPath) != null)
+                if (oldExists)
                 {
                     string error = AssetDatabase.RenameAsset(oldPath, Path.GetFileNameWithoutExtension(path));
                     if (!string.IsNullOrEmpty(error))

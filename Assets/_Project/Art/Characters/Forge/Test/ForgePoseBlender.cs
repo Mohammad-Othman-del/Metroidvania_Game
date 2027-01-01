@@ -54,39 +54,40 @@ public sealed class ForgePoseBlender
     /// Other values work too: then he shuffles his feet once.</summary>
     static readonly Dictionary<string, Vector2> Travel = new Dictionary<string, Vector2>
     {
-        { "Atk_L", new Vector2(0.32f, 0.2f) }, { "Atk_LL", new Vector2(0.2f, 0.2f) }, { "Atk_LLL", new Vector2(0.32f, 0.2f) },
-        { "Atk_LLLL", new Vector2(0.5f, 0.42f) }, { "Atk_LLLH", new Vector2(0.46f, 0.54f) }, { "Atk_LLH", new Vector2(0.34f, 0.34f) },
-        { "Atk_LLHL", new Vector2(0.36f, 0.42f) }, { "Atk_LH", new Vector2(0.36f, 0.34f) }, { "Atk_LHL", new Vector2(0.3f, 0.42f) },
-        { "Atk_LHLL", new Vector2(0.72f, 0.56f) }, { "Atk_LHH", new Vector2(0.3f, 0.66f) }, { "Atk_H", new Vector2(0.36f, 0.34f) },
-        { "Atk_HH", new Vector2(0.34f, 0.34f) }, { "Atk_HHH", new Vector2(0.34f, 0.56f) }, { "Atk_HHL", new Vector2(0.24f, 0.2f) },
-        { "Atk_HHLL", new Vector2(0.24f, 0.2f) }, { "Atk_HHLLL", new Vector2(0.55f, 0.54f) }, { "Atk_HHLLH", new Vector2(0.4f, 0.62f) },
-        { "Atk_Launcher", new Vector2(0.3f, 0.34f) }, { "Atk_L_Run", new Vector2(0.42f, 0.2f) }, { "Atk_L_Run_Mirror", new Vector2(0.42f, 0.2f) },
-        { "Atk_H_Run", new Vector2(0.44f, 0.34f) }, { "Atk_H_Run_Mirror", new Vector2(0.44f, 0.34f) }, { "ChargedFists_Punch", new Vector2(0.8f, 0.6f) }
+        { "Attack_1", new Vector2(0.32f, 0.27f) }, { "Attack_2", new Vector2(0.22f, 0.27f) }, { "Attack_3", new Vector2(0.55f, 0.54f) },
+        { "Launcher", new Vector2(0.3f, 0.34f) }, { "Attack_1_Run", new Vector2(0.42f, 0.27f) }, { "Attack_1_Run_Mirror", new Vector2(0.42f, 0.27f) },
+        { "Launcher_Run", new Vector2(0.42f, 0.34f) }, { "Launcher_Run_Mirror", new Vector2(0.42f, 0.34f) }, { "ChargedFists_Punch", new Vector2(0.8f, 0.6f) }
     };
     /// <summary>He is running, so an attack can take its planting step out of the stride.</summary>
-    bool Runs { get { return Clip == "Run" || Clip == "Dash_ToRun" || Clip == "Land_ToRun" || (Clip == "Run_Start" || Clip == "Land_Hero_ToRun") && ClipTime > 0.3f || Clip != null && Clip.StartsWith("Turn") && ClipTime > 0.4f; } }
-    /// <summary>Which frame of Run a clip that leads into it is on. The left foot lands at 0, the right one at 29.</summary>
-    public float RunFrame() { float f = ClipTime / Frame; return Mathf.Repeat(Clip == "Run_Start" ? f - 3f : Clip.StartsWith("Turn") ? f + 12f : Clip == "Land_ToRun" || Clip == "Dash_ToRun" ? f + 1f : Clip == "Land_Hero_ToRun" ? f - 5f : f, 58f); }
+    bool Runs { get { return Clip == "Run" || Clip == "Dash_ToRun" || Clip == "Land_ToRun" || (Clip == "Run_Start" || Clip == "Land_Hero_ToRun") && ClipTime > 0.3f || Clip != null && (Clip.StartsWith("Turn") || Clip.StartsWith("Dash_Back_T")) && ClipTime > 0.4f; } }
+    /// <summary>Which frame of Run a clip that leads into it is on. The left foot lands at 0, the right one at 29. Those clips are made for 6.5 m/s, Run for 4.2: they go through it 1.55 times as fast.</summary>
+    public float RunFrame() { float f = ClipTime / Frame; if (Clip == "Run") return Mathf.Repeat(f, 58f); f *= 1.5476f; return Mathf.Repeat(Clip == "Run_Start" ? f - 0.9f : Clip == "Turn_RightToLeft" ? f + 1f : Clip == "Turn_LeftToRight" ? f + 30f : Clip == "Land_ToRun" ? f + 0.6f : Clip == "Dash_ToRun" ? f + 27.4f : Clip == "Dash_Back_ToRun" ? f + 26.04f : Clip == "Dash_Back_Turn" ? f + 32.94f : Clip == "Dash_Back_Turn_Mirror" ? f + 30.62f : Clip == "Land_Hero_ToRun" ? f - 5f : f, 58f); }
     /// <summary>The clip that fits his legs: out of the run, the foot that is in front or coming down is the planting step.</summary>
     public string Variant(string clip)
     {
-        if (!Runs || clip != "Atk_L" && clip != "Atk_H") return clip;
-        float f = RunFrame(); string v = clip + (f > 13f && f < 42f ? "_Run_Mirror" : "_Run");
+        float f = RunFrame(); bool right = f > 13f && f < 42f; string v;          // right = his right foot is in front
+        if (clip == "Dash_Back")
+        {
+            bool strides = Clip == "Run" || Clip != null && (Clip.EndsWith("ToRun") || Clip == "Run_Start" || Clip.StartsWith("Dash_Back_T"));
+            if (Clip != null && Clip.StartsWith("Turn")) right = ClipTime < 0.25f ? Clip == "Turn_LeftToRight" : right; else if (!strides) right = false;
+            v = right ? "Dash_Back_Mirror" : clip; return clips.ContainsKey(v) ? v : clip;
+        }
+        if (!Runs || clip != "Attack_1" && clip != "Launcher") return clip;
+        v = clip + (right ? "_Run_Mirror" : "_Run");
         return clips.ContainsKey(v) ? v : clip;
     }
     /// <summary>When the next attack may start: seconds into the recovery. Attacks that are not in this list end the combo.</summary>
     static readonly Dictionary<string, float> NextFrom = new Dictionary<string, float>
     {
-        { "Atk_L", 0.14f }, { "Atk_LL", 0.14f }, { "Atk_LLL", 0.14f }, { "Atk_LLH", 0.24f }, { "Atk_LH", 0.24f }, { "Atk_LHL", 0.26f },
-        { "Atk_H", 0.24f }, { "Atk_HH", 0.24f }, { "Atk_HHL", 0.14f }, { "Atk_HHLL", 0.14f }, { "AirAtk_L", 0.14f }, { "AirAtk_LL", 0.14f },
-        { "AirAtk_LLL", 0.14f }, { "Atk_L_Run", 0.14f }, { "Atk_H_Run", 0.24f }, { "Atk_L_Run_Mirror", 0.14f }, { "Atk_H_Run_Mirror", 0.24f }
+        { "Attack_1", 0.15f }, { "Attack_2", 0.15f }, { "Attack_3", 0.48f }, { "Air_1", 0.14f }, { "Air_2", 0.14f }, { "Attack_1_Run", 0.15f },
+        { "Attack_1_Run_Mirror", 0.15f }
     };
     public static bool NextAfter(string clip, out float recovery) { return NextFrom.TryGetValue(clip, out recovery); }
-    static readonly string[] Grounded = { "Atk_", "ShieldBrace", "GroundSlam", "HeavyThrow", "HeatShield", "ChargedFists", "FurnaceCharge_Start", "Hit_" };
+    static readonly string[] Grounded = { "Attack_", "Launcher", "ShieldBrace", "GroundSlam", "HeavyThrow", "HeatShield", "ChargedFists", "FurnaceCharge_Start", "Hit_" };
 
-    static bool Aloft(string clip) { return clip.StartsWith("Air") || clip.Contains("_Air"); }
+    static bool Aloft(string clip) { return clip.StartsWith("Air_") || clip.Contains("_Air") || clip == "Launcher_Rise"; }
     /// <summary>Moves that plant his feet.</summary>
-    static bool Plants(string clip) { if (Aloft(clip) || clip.EndsWith("_Walk")) return false; foreach (string g in Grounded) if (clip.StartsWith(g)) return true; return false; }
+    static bool Plants(string clip) { if (Aloft(clip) || clip.EndsWith("_Walk") || clip.EndsWith("_Walk_Back")) return false; foreach (string g in Grounded) if (clip.StartsWith(g)) return true; return false; }
     static float Moved(string clip, float time) { Vector2 t; return Travel.TryGetValue(clip, out t) ? t.x * Mathf.Clamp01(time / t.y) : 0f; }
     public Transform Bone(string name) { return Find(model, name); }
     public float Length(string clip) { return clips[clip].length; }
@@ -98,10 +99,14 @@ public sealed class ForgePoseBlender
     public float BlendInto(string clip)
     {
         if (clip.StartsWith("Idle")) return 0.28f;
-        if (clip.StartsWith("AirSlam") || clip.StartsWith("GroundSlam_Air")) return clip.EndsWith("_Land") ? 0.05f : 0.08f;
+        if (clip.StartsWith("GroundSlam_Air")) return clip.EndsWith("_Land") ? 0.05f : 0.08f;
         switch (clip)
         {
-            case "Dash": return 0.08f;
+            case "Dash": return 0.11f;
+            case "Dash_Back": case "Dash_Back_Mirror": return 0.09f;
+            case "Dash_Back_End": case "Dash_Back_ToRun": case "Dash_Back_Turn": case "Dash_Back_Turn_Mirror": return 0.08f;
+            case "Launcher_Rise": return 0.14f;
+            case "Launcher": return Clip != null && Clip.StartsWith("Attack_") ? 0.22f : 0.16f;
             case "Jump_Takeoff": return Clip != null && Plants(Clip) ? 0.15f : 0.10f;
             case "Hit_Light": case "Hit_Heavy": case "Hit_Light_Back": case "Hit_Heavy_Back": case "Knockdown": case "ShieldBrace_Block": return 0.08f;
             case "Land_Hero": return 0.09f;
@@ -113,7 +118,7 @@ public sealed class ForgePoseBlender
             case "Jump_Apex": case "Jump_Fall": return 0.20f;
             case "ShieldBrace_HoldUp": return 0.30f;
             case "ShieldBrace_Loop": return Clip == "ShieldBrace_HoldUp" ? 0.30f : 0.20f;
-            case "ShieldBrace_Walk": case "HeavyThrow_Walk": case "HeatShield_Walk": case "HeavyThrow_Hold": case "HeatShield_Loop": return 0.24f;
+            case "ShieldBrace_Walk": case "ShieldBrace_Walk_Back": case "HeavyThrow_Walk": case "HeatShield_Walk": case "HeavyThrow_Hold": case "HeatShield_Loop": return 0.24f;
             case "Push": return 0.26f;
         }
         if (Plants(clip) || Aloft(clip)) return Clip != null && (Plants(Clip) || Aloft(Clip)) ? 0.12f : 0.16f;      // out of the move before it the poses match already
@@ -147,6 +152,22 @@ public sealed class ForgePoseBlender
 
     public void Play(string clip, float time = 0f, bool turn = false) { Play(clip, time, BlendInto(clip), turn); }
 
+    /// <summary>Where a walk behind the guard has to start so that its feet are closest to where his feet are now.</summary>
+    public float GuardStep(string clip)
+    {
+        if (!clips.ContainsKey(clip)) return 0f;
+        float best = float.MaxValue, at = 0f, length = Length(clip);
+        for (float t = 0f; t < length - 0.01f; t += 2f * Frame)
+        {
+            Evaluate(clip, t); float cost = 0f;
+            var low = new[] { Low(legs[0]), Low(legs[1]) }; foreach (Leg l in legs) { Vector3 off = Ball(l) - l.ball; off.y *= 1.5f; cost += off.sqrMagnitude; }
+            Evaluate(clip, t + 0.05f); for (int j = 0; j < 2; j++) if (low[j] > 0.008f && Low(legs[j]) < low[j]) cost += 0.06f;      // a foot that stands now may lift, but it cannot be on its way down
+            if (cost < best) { best = cost; at = t; }
+        }
+        for (int i = 0; i < bones.Length; i++) { bones[i].localRotation = poseQ[i]; bones[i].localPosition = poseP[i]; }
+        return at;
+    }
+
     /// <summary>Start a clip. turn = the caller wants the model to face the other way from now on.</summary>
     public void Play(string clip, float time, float blend, bool turn) { Play(clip, time, blend, turn ? Quaternion.AngleAxis(180f, Vector3.up) * model.rotation : model.rotation, turn); }
 
@@ -161,8 +182,10 @@ public sealed class ForgePoseBlender
             for (int i = 0; i < bones.Length; i++) { poseQ[i] = oldQ[i] = bones[i].localRotation; poseP[i] = oldP[i] = bones[i].localPosition; }
             return;
         }
-        if (turn && !clip.StartsWith("Turn")) blend = Mathf.Max(blend, 0.26f);          // all that weight does not spin round in an instant
+        if (turn && !clip.StartsWith("Turn") && !clip.StartsWith("Dash_Back")) blend = Mathf.Max(blend, 0.26f);          // all that weight does not spin round in an instant
+            else if (!clip.StartsWith("Turn") && !clip.StartsWith("Dash_Back") && !clip.StartsWith("Run") && (Clip.StartsWith("Turn") && ClipTime < 0.35f || Clip.StartsWith("Dash_Back_Turn") && ClipTime < 0.25f)) blend = Mathf.Max(blend, 0.24f);          // the same when something stops him halfway round
             else if (Clip == "Dash" && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.22f);
+            else if ((Clip == "Dash_Back" || Clip == "Dash_Back_Mirror") && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.18f);
             int count = bones.Length; float T = Mathf.Max(0.001f, blend), TL = Mathf.Max(T, Limbs), g = Frame / Mathf.Max(lastDt, 1e-4f);
         for (int i = 0; i < count; i++) { bones[i].localRotation = poseQ[i]; bones[i].localPosition = poseP[i]; }
         float[] stoodAt = { Low(legs[0]), Low(legs[1]) };
@@ -231,6 +254,7 @@ public sealed class ForgePoseBlender
             }
             else l.hop = Mathf.Min(0.11f, 0.012f + far * 0.4f);                 // too far away: a small step
         }
+        for (int i = 0; i < count; i++) { bones[i].localRotation = nowQ[i]; bones[i].localPosition = nowP[i]; }          // on screen nothing has changed yet; that matters while time stands still
         Clip = clip; ClipTime = time; blendTime = 0f; blendLength = T; limbLength = TL;
     }
 

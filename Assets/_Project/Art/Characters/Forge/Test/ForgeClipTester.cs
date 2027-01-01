@@ -6,12 +6,14 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Only for trying Forge's clips on a flat floor. It is not the player controller and touches none of your scripts.
-/// A / D or arrows run, Space jumps, Left Shift dashes, J light, K heavy, U launcher, Tab switches slow motion.
-/// Air combos: U then J J J J, or jump and J. K in the air is the slam that fits the combo.
-/// 1, 2 the extra idles. 3 (hold) Shield Brace, A / D walk with it, 4 a blow on it. 5 (hold) holds a crusher up. 6 Ground Slam, also in the air.
-/// 7 Heavy Throw: lifts, A / D walk, 7 again throws. 8 launches the partner. 9 (hold) Furnace Charge: let go to brake, Y for a wall.
+/// A / D or arrows run, Space jumps, Left Shift dashes, J attacks, W + J (or U) is the launcher, Tab switches slow motion.
+/// Press Left Shift and the other direction while he runs: the backward dash. Keep holding, let go, or press forward again to see its three endings.
+/// J three times is the ground combo. U, then J three times, or jump and J: the air combo. Wait after the first or second air hit and he hangs there.
+/// H stops time for 0.09 s, like a hit.
+/// 1, 2 the extra idles. 3 (hold) Shield Brace, A / D walk forwards and backwards with it, 4 a blow on it. 5 (hold) holds a crusher up. 6 Ground Slam, also in the air.
+/// 7 Heavy Throw: lifts, A / D walk, 7 again throws. 8 launches the partner. 9 (hold) Furnace Charge: brakes by itself after 0.35 s, Y for a wall.
 /// 0 (hold) Heat Shield, A / D walk with it. R receives Spark's current, F the shock punch, G (hold) pushes.
-/// Z light hit, X heavy hit, C and V the same from behind, N falls (N again: gets up), M dies, standing or down (M again: back on his feet).
+/// Z small hit, X big hit, C and V the same from behind, N falls (N again: gets up), M dies, standing or down (M again: back on his feet).
 /// T drops him from 8 m: the hero landing. Hold a direction to run on out of it.
 /// Put it on the model itself. Look at him with a camera that points along +Z.
 /// </summary>
@@ -19,13 +21,14 @@ using UnityEngine.InputSystem;
 public class ForgeClipTester : MonoBehaviour
 {
     [Header("Stand-in movement (your own controller replaces this)")]
-    public float runSpeed = 4.2f;
-    public float acceleration = 18f;
-    public float jumpSpeed = 12.6f;
-    public float gravity = 26f;
-    public float dashSpeed = 11f;
-    public float dashTime = 0.20f;
-    public float slamSpeed = 18f;
+    public float runSpeed = 6.5f;
+    public float acceleration = 50f, braking = 60f;
+    [Tooltip("Braking while he turns round on the run. This is what lets him slide.")] public float turnBraking = 22f;
+    public float jumpSpeed = 15.56f;
+    public float gravity = 43.2f;
+    public float dashSpeed = 12f;
+    public float dashTime = 0.22f;
+    [Tooltip("Seconds he is held in the air after an air hit, waiting for the next press.")] public float airWait = 0.55f;
     public float launchHeight = 2.5f;
     public float launchTime = 0.40f;
     public float floorY = 0f;
@@ -33,7 +36,8 @@ public class ForgeClipTester : MonoBehaviour
 
     const float F = 1f / 60f;
     ForgePoseBlender pose;
-    float velocity, rise, dash;
+    float velocity, rise, dash, pause, turning = 9f;
+    bool dashesBack;
     int facing = 1;
     bool grounded = true;
 
@@ -54,7 +58,7 @@ public class ForgeClipTester : MonoBehaviour
             if (k.dKey.isPressed || k.rightArrowKey.isPressed) d++;
             if (k.aKey.isPressed || k.leftArrowKey.isPressed) d--;
             jump = k.spaceKey.wasPressedThisFrame; dashKey = k.leftShiftKey.wasPressedThisFrame; slow = k.tabKey.wasPressedThisFrame; hold = k.digit3Key.isPressed || k.digit5Key.isPressed || k.digit9Key.isPressed || k.digit0Key.isPressed || k.gKey.isPressed;
-            key = k.jKey.wasPressedThisFrame ? "L" : k.kKey.wasPressedThisFrame ? "H" : k.uKey.wasPressedThisFrame ? "U" : "";
+            key = k.uKey.wasPressedThisFrame || k.jKey.wasPressedThisFrame && k.wKey.isPressed ? "U" : k.jKey.wasPressedThisFrame ? "A" : ""; if (k.hKey.wasPressedThisFrame) pause = 0.09f;
             var keys = new[] { k.digit1Key, k.digit2Key, k.digit3Key, k.digit4Key, k.digit5Key, k.digit6Key, k.digit7Key, k.digit8Key, k.digit9Key, k.digit0Key, k.rKey, k.fKey, k.gKey, k.yKey, k.zKey, k.xKey, k.cKey, k.vKey, k.nKey, k.mKey, k.tKey };
             for (int i = 0; i < keys.Length; i++) if (keys[i].wasPressedThisFrame) ability = i + 1;
         }
@@ -62,12 +66,13 @@ public class ForgeClipTester : MonoBehaviour
         if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) d++;
         if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) d--;
         jump = Input.GetKeyDown(KeyCode.Space); dashKey = Input.GetKeyDown(KeyCode.LeftShift); slow = Input.GetKeyDown(KeyCode.Tab); hold = Input.GetKey(KeyCode.Alpha3) || Input.GetKey(KeyCode.Alpha5) || Input.GetKey(KeyCode.Alpha9) || Input.GetKey(KeyCode.Alpha0) || Input.GetKey(KeyCode.G);
-        key = Input.GetKeyDown(KeyCode.J) ? "L" : Input.GetKeyDown(KeyCode.K) ? "H" : Input.GetKeyDown(KeyCode.U) ? "U" : "";
+        key = Input.GetKeyDown(KeyCode.U) || Input.GetKeyDown(KeyCode.J) && Input.GetKey(KeyCode.W) ? "U" : Input.GetKeyDown(KeyCode.J) ? "A" : ""; if (Input.GetKeyDown(KeyCode.H)) pause = 0.09f;
         var keys = new[] { KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Alpha5, KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0, KeyCode.R, KeyCode.F, KeyCode.G, KeyCode.Y, KeyCode.Z, KeyCode.X, KeyCode.C, KeyCode.V, KeyCode.N, KeyCode.M, KeyCode.T };
         for (int i = 0; i < keys.Length; i++) if (Input.GetKeyDown(keys[i])) ability = i + 1;
 #endif
         if (slow) Time.timeScale = Time.timeScale < 1f ? 1f : 0.2f;
         if (dashKey && !grounded) dashKey = false;
+        if (pause > 0f) { pause -= Time.unscaledDeltaTime; return; }
         if (!Ability(Time.deltaTime, ability, hold, jump || dashKey, d)) Step(Time.deltaTime, d, jump, dashKey, key);
         if (followCamera != null) { Vector3 c = followCamera.position; c.x = Mathf.Lerp(c.x, transform.position.x, 1f - Mathf.Exp(-6f * Time.deltaTime)); followCamera.position = c; }
     }
@@ -76,6 +81,14 @@ public class ForgeClipTester : MonoBehaviour
     string special = ""; float specialTime, top = float.NegativeInfinity;
 
     void Begin(string clip) { special = clip; specialTime = 0f; attack = ""; wanted = 0f; Go(clip); pose.Speed = 1f; }
+
+    /// <summary>Behind his guard he never turns: forwards or backwards, whichever way he moves.</summary>
+    void Guard(int d, float dt, ref Vector3 p)
+    {
+        velocity = Mathf.MoveTowards(velocity, d * 1.95f, 60f * dt); p.x += velocity * dt; string want = Mathf.Abs(velocity) < 0.25f ? d != 0 ? special : "ShieldBrace_Loop" : velocity * facing > 0f ? "ShieldBrace_Walk" : "ShieldBrace_Walk_Back";
+        if (special != want) { float from = want == "ShieldBrace_Loop" ? 0f : pose.GuardStep(want); special = want; specialTime = 0f; pose.Play(want, from, 0.24f, false); }
+        pose.Speed = special == "ShieldBrace_Loop" ? 1f : Mathf.Clamp(Mathf.Abs(velocity) / 1.95f, 0.5f, 1.7f);
+    }
 
     /// <summary>Standing or walking inside an ability.</summary>
     void Carry(string stand, string walk, float walkSpeed, int d, float dt, ref Vector3 p)
@@ -121,18 +134,18 @@ public class ForgeClipTester : MonoBehaviour
         if (s.StartsWith("ShieldBrace") && s != "ShieldBrace_End" && s != "ShieldBrace_HoldUp")
         {
             if (key == 4) Begin("ShieldBrace_Block");
-            else if (s == "ShieldBrace_Start" || s == "ShieldBrace_Block") { if (done) Begin("ShieldBrace_Loop"); }
+            else if (s == "ShieldBrace_Start" || s == "ShieldBrace_Block") { if (done || s == "ShieldBrace_Block" && d != 0 && specialTime > 0.24f) Begin("ShieldBrace_Loop"); }
             else if (!hold) Begin("ShieldBrace_End");
-            else Carry("ShieldBrace_Loop", "ShieldBrace_Walk", 1.26f, d, dt, ref p);
+            else Guard(d, dt, ref p);
         }
         else if (s == "ShieldBrace_HoldUp") { if (!hold) Begin("ShieldBrace_End"); }
         else if (s == "HeavyThrow_Lift") { if (done) Begin("HeavyThrow_Hold"); }
         else if (s == "HeavyThrow_Hold" || s == "HeavyThrow_Walk") { if (key == 7) Begin("HeavyThrow_Throw"); else Carry("HeavyThrow_Hold", "HeavyThrow_Walk", 1.1f, d, dt, ref p); }
         else if (s == "HeatShield_Start") { if (done) Begin("HeatShield_Loop"); }
         else if (s == "HeatShield_Loop" || s == "HeatShield_Walk") { if (!hold) Begin("HeatShield_End"); else Carry("HeatShield_Loop", "HeatShield_Walk", 1.35f, d, dt, ref p); }
-        else if (s == "FurnaceCharge_Start") { if (done) { Begin("FurnaceCharge_Loop"); velocity = facing * 7.6f; } }
-        else if (s == "FurnaceCharge_Loop") { p.x += velocity * dt; if (key == 14) Begin("FurnaceCharge_Smash"); else if (!hold) Begin("FurnaceCharge_Stop"); }
-        else if (s == "FurnaceCharge_Smash" || s == "FurnaceCharge_Stop") { p.x += velocity * dt; velocity = Mathf.MoveTowards(velocity, 0f, 7.6f / (s.EndsWith("Stop") ? 38f * F : 26f * F) * dt); }
+        else if (s == "FurnaceCharge_Start") { if (done) { Begin("FurnaceCharge_Loop"); velocity = facing * 18f; } }
+        else if (s == "FurnaceCharge_Loop") { p.x += velocity * dt; if (key == 14) Begin("FurnaceCharge_Smash"); else if (!hold || specialTime > 0.35f) Begin("FurnaceCharge_Stop"); if (special != s) velocity = facing * runSpeed; }
+        else if (s == "FurnaceCharge_Smash" || s == "FurnaceCharge_Stop") { p.x += velocity * dt; velocity = Mathf.MoveTowards(velocity, 0f, braking * dt); }
         else if (s == "Push") { velocity = facing * 0.95f; p.x += velocity * dt; over = !hold; }
         else if (s.StartsWith("GroundSlam_Air") && !s.EndsWith("Land"))
         {
@@ -151,37 +164,33 @@ public class ForgeClipTester : MonoBehaviour
 
     // ---- stand-in combos. Your ComboRunner replaces this.
     // clip -> wind-up, swing, recovery in seconds, and how far it steps forward in metres
+    /// <summary>Wind-up, swing, recovery, step forward.</summary>
     static readonly Dictionary<string, Vector4> Moves = new Dictionary<string, Vector4>
     {
-        { "Atk_L", new Vector4(0.2f, 0.15f, 0.44f, 0.32f) }, { "Atk_LL", new Vector4(0.2f, 0.15f, 0.44f, 0.2f) }, { "Atk_LLL", new Vector4(0.2f, 0.15f, 0.44f, 0.32f) },
-        { "Atk_LLLL", new Vector4(0.42f, 0.23f, 0.82f, 0.5f) }, { "Atk_LLLH", new Vector4(0.54f, 0.25f, 0.95f, 0.46f) }, { "Atk_LLH", new Vector4(0.34f, 0.19f, 0.6f, 0.34f) },
-        { "Atk_LLHL", new Vector4(0.42f, 0.23f, 0.82f, 0.36f) }, { "Atk_LH", new Vector4(0.34f, 0.19f, 0.6f, 0.36f) }, { "Atk_LHL", new Vector4(0.42f, 0.23f, 0.82f, 0.3f) },
-        { "Atk_LHLL", new Vector4(0.56f, 0.23f, 0.9f, 0.72f) }, { "Atk_LHH", new Vector4(0.66f, 0.35f, 0.95f, 0.3f) }, { "Atk_H", new Vector4(0.34f, 0.19f, 0.6f, 0.36f) },
-        { "Atk_HH", new Vector4(0.34f, 0.19f, 0.6f, 0.34f) }, { "Atk_HHH", new Vector4(0.56f, 0.25f, 0.95f, 0.34f) }, { "Atk_HHL", new Vector4(0.2f, 0.15f, 0.44f, 0.24f) },
-        { "Atk_HHLL", new Vector4(0.2f, 0.15f, 0.44f, 0.24f) }, { "Atk_HHLLL", new Vector4(0.54f, 0.23f, 0.88f, 0.55f) }, { "Atk_HHLLH", new Vector4(0.62f, 0.25f, 0.95f, 0.4f) },
-        { "Atk_Launcher", new Vector4(0.34f, 0.19f, 0.6f, 0.3f) }, { "AirAtk_L", new Vector4(0.2f, 0.15f, 0.38f, 0f) }, { "AirAtk_LL", new Vector4(0.24f, 0.17f, 0.38f, 0f) },
-        { "AirAtk_LLL", new Vector4(0.26f, 0.17f, 0.38f, 0f) }, { "AirAtk_LLLL", new Vector4(0.6f, 0.23f, 0.82f, 0f) }, { "Atk_L_Run", new Vector4(0.2f, 0.15f, 0.44f, 0.42f) },
-        { "Atk_L_Run_Mirror", new Vector4(0.2f, 0.15f, 0.44f, 0.42f) }, { "Atk_H_Run", new Vector4(0.34f, 0.19f, 0.6f, 0.44f) }, { "Atk_H_Run_Mirror", new Vector4(0.34f, 0.19f, 0.6f, 0.44f) },
-        { "AirSlam_H_Start", new Vector4(0.34f, 0f, 0f, 0f) }, { "AirSlam_H_Loop", new Vector4(0.4f, 0f, 0f, 0f) }, { "AirSlam_H_Land", new Vector4(0f, 0f, 0.7f, 0f) },
-        { "AirSlam_LH_Start", new Vector4(0.4f, 0f, 0f, 0f) }, { "AirSlam_LH_Loop", new Vector4(0.4f, 0f, 0f, 0f) }, { "AirSlam_LH_Land", new Vector4(0f, 0f, 0.7f, 0f) },
-        { "AirSlam_LLH_Start", new Vector4(0.42f, 0f, 0f, 0f) }, { "AirSlam_LLH_Loop", new Vector4(0.4f, 0f, 0f, 0f) }, { "AirSlam_LLH_Land", new Vector4(0f, 0f, 0.86f, 0f) },
-        { "AirSlam_LLLH_Start", new Vector4(0.59f, 0f, 0f, 0f) }, { "AirSlam_LLLH_Loop", new Vector4(0.4f, 0f, 0f, 0f) }, { "AirSlam_LLLH_Land", new Vector4(0f, 0f, 0.8f, 0f) }
+        { "Attack_1", new Vector4(0.27f, 0.15f, 0.45f, 0.32f) }, { "Attack_2", new Vector4(0.27f, 0.16f, 0.45f, 0.22f) }, { "Attack_3", new Vector4(0.54f, 0.18f, 0.96f, 0.55f) },
+        { "Launcher", new Vector4(0.34f, 0.19f, 0.6f, 0.3f) }, { "Air_1", new Vector4(0.27f, 0.15f, 0.38f, 0f) }, { "Air_2", new Vector4(0.27f, 0.16f, 0.38f, 0f) },
+        { "Air_3", new Vector4(0.43f, 0.18f, 0.46f, 0f) }, { "Attack_1_Run", new Vector4(0.27f, 0.15f, 0.45f, 0.42f) }, { "Attack_1_Run_Mirror", new Vector4(0.27f, 0.15f, 0.45f, 0.42f) },
+        { "Launcher_Run", new Vector4(0.34f, 0.19f, 0.6f, 0.42f) }, { "Launcher_Run_Mirror", new Vector4(0.34f, 0.19f, 0.6f, 0.42f) }
     };
-    static readonly HashSet<string> Finishers = new HashSet<string> { "Atk_LLLL", "Atk_LLHL", "Atk_LHLL", "Atk_HHLLL", "Atk_LLLH", "Atk_LHH", "Atk_HHH", "Atk_HHLLH", "AirAtk_LLLL" };
     string attack = "", wantedKey = ""; float attackTime, wanted, launchedFrom; bool airSpent;
     static float Total(string a) { Vector4 m = Moves[a]; return m.x + m.y + m.z; }
     /// <summary>When the next move may start.</summary>
-    float Chain(string a) { Vector4 m = Moves[a]; return m.x + m.y + (a == "Atk_Launcher" ? launchTime : ForgePoseBlender.NextAfter(a, out float next) ? next : 0.5f * m.z); }
+    float Chain(string a) { Vector4 m = Moves[a]; return m.x + m.y + (a == "Launcher" ? launchTime : ForgePoseBlender.NextAfter(a, out float next) ? next : m.z); }
     enum Fight { None, New, On, End }
 
     /// <summary>The move this press leads to from move a ("" = none).</summary>
     string Next(string a, string key)
     {
-        string n = "";
-        if (a == "") { if (!grounded) n = airSpent ? "" : key == "L" ? "AirAtk_L" : key == "H" ? "AirSlam_H" : ""; else n = key == "U" ? "Atk_Launcher" : "Atk_" + key; return n; }
-        if (a == "Atk_Launcher") return grounded ? "" : key == "L" ? "AirAtk_L" : key == "H" ? "AirSlam_H" : "";
-        if (a.StartsWith("AirAtk")) { n = key == "L" ? a + key : key == "H" ? "AirSlam_" + a.Substring(7) + "H" : ""; return Moves.ContainsKey(n) || Moves.ContainsKey(n + "_Start") ? n : ""; }
-        if (a.StartsWith("Atk")) return key == "U" && !Finishers.Contains(a) ? "Atk_Launcher" : Moves.ContainsKey(a + key) ? a + key : "";
+        switch (a)
+        {
+            case "": return !grounded ? airSpent || key != "A" ? "" : "Air_1" : key == "U" ? "Launcher" : "Attack_1";
+            case "Attack_1": return key == "U" ? "Launcher" : "Attack_2";
+            case "Attack_2": return key == "U" ? "Launcher" : "Attack_3";
+            case "Attack_3": return key == "U" ? "" : "Attack_1";
+            case "Launcher": return grounded || key != "A" ? "" : "Air_1";
+            case "Air_1": return key == "A" ? "Air_2" : "";
+            case "Air_2": return key == "A" ? "Air_3" : "";
+        }
         return "";
     }
 
@@ -189,22 +198,16 @@ public class ForgeClipTester : MonoBehaviour
     {
         if (key != "") { wanted = 0.345f; wantedKey = key; } else wanted = Mathf.Max(0f, wanted - dt);
         attackTime += dt; string n = attack;
-        if (n.StartsWith("AirSlam"))
-        {
-            if (n.EndsWith("_Start") && attackTime >= Moves[n].x - 1e-5f) { attack = n.Replace("_Start", "_Loop"); attackTime = 0f; return Fight.New; }
-            if (n.EndsWith("_Land") && attackTime >= Moves[n].z - 1e-5f) { attack = ""; return Fight.End; }
-            return Fight.On;
-        }
         if (n != "")
         {
             string m = wanted > 0f ? Next(n, wantedKey) : "";
             if (m != "" && attackTime >= Chain(n) - 1e-5f) n = m;
-            else if (attackTime >= Total(n) - 1e-5f) { if (n == "AirAtk_LLLL") airSpent = true; attack = ""; return Fight.End; }
+            else if (attackTime >= Total(n) + (n == "Air_1" || n == "Air_2" ? airWait : 0f) - 1e-5f) { if (n == "Air_3") airSpent = true; attack = ""; return Fight.End; }
             else return Fight.On;
         }
         else if (wanted > 0f && dash <= 0f) n = Next("", wantedKey);
         if (n == "") return Fight.None;
-        wanted = 0f; attack = n.StartsWith("AirSlam") ? n + "_Start" : n; attackTime = 0f; return Fight.New;
+        wanted = 0f; attack = n; attackTime = 0f; return Fight.New;
     }
 
     /// <summary>One frame: move, pick the clip, draw the pose.</summary>
@@ -219,22 +222,26 @@ public class ForgeClipTester : MonoBehaviour
         int look = fight == Fight.New && pressed != 0 ? pressed : facing;       // he may turn between attacks, never during one
         if (attacking) d = 0;
         // ---- stand-in movement
-        Vector3 p = transform.position; bool wasGrounded = grounded; int dashFacing = facing;
-        if (dashKey && dash <= 0f) { dash = dashTime; if (d != 0) dashFacing = d; } else dashKey = false;
+        Vector3 p = transform.position; bool wasGrounded = grounded; int dashFacing = facing; turning = grounded && d * velocity < -0.01f ? turning + dt : 0f;
+        if (dashKey && dash <= 0f)
+        {
+            // against the way he runs, or in the first 0.15 s of the slide when he turns round: backwards, and he keeps facing the way he ran
+            dashesBack = d * velocity < -2f && turning <= 0.15f + dt; dash = dashTime; if (d != 0) dashFacing = dashesBack ? -d : d;
+        }
+        else dashKey = false;
         bool dashing = dash > 0f;
-        if (dashing) { velocity = dashFacing * dashSpeed; dash -= dt; if (dash <= 1e-5f) { dash = 0f; velocity = d * runSpeed; } }
+        if (dashing) { velocity = (dashesBack ? -1 : 1) * dashFacing * dashSpeed; dash -= dt; if (dash <= 1e-5f) { dash = 0f; velocity = (d != 0 && !dashesBack ? d : velocity > 0f ? 1 : -1) * runSpeed; } }
         else if (attacking) velocity = planted && attackTime < Moves[attack].x - 1e-5f ? look * Moves[attack].w / Moves[attack].x : 0f;      // planted: only the attack's own step forward
-        else velocity = Mathf.MoveTowards(velocity, d * runSpeed, acceleration * dt);
+        else velocity = Mathf.MoveTowards(velocity, d * runSpeed, (grounded && d * velocity < -0.01f ? turnBraking : d == 0 ? braking : acceleration) * dt);
         bool jumped = jump && grounded;
-        if (attack == "Atk_Launcher" && fight == Fight.On && grounded && attackTime >= Moves[attack].x + 0.06f) { grounded = false; launchedFrom = p.y; rise = 0f; }
+        if (attack == "Launcher" && fight == Fight.On && grounded && attackTime >= Moves[attack].x + 0.06f) { grounded = false; launchedFrom = p.y; rise = 0f; }
         if (jumped) { rise = jumpSpeed; grounded = false; }
         if (!grounded)
         {
             if (dash > 1e-5f) rise = 0f;
-            float up = attacking && attack == "Atk_Launcher" ? attackTime - (Moves[attack].x + 0.06f) : -1f;
+            float up = attacking && attack == "Launcher" ? attackTime - (Moves[attack].x + 0.06f) : -1f;
             if (up >= 0f && up < launchTime) { float q = 1f - up / launchTime; rise = 0f; p.y = Mathf.Max(p.y, launchedFrom + launchHeight * (1f - q * q)); }       // the hit lifts both of them
-            else if (attacking && attack.EndsWith("_Loop")) { rise = -slamSpeed; p.y += rise * dt; }
-            else if (attacking && (attack.StartsWith("AirAtk") && attackTime < Chain(attack) + 0.105f || attack.EndsWith("_Start") || up >= launchTime && up < launchTime + 0.45f)) rise = 0f;        // held in the air
+            else if (attacking && ((attack == "Air_1" || attack == "Air_2" || attack == "Air_3" && attackTime < Moves[attack].x + Moves[attack].y) || up >= launchTime && up < launchTime + 0.45f)) rise = 0f;        // held in the air
             else { rise -= gravity * dt; p.y += rise * dt; }
             if (p.y <= floorY) { p.y = floorY; rise = 0f; grounded = true; }
         }
@@ -249,28 +256,29 @@ public class ForgeClipTester : MonoBehaviour
         if (landed)
         {
             airSpent = false;
-            if (attack.EndsWith("_Loop")) { attack = attack.Replace("_Loop", "_Land"); attackTime = 0f; fight = Fight.New; landed = false; }
-            else if (attacking && (attack.StartsWith("AirAtk") || attack == "Atk_Launcher")) { attack = ""; fight = Fight.None; attacking = false; }
+            if (attacking && (attack.StartsWith("Air_") || attack == "Launcher")) { attack = ""; fight = Fight.None; attacking = false; }
         }
         pose.Speed = 1f;
 
         if (attacking)
         {
             if (fight == Fight.New) Go(attack, 0f, turn);
-            else if (attack == "Atk_Launcher" && !grounded && now == attack && pose.ClipTime > 0.60f) pose.Play("Jump_Rise", 0f, 0.2f, false);       // carried up: no landing in the air
+            else if (attack == "Launcher" && !grounded && now.StartsWith(attack) && now != "Launcher_Rise" && pose.ClipTime > 0.60f) Go("Launcher_Rise");       // carried up: no landing in the air
+            else if (now == attack && pose.Done && pose.Has(now + "_Hang")) Go(now + "_Hang");       // he hangs there and waits for the next press
         }
         else if (fight == Fight.End && !dashKey && !jumped && grounded) Go(d != 0 ? "Run_Start" : "Idle", 0f, turn);
-        else if (dashKey) Go("Dash", 0f, turn);
-        else if (now == "Dash" && dash > 1e-5f) { }
+        else if (dashKey) Go(dashesBack ? "Dash_Back" : "Dash", 0f, turn);
+        else if ((now == "Dash" || now == "Dash_Back" || now == "Dash_Back_Mirror") && dash > 1e-5f) { }
         else if (jumped) Go("Jump_Takeoff", 0f, turn);
         else if (landed) { bool hero = top - p.y > 6f; top = float.NegativeInfinity; if (hero) velocity = 0f; Go(hero ? "Land_Hero" : d != 0 && speed > 2f ? "Land_ToRun" : "Land", 0f, turn); }
         else if (!grounded)
         {
             float fast = 0.33f * jumpSpeed; string air = rise > fast ? "Jump_Rise" : rise > -fast ? "Jump_Apex" : "Jump_Fall";
             if (turn) pose.Play(air, 0f, 0.24f, true);
-            else if (now.StartsWith("Jump_Takeoff") && !still && rise > fast) { }
+            else if ((now.StartsWith("Jump_Takeoff") && rise > fast || now == "Launcher_Rise") && !still) { }
             else if (now != air) Go(air);
         }
+        else if (now == "Dash_Back" || now == "Dash_Back_Mirror") Go(turn ? facing < 0 ? "Dash_Back_Turn" : "Dash_Back_Turn_Mirror" : d != 0 ? "Dash_Back_ToRun" : "Dash_Back_End", 0f, turn);
         else if (turn)
         {
             if (speed > 2f || now.StartsWith("Run")) Go(facing > 0 ? "Turn_LeftToRight" : "Turn_RightToLeft", 0f, true);
@@ -281,11 +289,11 @@ public class ForgeClipTester : MonoBehaviour
         {
             // each of these ends on a known frame of Run, so the legs never lose the beat
             if (now == "Land_Hero" && pose.ClipTime < 0.55f && !turn) Go("Land_Hero_ToRun");
-            else if (now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Turn")) { if (still) pose.Play("Run", pose.RunFrame() * F, 0.14f, false); }
+            else if (now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Dash_Back_T") || now.StartsWith("Turn")) { if (still) pose.Play("Run", pose.RunFrame() * F, 0.14f, false); }
             else if (now != "Run") Go("Run_Start");
-            if (pose.Clip == "Run") pose.Speed = Mathf.Clamp(speed / 4.2f, 0.5f, 1.5f);
+            if (pose.Clip == "Run") pose.Speed = Mathf.Clamp(speed / 4.2f, 0.5f, 1.8f);
         }
-        else if (now == "Run" || now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Turn"))
+        else if (now == "Run" || now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Dash_Back_T") || now.StartsWith("Turn"))
         {
             float f = pose.RunFrame();
             Go(f > 26f && f < 55f ? "Run_Stop" : "Run_Stop_Mirror");
@@ -295,7 +303,7 @@ public class ForgeClipTester : MonoBehaviour
         pose.Tick(dt, floorY);
     }
 
-    void Go(string clip, float time = 0f, bool turn = false) { pose.Play(turn ? clip : pose.Variant(clip), time, turn); }
+    void Go(string clip, float time = 0f, bool turn = false) { pose.Play(turn && clip != "Dash_Back" ? clip : pose.Variant(clip), time, turn); }
 
     public ForgePoseBlender Pose { get { return pose; } }
 }

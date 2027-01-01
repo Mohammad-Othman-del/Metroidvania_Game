@@ -63,7 +63,7 @@ public static class ForgeClipSetup
         Selection.activeGameObject = forge;
     }
 
-    static readonly string[] Loops = { "Run", "Idle", "Jump_Fall", "AirSlam_H_Loop", "AirSlam_LH_Loop", "AirSlam_LLH_Loop", "AirSlam_LLLH_Loop", "ShieldBrace_Loop", "ShieldBrace_Walk", "ShieldBrace_HoldUp", "GroundSlam_Air_Loop", "HeavyThrow_Hold", "HeavyThrow_Walk", "FurnaceCharge_Loop", "HeatShield_Loop", "HeatShield_Walk", "Push", "Downed_Loop" };
+    static readonly string[] Loops = { "Run", "Idle", "Jump_Fall", "Air_1_Hang", "Air_2_Hang", "ShieldBrace_Loop", "ShieldBrace_Walk", "ShieldBrace_Walk_Back", "ShieldBrace_HoldUp", "GroundSlam_Air_Loop", "HeavyThrow_Hold", "HeavyThrow_Walk", "FurnaceCharge_Loop", "HeatShield_Loop", "HeatShield_Walk", "Push", "Downed_Loop" };
 
     /// <summary>Makes sure every clip in the FBX is imported and the looping ones loop. Reimports only if something was missing.</summary>
     static void SetLoops(string fbx)

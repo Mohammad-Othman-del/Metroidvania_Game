@@ -12,6 +12,10 @@
         </ui:VisualElement>
         <ui:Label name="character-label" class="character-label" picking-mode="Ignore" />
 
+        <!-- Top right: scrap both players have collected. Top middle: the arena's wave. -->
+        <ui:Label name="scrap-label" class="scrap-label" picking-mode="Ignore" />
+        <ui:Label name="arena-label" class="arena-label" picking-mode="Ignore" />
+
         <!-- "Ability unlocked" message, shown for a few seconds. -->
         <ui:VisualElement name="toast" class="toast hidden" picking-mode="Ignore">
             <ui:Label name="toast-title" class="toast-title" picking-mode="Ignore" />

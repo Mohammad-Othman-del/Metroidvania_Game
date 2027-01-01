@@ -41,8 +41,12 @@ namespace Metroidvania.Combat
         /// </summary>
         public readonly bool Stuns;
 
+        /// <summary>Forge's Ground Slam: goes through and breaks a guard that can be broken (the Enforcer's shield).</summary>
+        public readonly bool BreaksGuard;
+
         public DamageInfo(int amount, Vector2 direction, float knockback, Team sourceTeam, GameObject source,
-            AttackDefinition attack = null, bool ranged = false, bool shock = false, bool stuns = false)
+            AttackDefinition attack = null, bool ranged = false, bool shock = false, bool stuns = false,
+            bool breaksGuard = false)
         {
             Amount = amount;
             Direction = direction;
@@ -53,6 +57,7 @@ namespace Metroidvania.Combat
             Ranged = ranged;
             Shock = shock;
             Stuns = stuns;
+            BreaksGuard = breaksGuard;
         }
 
         public override string ToString() =>

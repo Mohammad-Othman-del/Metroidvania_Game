@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7642393e7e8e4969881eb3b6ed2346a1, type: 3}
+  m_Name: SO_Enemy_FlameTurret
+  m_EditorClassIdentifier: 
+  maxHealth: 6
+  patrolSpeed: 0
+  chaseSpeed: 0
+  telegraphTime: 0.8
+  recoverTime: 1.8
+  attackDamage: 1
+  attackKnockback: 6
+  knockbackTaken: 0
+  flinches: 1
+  stunTime: 1
+  stunImmunity: 3
+  canBeLaunched: 0
+  flying: 0
+  scrap: 5
+  scrapPrefab: {fileID: 6393545269985018733, guid: f565ef3d5b5cb6143a6374e0774015a1, type: 3}

@@ -65,7 +65,7 @@ namespace Metroidvania.Abilities
         void OnImpact()
         {
             if (shockwave != null)
-                shockwave.Activate(shockwaveTime, damage, knockback);
+                shockwave.ActivateGuardBreak(shockwaveTime, damage, knockback); // also breaks an Enforcer's guard
 
             BreakTargets();
 

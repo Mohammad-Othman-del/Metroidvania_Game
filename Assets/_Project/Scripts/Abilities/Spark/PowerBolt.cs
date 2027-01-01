@@ -51,6 +51,8 @@ namespace Metroidvania.Abilities
 
         void Update()
         {
+            if (Time.deltaTime <= 0f)
+                return; // frozen by hit-stop: wait, don't count it as the end of the flight
             float step = Mathf.Min(speed * Time.deltaTime, rangeLeft);
             if (step <= 0f)
             {

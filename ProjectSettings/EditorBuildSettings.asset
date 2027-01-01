@@ -17,6 +17,12 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/Test/NetworkEnemyTest.unity
     guid: d716f20b2edc4e94790c8ad6875e372f
+  - enabled: 1
+    path: Assets/_Project/Scenes/Test/NetworkEnemyHall.unity
+    guid: a833ef555633a9841b5902c4ac58c444
+  - enabled: 1
+    path: Assets/_Project/Scenes/Test/NetworkCombatArena.unity
+    guid: 87f271efc2dadc340a892a372c05d1e4
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

@@ -5,7 +5,7 @@ namespace Metroidvania.Enemies
 {
     /// <summary>
     /// The warning before an enemy attacks (GDD: orange glow and a sound, at least 0.4 s). Put it next to any
-    /// <see cref="EnemyBase"/>: it is on exactly while the enemy is in its Telegraph state.
+    /// <see cref="EnemyBase"/>: it is on exactly while the enemy says an attack is coming (its Telegraph state).
     /// It needs no network code of its own: online, NetworkEnemy already gives every machine the host's state,
     /// so the partner's copy glows and sounds too.
     /// </summary>
@@ -45,7 +45,7 @@ namespace Metroidvania.Enemies
         }
 
         // After the enemy (host) or the network (client) has set this frame's state.
-        void LateUpdate() => Show(enemy.CurrentState == EnemyBase.State.Telegraph);
+        void LateUpdate() => Show(enemy.IsWarning);
 
         void OnDisable() => Show(false);
 

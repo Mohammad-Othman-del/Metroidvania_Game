@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Player;
+using Metroidvania.World;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -10,7 +11,7 @@ namespace Metroidvania.UI
     /// <summary>
     /// In-game HUD for the local player: health pips (top left, GDD section 6), a revive bar above
     /// every downed player, a "you're down" / "partner down" message, and the fade to black around
-    /// respawning. Follows whichever character this machine controls, offline and online.
+    /// respawning. Also the team's scrap (top right) and the arena's wave banner. Follows whichever character this machine controls, offline and online.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class PlayerHud : MonoBehaviour
@@ -34,6 +35,8 @@ namespace Metroidvania.UI
         Label characterLabel;
         Label centerTitle;
         Label centerDetail;
+        Label scrapLabel;
+        Label arenaLabel;
         readonly List<VisualElement> pips = new();
 
         Health health;
@@ -58,11 +61,16 @@ namespace Metroidvania.UI
             characterLabel = root.Q<Label>("character-label");
             centerTitle = root.Q<Label>("center-title");
             centerDetail = root.Q<Label>("center-detail");
+            scrapLabel = root.Q<Label>("scrap-label");
+            arenaLabel = root.Q<Label>("arena-label");
+            ScrapField.TotalChanged += OnScrapChanged;
+            OnScrapChanged(ScrapField.Total);
             Bind(null);
         }
 
         void OnDisable()
         {
+            ScrapField.TotalChanged -= OnScrapChanged;
             if (unlocks != null)
                 unlocks.Announced -= OnAbilityAnnounced;
             Bind(null);
@@ -92,6 +100,14 @@ namespace Metroidvania.UI
 
             UpdateMarkers();
             UpdateCenterMessage();
+            if (arenaLabel != null)
+                arenaLabel.text = CombatArena.Current != null ? CombatArena.Current.Banner : "";
+        }
+
+        void OnScrapChanged(int total)
+        {
+            if (scrapLabel != null)
+                scrapLabel.text = $"SCRAP  {total}";
         }
 
         /// <summary>The character this machine controls: its controller is the only enabled one.</summary>

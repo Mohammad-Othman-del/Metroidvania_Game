@@ -83,7 +83,7 @@ namespace Metroidvania.Network
             if (IsServer)
                 ServerApply(info, attacker, raiseFeedbackHere: false, step); // DamageSystem already raised it
             else
-                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, serial, info.Shock, info.Stuns);
+                RequestHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, serial, info.Shock, info.Stuns, info.BreaksGuard);
         }
 
         /// <summary>The attacker's current combo step (network id) and its counter, or -1 for hits that aren't combo attacks.</summary>
@@ -99,7 +99,7 @@ namespace Metroidvania.Network
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         void RequestHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker,
-            short step, byte serial, bool shock, bool stuns, RpcParams rpcParams = default)
+            short step, byte serial, bool shock, bool stuns, bool breaksGuard, RpcParams rpcParams = default)
         {
             ulong sender = rpcParams.Receive.SenderClientId;
 
@@ -149,7 +149,8 @@ namespace Metroidvania.Network
                 Mathf.Clamp(knockback, 0f, MaxKnockback),
                 team,
                 attackerObject.gameObject,
-                stuns: stuns && step == RangedHit && IsElectric(attackerObject)); // the enemy then decides if it is stunned
+                stuns: stuns && step == RangedHit && IsElectric(attackerObject), // the enemy then decides if it is stunned
+                breaksGuard: breaksGuard && step != RangedHit && IsSlamming(attackerObject));
             ServerApply(info, attacker, raiseFeedbackHere: true, -1);
         }
 
@@ -158,6 +159,12 @@ namespace Metroidvania.Network
             attacker.TryGetComponent(out AbilityController abilities)
             && ((attacker.TryGetComponent(out PowerSurgeAbility surge) && abilities.IsUnlocked(surge.Definition))
                 || (attacker.TryGetComponent(out CutThroughAbility cut) && abilities.IsUnlocked(cut.Definition)));
+
+        /// <summary>Only a character with Ground Slam unlocked, and slamming right now, can break a guard.</summary>
+        static bool IsSlamming(NetworkObject attacker) =>
+            attacker.TryGetComponent(out AbilityController abilities)
+            && attacker.TryGetComponent(out GroundSlamAbility slam) && abilities.IsUnlocked(slam.Definition)
+            && attacker.TryGetComponent(out PlayerController player) && player.ObservedState == Player.States.PlayerStateId.Slam;
 
         void ServerApply(DamageInfo info, NetworkObjectReference attacker, bool raiseFeedbackHere, short step)
         {

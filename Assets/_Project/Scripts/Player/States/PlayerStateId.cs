@@ -24,5 +24,6 @@ namespace Metroidvania.Player.States
         Cast,     // a timed move that plays out on its own (Spike Throw, Spark's Charged Fists)
         Surge,    // a held move: charge while the button is held, fire on release (Spark's Power Surge)
         HardLanding, // the first moment of a landing from high up: planted, no actions
+        Grabbed, // held by a Cargo Claw: carried along, no actions, until the partner frees him or it lets go
     }
 }

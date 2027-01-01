@@ -77,7 +77,7 @@ namespace Metroidvania.Enemies
                     break;
 
                 case State.Chase:
-                    if (target == null || target.IsDead || Distance(target) > loseRange)
+                    if (HasLost(target))
                     {
                         Enter(State.Patrol);
                         break;

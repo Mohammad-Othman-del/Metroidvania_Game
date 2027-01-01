@@ -1,4 +1,5 @@
 using Metroidvania.Enemies;
+using Metroidvania.Player;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -9,7 +10,7 @@ namespace Metroidvania.Network
     /// Runs any enemy's AI on the host only (GDD: enemy AI on the host, clients receive state). Works with every
     /// <see cref="EnemyBase"/>: walker, drone, turret...
     /// The host's NetworkTransform (if it moves) sends the position; this sends the state, the facing, where it aims,
-    /// its shots and whether it is shocked, so clients show the same wind-up glow, attack and death as the host.
+    /// its shots, whether it is shocked or dazed and the player it holds, so clients show the same wind-up glow, attack and death as the host.
     /// Health and hits go through NetworkHealth like every other damageable.
     /// </summary>
     [RequireComponent(typeof(EnemyBase))]
@@ -24,6 +25,10 @@ namespace Metroidvania.Network
         readonly NetworkVariable<float> aim = new(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         readonly NetworkVariable<bool> stunned = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        readonly NetworkVariable<bool> dazed = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        readonly NetworkVariable<ulong> held = new(Nobody, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        const ulong Nobody = ulong.MaxValue;
 
         EnemyBase enemy;
         NetworkTransform networkTransform; // null on enemies that never move (turrets)
@@ -59,6 +64,9 @@ namespace Metroidvania.Network
             state.OnValueChanged -= OnStateChanged;
             facing.OnValueChanged -= OnFacingChanged;
             enemy.ShowStunned(false);
+            enemy.ShowDazed(false);
+            if (!IsServer)
+                enemy.ShowHeld(null);
         }
 
         void Update()
@@ -70,14 +78,22 @@ namespace Metroidvania.Network
                 shownAim = Mathf.LerpAngle(shownAim, aim.Value, 1f - Mathf.Exp(-AimSmoothing * Time.deltaTime));
                 enemy.ShowAim(shownAim);
                 enemy.ShowStunned(stunned.Value);
+                enemy.ShowDazed(dazed.Value);
+                enemy.ShowHeld((EnemyBase.State)state.Value == EnemyBase.State.Grab ? HeldPlayer() : null);
                 return;
             }
             stunned.Value = enemy.IsStunned;
+            dazed.Value = enemy.IsDazed;
+            held.Value = enemy.Held != null && enemy.Held.TryGetComponent(out NetworkObject player) && player.IsSpawned ? player.NetworkObjectId : Nobody;
             state.Value = (byte)enemy.CurrentState; // only sent when it changes
             facing.Value = (sbyte)enemy.Facing;
             if (Mathf.Abs(Mathf.DeltaAngle(aim.Value, enemy.AimAngle)) >= AimStep)
                 aim.Value = enemy.AimAngle;
         }
+
+        PlayerController HeldPlayer() =>
+            NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(held.Value, out NetworkObject player) && player != null
+            && player.TryGetComponent(out PlayerController controller) ? controller : null;
 
         void OnServerStateChanged(EnemyBase.State previous, EnemyBase.State next)
         {

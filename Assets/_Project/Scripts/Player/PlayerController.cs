@@ -182,6 +182,49 @@ namespace Metroidvania.Player
         /// <summary>For remote copies: the owner's current state, as received over the network.</summary>
         public void ShowRemoteState(PlayerStateId state) => remoteState = state;
 
+        // ------------------------------------------------------------------ grabbed (Cargo Claw)
+
+        const float CarrySpeed = 25f; // fastest a claw can pull him along
+
+        Transform grabPoint;
+
+        /// <summary>A claw has him: his feet follow this point. Null when free (also when the claw is gone).</summary>
+        internal Transform GrabPoint => grabPoint;
+
+        /// <summary>A claw caught him. Only the machine that controls this character moves him.</summary>
+        public void EnterGrab(Transform point)
+        {
+            if (stateMachine == null || State == PlayerStateId.Dead || point == null)
+                return;
+            grabPoint = point;
+            hurtPending = false;
+            stateMachine.ChangeState(PlayerStateId.Grabbed);
+        }
+
+        /// <summary>The claw let go (freed by the partner, or it dropped him): he falls.</summary>
+        public void LeaveGrab()
+        {
+            if (stateMachine != null && State == PlayerStateId.Grabbed)
+                stateMachine.ChangeState(PlayerStateId.Fall);
+        }
+
+        internal void EndGrab()
+        {
+            grabPoint = null;
+            velocity = Vector2.zero;
+        }
+
+        /// <summary>Follows the claw through the motor, so it can't pull him into a wall or through the floor.</summary>
+        internal void GrabbedMovement(float dt)
+        {
+            if (grabPoint == null)
+                return;
+            isJumping = false;
+            motor.Unground();
+            motor.Move(Vector2.ClampMagnitude((Vector2)(grabPoint.position - transform.position) / dt, CarrySpeed), dt);
+            velocity = Vector2.zero;
+        }
+
         // ------------------------------------------------------------------ Furnace Charge
 
         float shoulderWindup;
@@ -685,6 +728,7 @@ namespace Metroidvania.Player
             stateMachine.Add(new CastState(this));
             stateMachine.Add(new SurgeState(this));
             stateMachine.Add(new HardLandingState(this));
+            stateMachine.Add(new GrabbedState(this));
             if (visual != null)
                 visualRestHeight = visual.localScale.y;
             stateMachine.StateChanged += (from, to) => StateChanged?.Invoke(from, to);
@@ -729,7 +773,7 @@ namespace Metroidvania.Player
             // A hard landing (Spark's hero landing) holds him in place for a moment: presses made now don't count.
             if (HardLandingHeld && motor.IsGrounded && State is PlayerStateId.Idle or PlayerStateId.Run)
                 stateMachine.ChangeState(PlayerStateId.HardLanding);
-            bool landingHard = State == PlayerStateId.HardLanding;
+            bool landingHard = State is PlayerStateId.HardLanding or PlayerStateId.Grabbed; // held by a claw: the same
             if (landingHard)
                 jumpBufferTimer = dodgeBufferTimer = attackBufferTimer = 0f;
 
@@ -768,7 +812,7 @@ namespace Metroidvania.Player
             else if (hurtPending)
             {
                 hurtPending = false;
-                if (State != PlayerStateId.Dead) // online, the hit and the death can arrive in either order
+                if (State is not (PlayerStateId.Dead or PlayerStateId.Grabbed)) // held: hurt, but not knocked away; online, the hit and the death can arrive in either order
                     stateMachine.ChangeState(PlayerStateId.Hurt);
             }
 

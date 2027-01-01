@@ -105,7 +105,8 @@ namespace Metroidvania.Enemies.Squads
                             {
                                 // Waits where the front is pushing the player: behind them, on the far side.
                                 order.HasGoal = true;
-                                order.GoalX = player.Position.x - frontSide * (tuning.trapperNear + tuning.trapperFar) * 0.5f;
+                                // As far as their dash carries them away from the front, within 2-3 m.
+                                order.GoalX = player.Position.x - frontSide * Mathf.Clamp(player.DashDistance, tuning.trapperNear, tuning.trapperFar);
                             }
                             break;
 

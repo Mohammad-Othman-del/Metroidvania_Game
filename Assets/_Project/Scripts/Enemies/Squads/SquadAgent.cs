@@ -110,6 +110,14 @@ namespace Metroidvania.Enemies.Squads
                 enemy.Alert(alertTo);
         }
 
+        /// <summary>The squad planned this turret's shot just now (its warning starts this frame, not at the next squad tick).</summary>
+        internal void RefreshAim(in SquadOrder fresh)
+        {
+            order.HasAim = fresh.HasAim;
+            order.Aim = fresh.Aim;
+            order.AimIsPrediction = fresh.AimIsPrediction;
+        }
+
         internal void ResetOrders()
         {
             order = SquadOrder.Alone;

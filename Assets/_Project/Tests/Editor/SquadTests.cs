@@ -634,5 +634,173 @@ namespace Metroidvania.Tests
             Think(brain, 0.125f, members, PlayerAt(Forge, 0f));
             Assert.IsTrue(brain.Orders[2].MayAttack);
         }
+
+        // ------------------------------------------------------------------ dash memory and prediction
+
+        /// <summary>A wall at <see cref="WallX"/> and (for dashes on the ground) the floor ending at <see cref="LedgeX"/>.</summary>
+        sealed class FakeLevel : ILandingProbe
+        {
+            public float WallX = float.MaxValue, LedgeX = float.MaxValue;
+
+            public float Clear(Vector2 feet, int direction, float max, bool onGround)
+            {
+                float clear = max;
+                if (direction > 0 && WallX < float.MaxValue)
+                    clear = Mathf.Min(clear, Mathf.Max(0f, WallX - 0.4f - feet.x));
+                if (onGround && direction > 0 && LedgeX < float.MaxValue)
+                    clear = Mathf.Min(clear, Mathf.Max(0f, LedgeX - feet.x));
+                return clear;
+            }
+
+            public bool FloorBelow(Vector2 point, float maxDrop, out float floorY)
+            {
+                floorY = 0f;
+                return point.y >= 0f;
+            }
+        }
+
+        [Test]
+        public void DashMemory_ClassifiesDashes()
+        {
+            // Attacker on the right (+1).
+            Assert.AreEqual(DashClass.Away, DashMemory.Classify(-1, 1, 0));
+            Assert.AreEqual(DashClass.Towards, DashMemory.Classify(1, 1, 0));
+            Assert.AreEqual(DashClass.Against, DashMemory.Classify(1, 0, -1), "Running left, dashes right, nobody near.");
+            Assert.AreEqual(DashClass.Away, DashMemory.Classify(-1, 1, 1), "Away from the attacker counts first.");
+            Assert.AreEqual(-1, DashMemory.DirectionOf(DashClass.Away, 1, 0, 1));
+            Assert.AreEqual(1, DashMemory.DirectionOf(DashClass.Towards, 1, 0, -1));
+            Assert.AreEqual(-1, DashMemory.DirectionOf(DashClass.Against, 0, 1, 1));
+        }
+
+        [Test]
+        public void DashMemory_AssumesAwayUntilItHasSeenEnough_ThenUsesTheMostCommon()
+        {
+            var memory = new DashMemory(tuning.dashMemory);
+            memory.Remember(Forge, DashClass.Towards);
+            memory.Remember(Forge, DashClass.Towards);
+            Assert.AreEqual(DashClass.Away, memory.Likely(Forge, tuning.dashesToTrust), "Two dashes are not enough to go on.");
+            memory.Remember(Forge, DashClass.Towards);
+            Assert.AreEqual(DashClass.Towards, memory.Likely(Forge, tuning.dashesToTrust));
+            Assert.AreEqual(DashClass.Away, memory.Likely(Spark, tuning.dashesToTrust), "Each player has their own memory.");
+        }
+
+        [Test]
+        public void DashMemory_RemembersOnlyTheLastSix()
+        {
+            var memory = new DashMemory(tuning.dashMemory);
+            for (int i = 0; i < 6; i++)
+                memory.Remember(Forge, DashClass.Against);
+            for (int i = 0; i < 4; i++)
+                memory.Remember(Forge, DashClass.Towards);
+            Assert.AreEqual(6, memory.Count(Forge));
+            Assert.AreEqual(4, memory.CountOf(Forge, DashClass.Towards));
+            Assert.AreEqual(DashClass.Towards, memory.Likely(Forge, tuning.dashesToTrust), "Old habits are forgotten.");
+        }
+
+        [TestCase(2.64f)] // Forge: 12 m/s for 0.22 s
+        [TestCase(4f)]    // Spark: 20 m/s for 0.2 s
+        [TestCase(7.2f)]  // Spark's Air Dash: 30 m/s for 0.24 s
+        public void Landing_OnOpenFloor_IsTheRealDashDistance(float distance)
+        {
+            Vector2 end = LandingPredictor.DashLanding(new Vector2(10f, 0f), -1, distance, true, new OpenFloor());
+            Assert.AreEqual(10f - distance, end.x, 1e-4f);
+            Assert.AreEqual(0f, end.y, 1e-4f);
+        }
+
+        [Test]
+        public void Landing_IsStoppedByWalls()
+        {
+            var level = new FakeLevel { WallX = 12.4f };
+            Vector2 end = LandingPredictor.DashLanding(new Vector2(10f, 0f), 1, 4f, true, level);
+            Assert.AreEqual(12f, end.x, 1e-4f, "Stops with its body against the wall.");
+            end = LandingPredictor.DashLanding(new Vector2(10f, 3f), 1, 7.2f, false, level);
+            Assert.AreEqual(12f, end.x, 1e-4f, "An air dash stops at the wall too.");
+        }
+
+        [Test]
+        public void Landing_OnTheGround_IsStoppedByLedges_InTheAirItIsNot()
+        {
+            var level = new FakeLevel { LedgeX = 11.5f };
+            Assert.AreEqual(11.5f, LandingPredictor.DashLanding(new Vector2(10f, 0f), 1, 4f, true, level).x, 1e-4f);
+            Assert.AreEqual(14f, LandingPredictor.DashLanding(new Vector2(10f, 0f), 1, 4f, false, level).x, 1e-4f);
+        }
+
+        [Test]
+        public void Touchdown_FindsWhereAFallingPlayerLands()
+        {
+            Assert.IsTrue(LandingPredictor.Touchdown(new Vector2(0f, 5f), new Vector2(2f, 0f), 40f, new OpenFloor(), out Vector2 point, out float time));
+            Assert.AreEqual(0.5f, time, 1e-3f); // 5 = 40 t^2 / 2
+            Assert.AreEqual(1f, point.x, 1e-3f);
+            Assert.AreEqual(0f, point.y, 1e-3f);
+        }
+
+        [Test]
+        public void Prediction_NeverTwiceInARowOnTheSamePlayer()
+        {
+            var chooser = new PredictionChooser();
+            bool last = false;
+            for (int i = 0; i < 20; i++)
+            {
+                bool now = chooser.Decide(Forge, 1f, 0f); // it would like to predict every time
+                Assert.IsFalse(last && now, $"shot {i}");
+                last = now;
+            }
+            Assert.IsTrue(chooser.Decide(Spark, 1f, 0f), "Another player has their own count.");
+            Assert.IsFalse(chooser.Decide(Spark, 0.65f, 0.1f), "Spark's last shot was a prediction, so this one isn't.");
+            Assert.IsFalse(chooser.Decide(Spark, 0.65f, 0.9f), "Roll above the chance: it leads instead.");
+        }
+
+        [Test]
+        public void Prediction_TurretShotsNeverPredictTwiceInARow_AndLeadOtherwise()
+        {
+            var brain = new SquadBrain(tuning, seed: 7);
+            var members = new List<SquadMemberView>
+            {
+                Member(10, SquadRole.Front, 1.2f), Member(11, SquadRole.Front, -3.5f), Member(60, SquadRole.Turret, 4f, y: 5f),
+            };
+            for (int i = 0; i < 6; i++)
+                brain.Memory.Remember(Forge, DashClass.Towards); // this player always dashes at the attacker
+            SquadPlayerView forge = PlayerAt(Forge, 0f);
+            forge.Velocity = new Vector2(3f, 0f);
+            bool lastPredicted = false;
+            int predictions = 0;
+            for (int shot = 0; shot < 40; shot++)
+            {
+                float t = shot * 10f;
+                members[0] = Member(10, SquadRole.Front, 1.2f);
+                SquadMemberView warning = members[0];
+                warning.Warning = true; // the front is about to hit: a dash is coming
+                members[0] = warning;
+                Think(brain, t, members, forge);
+                Assert.IsTrue(brain.Orders[2].HasAim, "Turrets in a squad always get an aim point.");
+                Assert.IsTrue(brain.RequestTurn(60, t + 1f, out _), $"shot {shot}");
+                SquadOrder turret = brain.Orders[2];
+                if (turret.AimIsPrediction)
+                {
+                    predictions++;
+                    Assert.IsFalse(lastPredicted, $"shot {shot}: two predictions in a row");
+                    Assert.AreEqual(2.64f, turret.Aim.x, 1e-3f, "Dashes towards the front on the right: lands 2.64 m right.");
+                    Assert.AreEqual(1f, turret.Aim.y, 1e-3f, "Aims at the middle of the body there.");
+                }
+                else
+                    Assert.Greater(turret.Aim.x, 0.5f, "Otherwise it aims ahead of the player's movement.");
+                lastPredicted = turret.AimIsPrediction;
+                brain.ReleaseTurn(60, t + 3f);
+            }
+            Assert.That(predictions, Is.InRange(8, 20), "Roughly 0.65 / 1.65 of the shots once 'never twice in a row' is applied.");
+        }
+
+        [Test]
+        public void DashesAreOnlyRemembered_IfAnEnemyWasThereToSeeThem()
+        {
+            var brain = new SquadBrain(tuning);
+            Think(brain, 0f, new List<SquadMemberView>(), PlayerAt(Forge, 0f));
+            brain.NoteDash(Forge, 1, 0);
+            Assert.AreEqual(0, brain.Memory.Count(Forge));
+            Think(brain, 1f, new List<SquadMemberView> { Member(10, SquadRole.Front, 3f) }, PlayerAt(Forge, 0f));
+            brain.NoteDash(Forge, -1, 0);
+            Assert.AreEqual(1, brain.Memory.Count(Forge));
+            Assert.AreEqual(1, brain.Memory.CountOf(Forge, DashClass.Away));
+        }
     }
 }

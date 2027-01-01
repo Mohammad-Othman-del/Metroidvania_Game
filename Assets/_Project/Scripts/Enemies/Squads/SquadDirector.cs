@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Metroidvania.Abilities;
 using Metroidvania.Combat;
 using Metroidvania.Player;
 using Metroidvania.Player.States;
@@ -40,6 +41,9 @@ namespace Metroidvania.Enemies.Squads
             public Health Health;
             public PlayerController Controller;
             public PlayerLife Life;
+            public AirDashAbility AirDash; // Spark only
+            public Vector2 DashStart;
+            public int DashMove;
             public readonly Vector2[] Positions = new Vector2[Samples];
             public readonly float[] Times = new float[Samples];
             public int Head, Count;
@@ -107,7 +111,7 @@ namespace Metroidvania.Enemies.Squads
                                  "Run Tools > Metroidvania > Combat > Set Up Squads to make it.");
                 tuning = ScriptableObject.CreateInstance<SquadTuning>();
             }
-            brain = new SquadBrain(tuning, System.Environment.TickCount);
+            brain = new SquadBrain(tuning, System.Environment.TickCount) { Probe = new PhysicsProbe() };
         }
 
         void OnDestroy()
@@ -221,9 +225,17 @@ namespace Metroidvania.Enemies.Squads
                 SinceDash = Time.time - track.LastDashEnd,
                 Gap = settings != null ? AttackTurns.GapFor(settings.dodgeDuration, settings.dodgeCooldown, tuning.gapMargin) : 0.7f,
                 DashDistance = dash,
-                AirDashDistance = dash,
+                AirDashDistance = AirDashDistance(track, dash),
                 Gravity = settings != null ? settings.Gravity * settings.fallGravityMultiplier : 40f,
             };
+        }
+
+        /// <summary>Spark's Air Dash once unlocked; otherwise the air dodge, which is as long as the dodge.</summary>
+        static float AirDashDistance(PlayerTrack track, float dodge)
+        {
+            AirDashAbility airDash = track.AirDash;
+            AbilityUnlocks unlocks = AbilityUnlocks.Instance;
+            return airDash != null && airDash.Definition != null && unlocks != null && unlocks.IsUnlocked(airDash.Definition) ? airDash.Distance : dodge;
         }
 
         bool IsReviving(PlayerTrack track)
@@ -249,6 +261,9 @@ namespace Metroidvania.Enemies.Squads
                 return true;
             bool given = brain.RequestTurn(agent.Id, Time.time, out AttackTurns.Refusal refusal);
             agent.LastRefusal = refusal;
+            int i = brain.IndexOfMember(agent.Id);
+            if (given && i >= 0)
+                agent.RefreshAim(brain.Orders[i]); // a turret's shot is planned now, at the start of its warning
             return given;
         }
 
@@ -272,7 +287,11 @@ namespace Metroidvania.Enemies.Squads
             {
                 if (health.Team != Team.Players || tracks.ContainsKey(health) || !health.TryGetComponent(out PlayerController controller))
                     continue;
-                tracks[health] = new PlayerTrack { Health = health, Controller = controller, Life = health.GetComponent<PlayerLife>() };
+                tracks[health] = new PlayerTrack
+                {
+                    Health = health, Controller = controller, Life = health.GetComponent<PlayerLife>(),
+                    AirDash = health.GetComponentInChildren<AirDashAbility>(true),
+                };
             }
 
             gone.Clear();
@@ -314,8 +333,18 @@ namespace Metroidvania.Enemies.Squads
             track.HealTime = state == PlayerStateId.Heal ? track.HealTime + Time.deltaTime : 0f;
             track.AttackTime = state == PlayerStateId.Attack ? track.AttackTime + Time.deltaTime : 0f;
             bool dashing = IsDashing(state);
-            if (track.WasDashing && !dashing)
+            if (dashing && !track.WasDashing)
+            {
+                track.DashStart = position;
+                track.DashMove = Mathf.Abs(track.Velocity.x) > 0.5f ? (track.Velocity.x > 0f ? 1 : -1) : 0; // mostly before the dash
+            }
+            else if (track.WasDashing && !dashing)
+            {
                 track.LastDashEnd = now;
+                float moved = position.x - track.DashStart.x;
+                int direction = Mathf.Abs(moved) > 0.3f ? (moved > 0f ? 1 : -1) : track.Controller.Facing;
+                brain.NoteDash(track.Health.GetInstanceID(), direction, track.DashMove);
+            }
             track.WasDashing = dashing;
         }
     }

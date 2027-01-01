@@ -37,10 +37,19 @@ namespace Metroidvania.Enemies.Squads
         readonly SquadLogEntry[] log = new SquadLogEntry[LogSize];
         int logCount, logNext;
 
+        readonly Dictionary<int, AimPlan> aimPlans = new(); // turret id -> its aim for the shot it has a turn for
+        readonly Dictionary<int, Vector2> landings = new();  // player id -> where their likely dash would end (debug view)
+
         struct Alert
         {
             public float At;
             public int Player;
+        }
+
+        struct AimPlan
+        {
+            public bool Predict;
+            public Vector2 Point; // the middle of the body there
         }
 
         public SquadBrain(SquadTuning tuning, int seed = 12345)
@@ -50,12 +59,19 @@ namespace Metroidvania.Enemies.Squads
             Forming = new SquadForming(tuning);
             Turns = new AttackTurns(tuning);
             Positions = new SquadPositions(tuning);
+            Memory = new DashMemory(tuning.dashMemory);
+            Chooser = new PredictionChooser();
             byId = (a, b) => members[a].Id.CompareTo(members[b].Id);
         }
 
         public SquadForming Forming { get; }
         public AttackTurns Turns { get; }
         public SquadPositions Positions { get; }
+        public DashMemory Memory { get; }
+        public PredictionChooser Chooser { get; }
+
+        /// <summary>Walls and floor ends for the predictions. The game gives it physics; tests an open floor or a fake.</summary>
+        public ILandingProbe Probe { get; set; } = new OpenFloor();
         public SquadTuning Tuning => tuning;
         public float Now { get; private set; }
 
@@ -99,6 +115,11 @@ namespace Metroidvania.Enemies.Squads
             }
 
             PassOnAlerts(now);
+
+            landings.Clear();
+            for (int p = 0; p < players.Count; p++)
+                if (!players[p].Down)
+                    landings[players[p].Id] = PredictedLanding(p);
 
             knows.Clear();
             Positions.BeginTick();
@@ -248,6 +269,125 @@ namespace Metroidvania.Enemies.Squads
             }
 
             Positions.Plan(now, squadId, members, squad, players, orders, Turns);
+            PlanAims();
+        }
+
+        // ------------------------------------------------------------------ aims and predictions
+
+        /// <summary>
+        /// Turrets aim where the player will be: ahead of their movement, or (for a shot it has a turn for) at the predicted end of
+        /// their dash, decided when the warning started.
+        /// </summary>
+        void PlanAims()
+        {
+            foreach (int m in squad)
+            {
+                if (members[m].Role != SquadRole.Turret)
+                    continue;
+                SquadOrder order = orders[m];
+                int p = IndexOfPlayer(order.Target);
+                if (p < 0)
+                    continue;
+                if (aimPlans.TryGetValue(members[m].Id, out AimPlan plan) && Turns.Holds(members[m].Id))
+                {
+                    order.Aim = plan.Predict ? plan.Point : LeadPoint(members[m], players[p]);
+                    order.AimIsPrediction = plan.Predict;
+                }
+                else
+                {
+                    aimPlans.Remove(members[m].Id);
+                    order.Aim = LeadPoint(members[m], players[p]);
+                    order.AimIsPrediction = false;
+                }
+                order.HasAim = true;
+                orders[m] = order;
+            }
+        }
+
+        /// <summary>The middle of the player's body where they will be when a shot from this member arrives.</summary>
+        Vector2 LeadPoint(in SquadMemberView m, in SquadPlayerView player)
+        {
+            float flight = Vector2.Distance(m.Position, player.Position) / tuning.shotSpeed;
+            float lead = Mathf.Min(tuning.maxLeadTime, flight + 0.25f); // the aim locks a moment before the shot
+            return LandingPredictor.Lead(player.Position, player.Velocity, lead, Probe) + Vector2.up;
+        }
+
+        /// <summary>Where this player's most likely dash would end (feet), stopped by walls and ledges.</summary>
+        public Vector2 PredictedLanding(int p)
+        {
+            SquadPlayerView player = players[p];
+            int side = AttackerSide(p);
+            int move = Mathf.Abs(player.Velocity.x) > 0.5f ? (player.Velocity.x > 0f ? 1 : -1) : 0;
+            DashClass likely = Memory.Likely(player.Id, tuning.dashesToTrust);
+            int direction = DashMemory.DirectionOf(likely, side, move, player.Facing);
+            float distance = player.Grounded ? player.DashDistance : player.AirDashDistance;
+            return LandingPredictor.DashLanding(player.Position, direction, distance, player.Grounded, Probe);
+        }
+
+        /// <summary>For the debug view: where this player's likely dash would end, if known.</summary>
+        public bool TryGetLanding(int playerId, out Vector2 feet) => landings.TryGetValue(playerId, out feet);
+
+        /// <summary>
+        /// The side of the player the attack comes from: the enemy warning or attacking them, else the nearest enemy that has
+        /// noticed anybody (within 15 m). 0 = nobody around.
+        /// </summary>
+        int AttackerSide(int p)
+        {
+            SquadPlayerView player = players[p];
+            int best = -1;
+            float bestDistance = 15f;
+            for (int i = 0; i < members.Count; i++)
+            {
+                SquadMemberView m = members[i];
+                if (!m.Alive || !m.Alerted)
+                    continue;
+                float d = Vector2.Distance(m.Position, player.Position);
+                bool attacking = (m.Warning || m.Attacking) && i < orders.Count && (orders[i].Target == player.Id || m.Sensed == player.Id);
+                if (attacking)
+                    d -= 100f; // the one actually attacking counts first
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = i;
+                }
+            }
+            if (best < 0)
+                return 0;
+            float dx = members[best].Position.x - player.Position.x;
+            return Mathf.Abs(dx) < 0.1f ? 0 : dx > 0f ? 1 : -1;
+        }
+
+        /// <summary>
+        /// A player finished a dash (seen from their movement and animation). Remembered if an enemy was close enough to see it.
+        /// </summary>
+        public void NoteDash(int playerId, int direction, int moveDirection)
+        {
+            int p = IndexOfPlayer(playerId);
+            if (p < 0)
+                return;
+            int side = AttackerSide(p);
+            if (side == 0)
+                return; // nobody saw it
+            Memory.Remember(playerId, DashMemory.Classify(direction, side, moveDirection));
+        }
+
+        /// <summary>A turret was given a turn: this shot aims at the predicted landing point or ahead of the player.</summary>
+        void PlanShot(int i, int p)
+        {
+            SquadMemberView m = members[i];
+            SquadPlayerView player = players[p];
+            bool threatened = false; // another attack is on its way to them, so a dash is coming
+            for (int j = 0; j < members.Count; j++)
+                if (j != i && members[j].Alive && orders[j].Target == player.Id && (members[j].Warning || members[j].Attacking || Turns.Holds(members[j].Id)))
+                    threatened = true;
+            bool predict = Chooser.Decide(player.Id, threatened ? tuning.predictionChance : 0f, (float)random.NextDouble());
+            var plan = new AimPlan { Predict = predict, Point = predict ? PredictedLanding(p) + Vector2.up : LeadPoint(m, player) };
+            aimPlans[m.Id] = plan;
+            SquadOrder order = orders[i];
+            order.HasAim = true;
+            order.Aim = plan.Point;
+            order.AimIsPrediction = predict;
+            orders[i] = order;
         }
 
         static long Key(int squadId, int playerId) => ((long)squadId << 32) | (uint)playerId;
@@ -289,12 +429,15 @@ namespace Metroidvania.Enemies.Squads
                 return false;
             Log(SquadLogEntry.Type.TurnGiven, order.Squad, enemyId, player.Id, 0);
             Positions.NoteAttack(enemyId, now);
+            if (m.Role == SquadRole.Turret)
+                PlanShot(i, p);
             return true;
         }
 
         /// <summary>The enemy recovered, was staggered, stunned, dazed, launched or died: its turn goes back.</summary>
         public void ReleaseTurn(int enemyId, float now)
         {
+            aimPlans.Remove(enemyId);
             if (!Turns.TryGet(enemyId, out AttackTurns.Turn turn) || !Turns.Release(enemyId, now))
                 return;
             int i = IndexOfMember(enemyId);
@@ -323,6 +466,8 @@ namespace Metroidvania.Enemies.Squads
         {
             Turns.Clear();
             alerts.Clear();
+            aimPlans.Clear();
+            landings.Clear();
             knows.Clear();
             lastTarget.Clear();
             orders.Clear();

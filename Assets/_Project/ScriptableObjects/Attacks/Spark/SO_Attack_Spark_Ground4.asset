@@ -12,25 +12,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb10d089ecdcc1f19d033384f86d432, type: 3}
   m_Name: SO_Attack_Spark_Ground4
   m_EditorClassIdentifier: 
-  startup: 0.42
-  active: 0.22
-  recovery: 0.8
+  startup: 0.5
+  active: 0.2
+  recovery: 0.85
   damage: 3
   knockback: 11
-  hitboxCenter: {x: 0.725, y: 1.375}
-  hitboxSize: {x: 0.95000005, y: 2.35}
+  hitboxCenter: {x: 1.27, y: 1.5}
+  hitboxSize: {x: 2.25, y: 3}
   groundMoveMultiplier: 0
   airMoveMultiplier: 0
   dodgeCancelsRecovery: 1
   jumpCancelsRecovery: 1
   dodgeCancelsAnytime: 1
   jumpCancelsOutsideSwing: 1
-  nextAttackAfter: 0.4
+  nextAttackAfter: 0.42
   kind: 0
-  forwardStep: 0.6
+  forwardStep: 0.8
   knockbackUp: 0
   hitStop: -1
   cameraShake: 0.42
   swingClip: {fileID: 0}
   hitClip: {fileID: 0}
-  animationClip: Atk_LLLH
+  animationClip: Attack_4

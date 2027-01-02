@@ -63,6 +63,9 @@ namespace Metroidvania.Enemies
 
         protected override bool HuntsInWave => false; // it can't leave its rail
 
+        /// <summary>For the 3D model, which draws the rail.</summary>
+        public float RailLength => railLength;
+
         void Reset() => floorLayers = LayerMask.GetMask("Default", "Ground", "OneWayPlatform");
 
         protected override void Awake()

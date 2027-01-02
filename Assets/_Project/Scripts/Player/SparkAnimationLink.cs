@@ -189,8 +189,8 @@ namespace Metroidvania.Player
         {
             switch (to)
             {
-                case PlayerStateId.Dodge when grounded:
-                    if (controller.IsDodgingBack)
+                case PlayerStateId.Dodge: // in the air the model plays Dash_Air by itself
+                    if (grounded && controller.IsDodgingBack)
                         model.DashBack(facing);
                     else
                         model.Dash();

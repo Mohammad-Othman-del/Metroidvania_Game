@@ -116,7 +116,12 @@ namespace Metroidvania.Network
 
         /// <summary>Clients: the host's enemy fired. Only a picture of the shot: the host's own one deals the damage.</summary>
         [Rpc(SendTo.NotServer)]
-        void ShowShotRpc(Vector2 from, float angle) => enemy.ShowShot(from, angle);
+        void ShowShotRpc(Vector2 from, float angle)
+        {
+            enemy.ShowShot(from, angle);
+            if (TryGetComponent(out EnemyModelLink model))
+                model.ShowShot(); // recoil and muzzle flash
+        }
 
         void OnServerSignalled() => SignalRpc();
 

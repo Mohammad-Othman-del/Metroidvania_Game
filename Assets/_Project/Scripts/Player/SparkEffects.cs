@@ -355,7 +355,7 @@ namespace Metroidvania.Player
                 T("CutThrough_Slash", "Spike_Tip", 0.23f, 0.40f),
 
                 // Other abilities
-                T("AirDash", "Chest", 0.12f, 0.36f),
+                T("AirDash", "Chest", 0.12f, 0.36f), T("Dash_Air", "Chest", 0.03f, 0.17f),
                 T("SpikeThrow_Air", "Spike_Tip", 0.12f, 0.36f),
                 T("SpikeCatch", "Spike_Tip", 0.28f, 0.45f), T("SpikeCatch_Air", "Spike_Tip", 0.28f, 0.45f),
                 S("ChargedFists", "Spike_Tip", 0.45f, 0.65f, 0.05f), S("ChargedFists", "Cutter_Tip", 0.45f, 0.65f, 0.05f),

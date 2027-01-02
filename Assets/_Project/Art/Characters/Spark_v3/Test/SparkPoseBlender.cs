@@ -89,7 +89,9 @@ public sealed class SparkPoseBlender
         { "Dash_ToRun_Mirror", new Vector2(53f, 1f) }, { "Land_Hero_ToRun", new Vector2(49f, 1f) }, { "Turn_Hop_ToRun", new Vector2(27f, 1.6122f) },
         { "Turn_Hop_ToRun_Mirror", new Vector2(0f, 1.6122f) }, { "Turn_Hop_Continue", new Vector2(49.1633f, 1.6122f) }, { "Turn_Hop_Continue_Mirror", new Vector2(22.1633f, 1.6122f) },
         { "Dash_Back_ToRun", new Vector2(30.0367f, 1.6122f) }, { "Dash_Back_ToRun_Mirror", new Vector2(3.0367f, 1.6122f) }, { "Dash_Back_Turn", new Vector2(27f, 1.6122f) },
-        { "Dash_Back_Turn_Mirror", new Vector2(0f, 1.6122f) }, { "Turn_Quick", new Vector2(33.5837f, 1.6122f) }
+        { "Dash_Back_Turn_Mirror", new Vector2(0f, 1.6122f) }, { "Turn_Quick", new Vector2(33.5837f, 1.6122f) },
+        { "Turn_Slide_ToRun", new Vector2(27f, 1.6122f) }, { "Turn_Slide_ToRun_Mirror", new Vector2(0f, 1.6122f) }, { "Turn_Slide_Continue", new Vector2(1f, 1.6122f) },
+        { "Turn_Slide_Continue_Mirror", new Vector2(28f, 1.6122f) }
     };
     /// <summary>Frame of Run that fits his legs now. The left foot lands at 0, the right one at 27. -1 = he is not running.</summary>
     public float RunFrame()
@@ -110,11 +112,11 @@ public sealed class SparkPoseBlender
     public string Variant(string clip, bool turned = false)
     {
         string v = clip, mirror = Clip != null && Clip.EndsWith("_Mirror") ? "_Mirror" : "";
-        bool strides = RunFrame() >= 0f, comesRound = turned && (Hops || strides && !TurnsUntil(0.22f) || Clip == "Idle" || Dashes(Clip)) || !turned && TurnsUntil(0.10f);          // his body still faces the old way
+        bool strides = RunFrame() >= 0f, comesRound = turned && (Hops || strides && !TurnsUntil(0.22f) || Clip == "Idle" || Dashes(Clip)) || !turned && TurnsUntil(Halfway);          // his body still faces the old way
         if (clip == "Jump_Takeoff") v = EmptyHand <= 0.5f && Drags && !comesRound ? clip + "_Run" : clip;
         else if (clip == "Attack_1" || clip == "Launcher")
         {
-            if (comesRound) v = (strides || Dashes(Clip)) && !TurnsUntil(0.10f) ? Closest(clip + "_Turn", clip + "_Turn_Mirror", true) : clip + "_Turn" + mirror;
+            if (comesRound) v = (strides || Dashes(Clip)) && !TurnsUntil(Halfway) ? Closest(clip + "_Turn", clip + "_Turn_Mirror", true) : clip + "_Turn" + mirror;
             else if (Clip == "Dash" || Clip == "Dash_ToRun" && ClipTime < 0.06f) v = clip + "_Dash";
             else if (turned && Clip == "Turn_Quick" && ClipTime < 0.12f) v = clip;
             else if (strides || Clip == "Dash_Mirror" || (Clip.StartsWith("Run_Stop") || Clip.StartsWith("Dash_End")) && ClipTime < 0.18f) v = Closest(clip + "_Run", clip + "_Run_Mirror");
@@ -123,15 +125,18 @@ public sealed class SparkPoseBlender
         }
         else if (clip == "Attack_2" || clip == "Attack_3" || clip == "Attack_4") v = Follows("Attack_" + (clip[7] - '1')) && !(turned && clip == "Attack_4") ? clip : clip + "_Late";
         else if (clip == "Dash") v = Closest("Dash", "Dash_Mirror");
-        else if (clip == "Turn_Hop") v = Closest("Turn_Hop", "Turn_Hop_Mirror");
-        else if (clip == "Dash_Back") v = Hops || TurnsUntil(0.10f) ? clip + mirror : Closest("Dash_Back", "Dash_Back_Mirror");
+        else if (clip == "Turn_Hop" || clip == "Turn_Slide") v = Closest(clip, clip + "_Mirror");
+        else if (clip == "Dash_Back") v = Hops || TurnsUntil(Halfway) ? clip + mirror : Closest("Dash_Back", "Dash_Back_Mirror");
         return clips.ContainsKey(v) ? v : clip;
     }
     static bool Dashes(string clip) { return clip == "Dash" || clip == "Dash_Mirror"; }
-    /// <summary>In the small hop backwards.</summary>
-    bool Hops { get { return Clip == "Turn_Hop" || Clip == "Turn_Hop_Mirror"; } }
-    /// <summary>He has landed and is coming round, up to this second.</summary>
-    bool TurnsUntil(float second) { return Clip != null && ClipTime < second && (Clip.StartsWith("Turn_Hop_ToRun") || Clip.StartsWith("Turn_Hop_End") || Clip.StartsWith("Dash_Back_Turn") || Clip == "Turn_Quick"); }
+    /// <summary>He stops to change direction: the slide, or the older hop.</summary>
+    bool Hops { get { return Clip == "Turn_Hop" || Clip == "Turn_Hop_Mirror" || Slides(Clip); } }
+    static bool Slides(string clip) { return clip == "Turn_Slide" || clip == "Turn_Slide_Mirror"; }
+    /// <summary>Up to this second of a turn an attack or a dash still starts from his back.</summary>
+    float Halfway { get { return Clip != null && Clip.StartsWith("Turn_Slide") ? 0.15f : 0.10f; } }
+    /// <summary>He has stopped and is coming round, up to this second.</summary>
+    bool TurnsUntil(float second) { return Clip != null && ClipTime < second && (Clip.StartsWith("Turn_Hop_ToRun") || Clip.StartsWith("Turn_Hop_End") || Clip.StartsWith("Turn_Slide_ToRun") || Clip.StartsWith("Turn_Slide_End") || Clip.StartsWith("Dash_Back_Turn") || Clip == "Turn_Quick"); }
 
     /// <summary>Which of two clips starts with the feet closest to where they are now.</summary>
     string Closest(string a, string b, bool turned = false)
@@ -185,10 +190,10 @@ public sealed class SparkPoseBlender
         if (clip == "Run_Start") return time < V / A ? 0.5f * A * time * time : V * (time - 0.5f * V / A);
         if (clip.StartsWith("Run_Stop")) { float s = Mathf.Min(time, V / A); return V * s - 0.5f * A * s * s; }
         if (clip == "Run" || clip == "Land_ToRun" || clip.StartsWith("Dash_ToRun")) return V * time;
-        if (clip.StartsWith("Turn_Hop_End")) return 0f;
+        if (clip.StartsWith("Turn_Hop_End") || clip.StartsWith("Turn_Slide_End") || Slides(clip)) return 0f;
         if (clip == "Turn_Hop" || clip == "Turn_Hop_Mirror") return Reversing(time);
-        if (clip.StartsWith("Turn_Hop") || clip.StartsWith("Dash_Back_Turn")) return Full * time;
-        if (clip == "Turn_Quick") return time < Full / Gas ? 0.5f * Gas * time * time : Full * (time - 0.5f * Full / Gas);
+        if (clip.StartsWith("Turn_Hop") || clip.StartsWith("Turn_Slide_Continue") || clip.StartsWith("Dash_Back_Turn")) return Full * time;
+        if (clip == "Turn_Quick" || clip.StartsWith("Turn_Slide_ToRun")) return time < Full / Gas ? 0.5f * Gas * time * time : Full * (time - 0.5f * Full / Gas);
         if (clip.StartsWith("Dash_Back_ToRun")) return -Reversing(time);
         if (clip.StartsWith("Dash_Back_End")) { float s = Mathf.Min(time, Full / Stop); return -(Full * s - 0.5f * Stop * s * s); }
         return -DashBackSpeed * time;
@@ -208,6 +213,7 @@ public sealed class SparkPoseBlender
     public float BlendInto(string clip)
     {
         if (clip.StartsWith("Idle")) return 0.22f;
+        if (clip.StartsWith("Turn_Slide")) return Slides(clip) ? 0.09f : 0.07f;
         if (clip.StartsWith("Turn_Hop") || clip.StartsWith("Dash_Back")) return clip == "Turn_Hop" || clip == "Turn_Hop_Mirror" ? 0.09f : clip == "Dash_Back" || clip == "Dash_Back_Mirror" ? 0.08f : 0.07f;
         if (clip.Contains("_Turn")) return 0.12f;
         if (clip.EndsWith("_Hang")) return 0.14f;
@@ -217,6 +223,7 @@ public sealed class SparkPoseBlender
             case "Turn_Quick": return 0.12f;
             case "Launcher_Rise": return 0.12f;
             case "AirDash": return 0.05f;
+            case "Dash_Air": case "Dash_Air_End": return 0.07f;
             case "WallJump": return 0.06f;
             case "Dash": case "Dash_Mirror": case "Jump_Takeoff": case "Jump_Takeoff_Run": return 0.07f;
             case "Hit_Light": case "Hit_Heavy": case "Hit_Light_Back": case "Hit_Heavy_Back": case "Knockdown": return 0.08f;
@@ -282,9 +289,10 @@ public sealed class SparkPoseBlender
         }
         // He does not spin round in an instant. Clips that hold the turn themselves need no help; anything else that turns him, or stops him halfway round, gets the time for it.
         bool round = clip.StartsWith("Turn") || clip.Contains("_Turn") || clip.StartsWith("Dash_Back");
-        if (!round && turn) blend = Mathf.Max(blend, 0.28f);
+        if (!round && turn) blend = Mathf.Max(blend, clip == "Dash_Air" ? 0.18f : 0.28f);
         else if (!round && TurnsUntil(0.22f) && clip != "Run") blend = Mathf.Max(blend, 0.24f);
         else if (Dashes(Clip) && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.20f);
+        else if (Clip == "Dash_Air" && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.16f);
         else if (Dashes(clip) && Plants(Clip)) blend = Mathf.Max(blend, 0.13f);
         else if (!round && (Hops || Clip == "Dash_Back" || Clip == "Dash_Back_Mirror") && !clip.StartsWith("Run")) blend = Mathf.Max(blend, 0.18f);
         int count = bones.Length; float T = Mathf.Max(0.001f, blend), TL = Mathf.Max(T, Dashes(clip) ? 0.13f : Limbs), g = Frame / Mathf.Max(lastDt, 1e-4f);
@@ -346,7 +354,7 @@ public sealed class SparkPoseBlender
                 else if (stood && down && far < 0.45f) { l.drift = l.off.z; l.off.y = l.off.z = 0f; l.offSpeed = Vector3.zero; }
                 else if (far > 0.04f) l.hop = Mathf.Min(0.08f, 0.012f + far * 0.3f);
             }
-            else if ((clip == "Turn_Hop" || clip == "Turn_Hop_Mirror") && onGround && later[j, 1] < 0.006f)       // the foot he throws himself back from comes down where it is
+            else if ((clip == "Turn_Hop" || clip == "Turn_Hop_Mirror" || Slides(clip)) && onGround && later[j, 1] < 0.006f)       // the foot he throws himself back from comes down where it is
             {
                 l.follow = true; l.drift = Mathf.Clamp(l.off.z, -0.35f, 0.3f); l.off.z -= l.drift; l.offSpeed = Vector3.zero;
             }
@@ -372,7 +380,7 @@ public sealed class SparkPoseBlender
         size = model.lossyScale.y; float moved = Vector3.Dot(model.position - lastPosition, model.forward) / size; lastPosition = model.position;
         if (Mathf.Abs(moved) > 1f) moved = 0f;                      // teleported
         floor = (floorY - model.position.y) / size; bool onGround = Mathf.Abs(floor) < 0.01f;
-        float expected = Clip == "PowerSurge_Fire3" ? moved : Moved(Clip, ClipTime + dt * Speed) - Moved(Clip, ClipTime);        // the third shot throws him back: there his feet plough over the floor with him
+        float expected = Clip == "PowerSurge_Fire3" || Slides(Clip) ? moved : Moved(Clip, ClipTime + dt * Speed) - Moved(Clip, ClipTime);        // the third shot throws him back, and he slides to change direction: there his feet plough over the floor with him
         ClipTime += dt * Speed; blendTime += dt; lastDt = dt;
         if (fresh)          // he was running: his weight carries on for a moment over the planted feet
         {
@@ -545,6 +553,8 @@ public sealed class SparkPoseBlender
         if (clip == "Run_Stop_Mirror") { at = time + 24f * Frame; return Mathf.Clamp01(1f - 1.6f * t); }
         if (Leads.TryGetValue(clip, out a)) { at = (a.x + a.y * time / Frame) * Frame; return clip.StartsWith("Turn") ? 1f : t; }
         if (clip == "Turn_Hop" || clip == "Turn_Hop_Mirror") { at = (clip == "Turn_Hop" ? 2f : 29f) * Frame; return 1f; }
+        if (Slides(clip)) { at = (clip == "Turn_Slide" ? 2f : 29f) * Frame; return 1f; }
+        if (clip.StartsWith("Turn_Slide_End")) { at = (clip == "Turn_Slide_End" ? 27f : 0f) * Frame; return 1f - t; }
         if (clip.StartsWith("Turn_Hop_End")) { at = (clip == "Turn_Hop_End" ? 27f : 0f) * Frame; return 1f - t; }
         if (clip.StartsWith("Dash_Back")) { at = 2f * Frame; return clip.StartsWith("Dash_Back_End") ? 0f : 1f - t; }
         return clip == "Run" ? 1f : 0f;

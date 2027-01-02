@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Only for trying Forge's clips on a flat floor. It is not the player controller and touches none of your scripts.
-/// A / D or arrows run, Space jumps, Left Shift dashes, J attacks, W + J (or U) is the launcher, Tab switches slow motion.
+/// A / D or arrows run, Space jumps, Left Shift dashes (in the air too, once per jump), J attacks, W + J (or U) is the launcher, Tab switches slow motion.
 /// Press Left Shift and the other direction while he runs: the backward dash. Keep holding, let go, or press forward again to see its three endings.
 /// J three times is the ground combo. U, then J three times, or jump and J: the air combo. Wait after the first or second air hit and he hangs there.
 /// H stops time for 0.09 s, like a hit.
@@ -37,7 +37,7 @@ public class ForgeClipTester : MonoBehaviour
     const float F = 1f / 60f;
     ForgePoseBlender pose;
     float velocity, rise, dash, pause, turning = 9f;
-    bool dashesBack;
+    bool dashesBack, airDashed;
     int facing = 1;
     bool grounded = true;
 
@@ -71,7 +71,7 @@ public class ForgeClipTester : MonoBehaviour
         for (int i = 0; i < keys.Length; i++) if (Input.GetKeyDown(keys[i])) ability = i + 1;
 #endif
         if (slow) Time.timeScale = Time.timeScale < 1f ? 1f : 0.2f;
-        if (dashKey && !grounded) dashKey = false;
+        if (dashKey && !grounded && airDashed) dashKey = false;
         if (pause > 0f) { pause -= Time.unscaledDeltaTime; return; }
         if (!Ability(Time.deltaTime, ability, hold, jump || dashKey, d)) Step(Time.deltaTime, d, jump, dashKey, key);
         if (followCamera != null) { Vector3 c = followCamera.position; c.x = Mathf.Lerp(c.x, transform.position.x, 1f - Mathf.Exp(-6f * Time.deltaTime)); followCamera.position = c; }
@@ -217,7 +217,7 @@ public class ForgeClipTester : MonoBehaviour
         if (pose.Clip == "Land_Hero" && pose.ClipTime < 0.40f) { d = 0; jump = dashKey = false; key = ""; }          // the first moment belongs to the landing
         Fight fight = Attack(dt, key); int pressed = d; bool attacks = fight == Fight.On;
         if (jump && attacks && Moves.ContainsKey(attack) && attackTime >= Moves[attack].x && attackTime < Moves[attack].x + Moves[attack].y) jump = false;      // no jump out of the swing itself
-        if (fight == Fight.On && (dashKey || jump) && grounded) { attack = ""; fight = Fight.None; }
+        if (fight == Fight.On && (dashKey || jump && grounded)) { attack = ""; fight = Fight.None; }
         bool attacking = fight == Fight.New || fight == Fight.On, planted = attacking && grounded && !attack.StartsWith("Air");
         int look = fight == Fight.New && pressed != 0 ? pressed : facing;       // he may turn between attacks, never during one
         if (attacking) d = 0;
@@ -226,7 +226,8 @@ public class ForgeClipTester : MonoBehaviour
         if (dashKey && dash <= 0f)
         {
             // against the way he runs, or in the first 0.15 s of the slide when he turns round: backwards, and he keeps facing the way he ran
-            dashesBack = d * velocity < -2f && turning <= 0.15f + dt; dash = dashTime; if (d != 0) dashFacing = dashesBack ? -d : d;
+            if (!grounded) airDashed = true;
+            dashesBack = grounded && d * velocity < -2f && turning <= 0.15f + dt; dash = dashTime; if (d != 0) dashFacing = dashesBack ? -d : d;
         }
         else dashKey = false;
         bool dashing = dash > 0f;
@@ -255,7 +256,7 @@ public class ForgeClipTester : MonoBehaviour
         bool landed = grounded && !wasGrounded, still = pose.Done;
         if (landed)
         {
-            airSpent = false;
+            airSpent = airDashed = false;
             if (attacking && (attack.StartsWith("Air_") || attack == "Launcher")) { attack = ""; fight = Fight.None; attacking = false; }
         }
         pose.Speed = 1f;
@@ -267,15 +268,16 @@ public class ForgeClipTester : MonoBehaviour
             else if (now == attack && pose.Done && pose.Has(now + "_Hang")) Go(now + "_Hang");       // he hangs there and waits for the next press
         }
         else if (fight == Fight.End && !dashKey && !jumped && grounded) Go(d != 0 ? "Run_Start" : "Idle", 0f, turn);
-        else if (dashKey) Go(dashesBack ? "Dash_Back" : "Dash", 0f, turn);
-        else if ((now == "Dash" || now == "Dash_Back" || now == "Dash_Back_Mirror") && dash > 1e-5f) { }
+        else if (dashKey) Go(dashesBack ? "Dash_Back" : grounded ? "Dash" : "Dash_Air", 0f, turn);
+        else if ((now == "Dash" || now == "Dash_Air" || now == "Dash_Back" || now == "Dash_Back_Mirror") && dash > 1e-5f) { }
         else if (jumped) Go("Jump_Takeoff", 0f, turn);
         else if (landed) { bool hero = top - p.y > 6f; top = float.NegativeInfinity; if (hero) velocity = 0f; Go(hero ? "Land_Hero" : d != 0 && speed > 2f ? "Land_ToRun" : "Land", 0f, turn); }
         else if (!grounded)
         {
             float fast = 0.33f * jumpSpeed; string air = rise > fast ? "Jump_Rise" : rise > -fast ? "Jump_Apex" : "Jump_Fall";
             if (turn) pose.Play(air, 0f, 0.24f, true);
-            else if ((now.StartsWith("Jump_Takeoff") && rise > fast || now == "Launcher_Rise") && !still) { }
+            else if (now == "Dash_Air") Go("Dash_Air_End");
+            else if ((now.StartsWith("Jump_Takeoff") && rise > fast || now == "Launcher_Rise" || now == "Dash_Air_End") && !still) { }
             else if (now != air) Go(air);
         }
         else if (now == "Dash_Back" || now == "Dash_Back_Mirror") Go(turn ? facing < 0 ? "Dash_Back_Turn" : "Dash_Back_Turn_Mirror" : d != 0 ? "Dash_Back_ToRun" : "Dash_Back_End", 0f, turn);

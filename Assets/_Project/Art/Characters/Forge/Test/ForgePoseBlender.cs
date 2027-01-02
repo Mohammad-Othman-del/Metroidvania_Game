@@ -103,6 +103,8 @@ public sealed class ForgePoseBlender
         switch (clip)
         {
             case "Dash": return 0.11f;
+            case "Dash_Air": return 0.09f;
+            case "Dash_Air_End": return 0.08f;
             case "Dash_Back": case "Dash_Back_Mirror": return 0.09f;
             case "Dash_Back_End": case "Dash_Back_ToRun": case "Dash_Back_Turn": case "Dash_Back_Turn_Mirror": return 0.08f;
             case "Launcher_Rise": return 0.14f;
@@ -182,9 +184,10 @@ public sealed class ForgePoseBlender
             for (int i = 0; i < bones.Length; i++) { poseQ[i] = oldQ[i] = bones[i].localRotation; poseP[i] = oldP[i] = bones[i].localPosition; }
             return;
         }
-        if (turn && !clip.StartsWith("Turn") && !clip.StartsWith("Dash_Back")) blend = Mathf.Max(blend, 0.26f);          // all that weight does not spin round in an instant
+        if (turn && !clip.StartsWith("Turn") && !clip.StartsWith("Dash_Back")) blend = Mathf.Max(blend, clip == "Dash_Air" ? 0.20f : 0.26f);          // all that weight does not spin round in an instant
             else if (!clip.StartsWith("Turn") && !clip.StartsWith("Dash_Back") && !clip.StartsWith("Run") && (Clip.StartsWith("Turn") && ClipTime < 0.35f || Clip.StartsWith("Dash_Back_Turn") && ClipTime < 0.25f)) blend = Mathf.Max(blend, 0.24f);          // the same when something stops him halfway round
             else if (Clip == "Dash" && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.22f);
+            else if (Clip == "Dash_Air" && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.18f);
             else if ((Clip == "Dash_Back" || Clip == "Dash_Back_Mirror") && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.18f);
             int count = bones.Length; float T = Mathf.Max(0.001f, blend), TL = Mathf.Max(T, Limbs), g = Frame / Mathf.Max(lastDt, 1e-4f);
         for (int i = 0; i < count; i++) { bones[i].localRotation = poseQ[i]; bones[i].localPosition = poseP[i]; }

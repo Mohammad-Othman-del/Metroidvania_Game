@@ -12,20 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb10d089ecdcc1f19d033384f86d432, type: 3}
   m_Name: SO_Attack_Forge_Ground1
   m_EditorClassIdentifier: 
-  startup: 0.2
+  startup: 0.27
   active: 0.15
-  recovery: 0.44
+  recovery: 0.45
   damage: 2
   knockback: 4
-  hitboxCenter: {x: 1.075, y: 1.0250001}
-  hitboxSize: {x: 1.6500001, y: 1.0500001}
+  hitboxCenter: {x: 1.02, y: 1.58}
+  hitboxSize: {x: 1.55, y: 1.75}
   groundMoveMultiplier: 0
   airMoveMultiplier: 0
   dodgeCancelsRecovery: 1
   jumpCancelsRecovery: 1
   dodgeCancelsAnytime: 1
   jumpCancelsOutsideSwing: 1
-  nextAttackAfter: 0.14
+  nextAttackAfter: 0.15
   kind: 0
   forwardStep: 0.32
   knockbackUp: 0
@@ -33,4 +33,4 @@ MonoBehaviour:
   cameraShake: -1
   swingClip: {fileID: 0}
   hitClip: {fileID: 0}
-  animationClip: Atk_L
+  animationClip: Attack_1

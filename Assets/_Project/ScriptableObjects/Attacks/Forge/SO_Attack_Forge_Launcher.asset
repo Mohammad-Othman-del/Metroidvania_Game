@@ -17,8 +17,8 @@ MonoBehaviour:
   recovery: 0.6
   damage: 3
   knockback: 0
-  hitboxCenter: {x: 0.82500005, y: 1.6500001}
-  hitboxSize: {x: 1.1500001, y: 2.4}
+  hitboxCenter: {x: 0.82, y: 1.65}
+  hitboxSize: {x: 1.15, y: 2.4}
   groundMoveMultiplier: 0
   airMoveMultiplier: 0
   dodgeCancelsRecovery: 1
@@ -33,4 +33,4 @@ MonoBehaviour:
   cameraShake: 0.28
   swingClip: {fileID: 0}
   hitClip: {fileID: 0}
-  animationClip: Atk_Launcher
+  animationClip: Launcher

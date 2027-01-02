@@ -12,20 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb10d089ecdcc1f19d033384f86d432, type: 3}
   m_Name: SO_Attack_Spark_Air2
   m_EditorClassIdentifier: 
-  startup: 0.23
+  startup: 0.24
   active: 0.17
-  recovery: 0.32
+  recovery: 0.34
   damage: 1
   knockback: 1
-  hitboxCenter: {x: 0, y: 1.625}
-  hitboxSize: {x: 4.1, y: 0.6}
+  hitboxCenter: {x: 0, y: 1.65}
+  hitboxSize: {x: 4.3, y: 1.1}
   groundMoveMultiplier: 0
   airMoveMultiplier: 0
   dodgeCancelsRecovery: 1
   jumpCancelsRecovery: 1
   dodgeCancelsAnytime: 1
   jumpCancelsOutsideSwing: 1
-  nextAttackAfter: 0.099999994
+  nextAttackAfter: 0.1
   kind: 2
   forwardStep: 0
   knockbackUp: 0
@@ -33,4 +33,4 @@ MonoBehaviour:
   cameraShake: -1
   swingClip: {fileID: 0}
   hitClip: {fileID: 0}
-  animationClip: AirAtk_LL
+  animationClip: Air_2

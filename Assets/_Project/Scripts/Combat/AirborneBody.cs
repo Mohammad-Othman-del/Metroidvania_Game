@@ -57,7 +57,7 @@ namespace Metroidvania.Combat
     public class AirborneBody : MonoBehaviour
     {
         // Keep new states at the end: the number is what gets sent over the network.
-        public enum AirState : byte { None, Launched, Held, Recover }
+        public enum AirState : byte { None, Launched, Held, Recover, Slammed } // Slammed is never set: the DOCK-07 animator scripts name it
 
         const float MaxStep = 1f / 30f;
         const float AirDrag = 6f;              // m/s² that slows sideways drift in the air

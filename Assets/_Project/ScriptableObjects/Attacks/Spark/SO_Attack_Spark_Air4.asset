@@ -13,24 +13,24 @@ MonoBehaviour:
   m_Name: SO_Attack_Spark_Air4
   m_EditorClassIdentifier: 
   startup: 0.48
-  active: 0.2
-  recovery: 0.7
+  active: 0.18
+  recovery: 0.6
   damage: 2
   knockback: 10
-  hitboxCenter: {x: 1.175, y: 1.6}
-  hitboxSize: {x: 1.8499999, y: 2.8999999}
+  hitboxCenter: {x: 1.4, y: 1.52}
+  hitboxSize: {x: 2.5, y: 1.1}
   groundMoveMultiplier: 0
   airMoveMultiplier: 0
   dodgeCancelsRecovery: 1
   jumpCancelsRecovery: 1
   dodgeCancelsAnytime: 1
   jumpCancelsOutsideSwing: 1
-  nextAttackAfter: 0.35
+  nextAttackAfter: 0.3
   kind: 3
   forwardStep: 0
-  knockbackUp: 4
+  knockbackUp: 1.5
   hitStop: -1
   cameraShake: 0.3
   swingClip: {fileID: 0}
   hitClip: {fileID: 0}
-  animationClip: AirAtk_LLLL
+  animationClip: Air_4

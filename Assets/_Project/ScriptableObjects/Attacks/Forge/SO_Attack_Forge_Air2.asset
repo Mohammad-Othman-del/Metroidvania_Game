@@ -12,20 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb10d089ecdcc1f19d033384f86d432, type: 3}
   m_Name: SO_Attack_Forge_Air2
   m_EditorClassIdentifier: 
-  startup: 0.24
-  active: 0.17
+  startup: 0.27
+  active: 0.16
   recovery: 0.38
   damage: 2
   knockback: 1
-  hitboxCenter: {x: 1.075, y: 1.35}
-  hitboxSize: {x: 1.6500001, y: 0.90000004}
+  hitboxCenter: {x: 0.92, y: 1.8}
+  hitboxSize: {x: 1.35, y: 2.3}
   groundMoveMultiplier: 0
   airMoveMultiplier: 0
   dodgeCancelsRecovery: 1
   jumpCancelsRecovery: 1
   dodgeCancelsAnytime: 1
   jumpCancelsOutsideSwing: 1
-  nextAttackAfter: 0.14000002
+  nextAttackAfter: 0.14
   kind: 2
   forwardStep: 0
   knockbackUp: 0
@@ -33,4 +33,4 @@ MonoBehaviour:
   cameraShake: -1
   swingClip: {fileID: 0}
   hitClip: {fileID: 0}
-  animationClip: AirAtk_LL
+  animationClip: Air_2

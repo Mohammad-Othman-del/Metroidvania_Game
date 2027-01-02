@@ -247,6 +247,7 @@ namespace Metroidvania.Player
             Add("Dash", Dust(FootL, 0.03f, 10), Trail("Pad_R", 0.08f, 0.22f));
             Add("Dash_End", Dust(FootR, 0f, 16), Puffs(FootR, 0.02f, 0.12f, 0.05f)); // the front foot lands as the dash ends
             Add("Dash_ToRun", Dust(FootR, 0f, 16));
+            Add("Dash_Air", Trail("Pad_R", 0.03f, 0.20f));
             foreach ((string version, string front) in new[] { ("Dash_Back", FootL), ("Dash_Back_Mirror", FootR) })
                 Add(version, Dust(front, 0f, 18), Sparks(front, 0f, 8), Puffs(front, 0.05f, 0.15f, 0.05f, 2));
             Add("Dash_Back_End", Dust(FootR, 0f), Dust(FootL, 0.07f), Puffs(FootR, 0.02f, 0.18f, 0.05f), Puffs(FootL, 0.08f, 0.18f, 0.05f),

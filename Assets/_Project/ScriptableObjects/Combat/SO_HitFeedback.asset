@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1674436a2ee794e34aae7ca3a733ff8a, type: 3}
   m_Name: SO_HitFeedback
   m_EditorClassIdentifier: 
-  hitStop: 0.05
-  hitStopPerExtraDamage: 0.02
+  hitStop: 0.04
+  lastHitStop: 0.09
   hitStopPlayerHurt: 0.1
   hitStopBlock: 0.03
   maxHitStop: 0.15

@@ -63,7 +63,7 @@ public static class SparkClipSetup
         Selection.activeGameObject = spark;
     }
 
-    static readonly string[] Loops = { "Idle", "Idle_Empty", "Run", "Run_Empty", "Jump_Fall", "WallCling_Loop", "WallCling_Empty", "CutThrough_Hold", "PowerSurge_Hold1", "PowerSurge_Hold2", "PowerSurge_Hold3", "Downed_Loop", "AirSlam_H_Loop", "AirSlam_LH_Loop", "AirSlam_LLH_Loop", "AirSlam_LLLH_Loop" };
+    static readonly string[] Loops = { "Air_1_Hang", "Air_2_Hang", "Air_3_Hang", "CutThrough_Hold", "Downed_Loop", "Idle", "Idle_Empty", "Jump_Fall", "PowerSurge_Hold1", "PowerSurge_Hold2", "PowerSurge_Hold3", "Run", "Run_Empty", "WallCling_Empty", "WallCling_Loop" };
 
     /// <summary>Makes sure every clip in the FBX is imported and the looping ones loop. Reimports only if something was missing.</summary>
     static void SetLoops(string fbx)

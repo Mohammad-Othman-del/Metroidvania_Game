@@ -21,6 +21,10 @@ namespace Metroidvania.Abilities
         [SerializeField] CharacterSlot slot = CharacterSlot.None;
         [Tooltip("This character's abilities (in the slice: Forge = Shield Brace, Ground Slam; Spark = Wall Cling, Power Surge).")]
         [SerializeField] AbilityDefinition[] abilities = Array.Empty<AbilityDefinition>();
+        [Tooltip("An ability press (Q, R, F, E) is kept this long, in seconds, so one made slightly early (during a swing) still works.")]
+        [SerializeField, Min(0f)] float pressBufferTime = 0.15f;
+
+        float abilityKept, ability2Kept, ability3Kept, interactKept;
 
         readonly Dictionary<AbilityDefinition, float> readyAt = new();
         AbilityBehaviour[] behaviours = Array.Empty<AbilityBehaviour>();
@@ -133,17 +137,42 @@ namespace Metroidvania.Abilities
         /// </summary>
         public void Tick(in PlayerInputFrame input, float dt)
         {
+            PlayerInputFrame frame = KeepPresses(input, dt);
             foreach (AbilityBehaviour behaviour in behaviours)
             {
-                behaviour.Tick(input, dt);
+                behaviour.Tick(frame, dt);
 
                 AbilityDefinition ability = behaviour.Definition;
-                if (ability != null && behaviour.WantsActivation(input) && TryUse(ability))
+                if (ability != null && behaviour.WantsActivation(frame) && TryUse(ability))
                 {
-                    behaviour.Activate(input);
-                    break; // one ability per press
+                    behaviour.Activate(frame);
+                    abilityKept = ability2Kept = ability3Kept = interactKept = 0f; // one ability per press
+                    break;
                 }
             }
+        }
+
+        /// <summary>Drops the kept ability presses (while the character can't use abilities at all).</summary>
+        public void ForgetPresses() => abilityKept = ability2Kept = ability3Kept = interactKept = 0f;
+
+        /// <summary>The input with each ability press still counting for <see cref="pressBufferTime"/> after it was made.</summary>
+        PlayerInputFrame KeepPresses(in PlayerInputFrame input, float dt)
+        {
+            PlayerInputFrame frame = input;
+            frame.AbilityPressed = Keep(input.AbilityPressed, ref abilityKept, dt);
+            frame.Ability2Pressed = Keep(input.Ability2Pressed, ref ability2Kept, dt);
+            frame.Ability3Pressed = Keep(input.Ability3Pressed, ref ability3Kept, dt);
+            frame.InteractPressed = Keep(input.InteractPressed, ref interactKept, dt);
+            return frame;
+        }
+
+        bool Keep(bool pressed, ref float kept, float dt)
+        {
+            if (pressed)
+                kept = pressBufferTime;
+            bool counts = pressed || kept > 0f;
+            kept -= dt;
+            return counts;
         }
     }
 }

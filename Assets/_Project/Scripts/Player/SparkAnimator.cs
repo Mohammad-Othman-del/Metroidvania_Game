@@ -7,15 +7,19 @@ using UnityEngine;
 ///
 /// Call this once per frame, in Update, after you have worked out the velocity:
 ///     spark.SetMotion(direction, velocity, grounded);
-/// on the frame a ground dash starts:
-///     spark.Dash();
+/// on the frame a dash starts, on the ground or in the air:
+///     spark.Dash();        or, when he dashes against the way he runs:  spark.DashBack(facing);
 /// and when an attack or ability starts or is cut short:
 ///     spark.PlayAttack(clipName, duration);      spark.StopAttack();
 ///     spark.PlayMove("ChargedFists");            // the same, at the clip's own length
+///     spark.HitPause(seconds);                   // only if your hit pause does not set Time.timeScale to 0
 ///     spark.StartPowerSurge();                   // button down, on the ground or in the air
 ///     int phase = spark.ReleasePowerSurge();     // button up: 1, 2 or 3. SurgeFired tells you when the bolt leaves the cutter
 ///     spark.Hit(heavy, fromBehind);  spark.HitFrom(attackerPosition, heavy);  spark.KnockDown();  spark.GetUp();  spark.Die();  spark.Respawn();
 ///     spark.ThrowSpike();  spark.CatchSpike();  spark.StartCut();  spark.ReleaseCut();  spark.GrabWall();  spark.WallJump();
+///
+/// One attack button: Attack_1 to Attack_4, Launcher, Air_1 to Air_4. He picks the version that fits by himself: out of the run, out of a turn, after another hit.
+/// Changing direction: at full speed he hops backwards, lands, and comes round into the run. Slowly he just turns. Both follow from what you pass to SetMotion.
 ///
 /// The clips are made for the timings in the timing table. PlayAttack still fits a clip to the duration you pass,
 /// so an old, shorter duration would speed it up.
@@ -35,12 +39,14 @@ public class SparkAnimator : MonoBehaviour
         RunStart, Run, RunStop, Turn,
         Takeoff, Airborne, Land,
         Dash, DashEnd,
+        Hop, HopEnd,
+        DashBack, DashBackEnd, DashAir,
         Attack
     }
 
     [Tooltip("Upward speed at the start of your jump, in m/s. Used to choose between the rise, apex and fall poses.")]
     [SerializeField] float jumpSpeed = 12.6f;
-    [Tooltip("How long your ground dash lasts, in seconds. The Dash pose holds for this long.")]
+    [Tooltip("How long your dash lasts, in seconds, on the ground and in the air. The dash pose holds for this long.")]
     [SerializeField] float dashTime = 0.20f;
     [Tooltip("Seconds of standing still before Spark looks around or checks his arms.")]
     [SerializeField] float idleWaitMin = 4f;
@@ -68,7 +74,9 @@ public class SparkAnimator : MonoBehaviour
     const float SurgeTap = 0.28f, SurgePhase2 = 0.60f, SurgePhase3 = 1.40f;       // seconds held: a tap fires from here on, and where the phases begin
     static readonly float[] SurgeShot = { 0f, 0.07f, 0.08f, 0.10f };               // seconds into each Fire clip
     const float HeroLow = 0.35f, HeroKneels = 0.62f;             // hero landing: he can act from here on, and until here he is low enough to push off into the run
-    const float LauncherInAir = 0.525f;                          // from here on Atk_Launcher lands again: wrong if the hit carries him up
+    const float LauncherInAir = 0.525f;                          // from here on Launcher lands again: wrong if the hit carries him up
+    const float HopTime = 0.20f, HopSpeed = 3f, TurnedBy = 0.17f; // the hop; slower than this he turns without a slide; and from here on he has come round and may slide again
+    const float SlideShort = 0.12f;                              // the slide shows at least this long, even if your code has already turned him round
     const float LightHitOver = 0.20f, HeavyHitOver = 0.50f, UpAgain = 2.00f;      // from here on a new press ends the hit, or GetUp
     const float FallHangs = 0.50f;                               // hit in the air: Knockdown waits here until he reaches the floor
     const float StillFalling = 1.00f, DeathLying = 2.20f;        // seconds into Knockdown, and where Death goes on from the lying pose
@@ -91,6 +99,10 @@ public class SparkAnimator : MonoBehaviour
     int surgeShot;              // phase of the shot that has not left the cutter yet
     float surgeHeld, highest = float.NaN, fell;     // seconds held; highest point since he left the floor, and how far he fell from it
     bool wavePending;
+    bool dashBack; int dashBackFacing;   // the dash that was asked for goes backwards, and the way he faces in it
+    int hopPress;               // the last direction pressed during the slide: that is where he goes after it
+    float pace;                 // his speed one frame ago, + is right
+    float paused;               // seconds of HitPause that are left
     bool dashRequested, lookedLast, attacking, mayTurn, onGround = true, failed;
 
     /// <summary>World height of the ground at a point (NaN = none). Leave it empty to use a raycast on Ground Layers.</summary>
@@ -135,7 +147,7 @@ public class SparkAnimator : MonoBehaviour
     /// <summary>Same as the setting in the Inspector.</summary>
     public float HeroFallHeight { get => heroFallHeight; set => heroFallHeight = value; }
     public int MaxSurgePhase { get => maxSurgePhase; set => maxSurgePhase = Mathf.Clamp(value, 1, 3); }
-    /// <summary>Seconds after the start of this attack at which the next one may start, for these times. Finishers: when the clip is over.</summary>
+    /// <summary>Seconds after the start of this attack at which the next one may start, for these times. Hit 4 on the ground: a new combo. The last air hit: when the clip is over.</summary>
     public static float NextAttackAt(string clipName, float startup, float active, float recovery) { return startup + active + (PoseBlender.NextAfter(clipName, out float next) ? next : recovery); }
     /// <summary>1 when Spark faces right, -1 when he faces left.</summary>
     public int Facing { get; private set; } = 1;
@@ -187,15 +199,29 @@ public class SparkAnimator : MonoBehaviour
         if (arc != null) arc.enabled = on;
     }
 
-    /// <summary>Call on the frame a ground dash starts. It ends any attack at once, at any moment of it. It is ignored in the air.</summary>
+    /// <summary>Call on the frame a dash starts, on the ground or in the air: in the air he plays Dash_Air. It ends any attack at once, at any moment of it.</summary>
     public void Dash()
     {
-        dashRequested = true;
+        dashRequested = true; dashBack = false;
     }
+    /// <summary>Call on the frame a ground dash starts that goes AGAINST the way he runs. He keeps facing that way, pushes off once, and leaps back behind his sword. Your code moves him back at 20 m/s for 0.20 s.
+    /// facing = the way he faces during it (1 or -1): the way he was running. It also works at any moment of the slide he changes direction with. After it he stands up, runs on, or turns round into the run by himself, from what you pass to SetMotion.</summary>
+    public void DashBack(int facing = 0)
+    {
+        dashRequested = dashBack = true; dashBackFacing = facing < 0 ? -1 : facing > 0 ? 1 : Facing;
+    }
+    /// <summary>True during the backward dash itself, not while he lands.</summary>
+    public bool IsDashingBack => Current == State.DashBack;
+    /// <summary>True from the press until he has come round: in the slide he still faces the way he was running, and Facing says so.</summary>
+    public bool IsChangingDirection => Current == State.Hop || pose != null && pose.ClipTime < TurnedBy && (Current == State.HopEnd && (pose.Clip.StartsWith("Turn_Hop_ToRun") || pose.Clip.StartsWith("Turn_Slide_ToRun")) || Current == State.DashBackEnd && pose.Clip.StartsWith("Dash_Back_Turn") || Current == State.Turn);
 
-    /// <summary>Turns Spark at once, for example when he spawns or changes room.</summary>
+    /// <summary>Freezes the pose for this long and then goes on from the same point. Only needed if your hit pause does NOT set Time.timeScale to 0: that freezes him by itself.</summary>
+    public void HitPause(float seconds) { paused = Mathf.Max(paused, seconds); }
+
+    /// <summary>Turns Spark at once, for example when he spawns or changes room. Ignored while he slides to a stop: there he turns by himself at the end of it.</summary>
     public void SnapFacing(int direction)
     {
+        if (Current == State.Hop && direction != 0) { hopPress = direction < 0 ? -1 : 1; return; }
         Facing = direction < 0 ? -1 : 1;
         transform.localRotation = Turned();
     }
@@ -203,7 +229,7 @@ public class SparkAnimator : MonoBehaviour
     /// <summary>
     /// Plays an attack clip (a state with this name in the controller), sped up or slowed down so it lasts
     /// exactly <paramref name="duration"/> seconds (the attack's startup + active + recovery). A duration of 0
-    /// loops the clip at its own speed until the next call (the air slam's falling loop). While it plays,
+    /// loops the clip at its own speed until the next call. While it plays,
     /// the run, jump and fall poses don't take over. On the ground every attack plants his feet.
     /// Returns false if there is no such clip yet: the game then shows its placeholder instead.
     /// Pass the player's Facing (1 or -1) if you can: then he always faces the same way as the hitbox. Without it he goes by the last direction pressed.
@@ -218,15 +244,17 @@ public class SparkAnimator : MonoBehaviour
         attacking = true;
         attackLength = loop ? float.PositiveInfinity : duration;
         // Without a facing: the same rule as PlayerController.FaceTowards. Between attacks he turns to where the stick points.
+        int faced = Facing;
         if (facing != 0) Facing = facing < 0 ? -1 : 1;
         else if (lastPress != 0) Facing = lastPress;
         mayTurn = facing == 0;
         next = null; carriedUp = false; hurt = IsDown = IsDead = false;
-        clipName = pose.Variant(clipName);           // a light attack out of the run starts from the drag
+        clipName = pose.Variant(clipName, Facing != faced);           // out of the run, out of a turn, after another hit: the version that starts from there
         Go(State.Attack, clipName);
         pose.Speed = loop ? 1f : pose.Length(clipName) / duration;
         return true;
     }
+    static bool Launches(string clip) => clip.StartsWith("Launcher") && clip != "Launcher_Rise";
 
     /// <summary>Plays any move at the speed it was made for: attacks, AirDash, PowerSurge, ChargedFists and so on. Loops run until the next call.</summary>
     public bool PlayMove(string clipName, int facing = 0)
@@ -318,7 +346,7 @@ public class SparkAnimator : MonoBehaviour
     public bool Hit(bool heavy = false, bool fromBehind = false)
     {
         if (IsDown || !PlayMove((heavy ? "Hit_Heavy" : "Hit_Light") + (fromBehind ? "_Back" : ""), Facing)) return false;
-        hurt = true; hurtInAir = !onGround; dashRequested = false; return true;
+        hurt = true; hurtInAir = !onGround; dashRequested = dashBack = false; return true;
     }
 
     /// <summary>The same, and it works out by itself whether the blow came from behind. attacker = where it came from, in the world.</summary>
@@ -357,7 +385,7 @@ public class SparkAnimator : MonoBehaviour
     public void Respawn()
     {
         if (!Ready()) return;
-        attacking = hurt = IsDown = IsDead = surging = wavePending = false; surgeShot = 0; next = null; attackLength = 0f; pose.Speed = 1f; highest = transform.position.y; fell = 0f;
+        attacking = hurt = IsDown = IsDead = surging = wavePending = dashRequested = dashBack = false; surgeShot = 0; paused = 0f; next = null; attackLength = 0f; pose.Speed = 1f; highest = transform.position.y; fell = 0f;
         NewIdleWait(); Go(State.Idle, "Idle", 0f, 0.01f); SetSpike(true); pose.WakeUp();
     }
 
@@ -390,7 +418,8 @@ public class SparkAnimator : MonoBehaviour
         lastPress = press;
         float speed = Mathf.Abs(velocity.x);
 
-        if (IsDown) dashRequested = false;
+        float before = pace; pace = velocity.x;
+        if (IsDown) dashRequested = dashBack = false;
         if (hurt)
         {
             // Once the jolt is over he may run, jump or dash out of it. The rest of the clip only plays if he does nothing.
@@ -399,7 +428,7 @@ public class SparkAnimator : MonoBehaviour
             if (dashRequested && (over || !rises) || over && acts || clock >= attackLength - 1e-4f) { hurt = attacking = false; hurtInAir = false; NewIdleWait(); }
         }
         // A dash ends any attack, and so does a jump. Your code decides when it allows them; the poses can take it at any moment.
-        if (attacking && !hurt && !IsDown && (dashRequested && grounded || leftFloor && velocity.y > 0.5f && (pose.Clip.StartsWith("Atk_") || pose.Clip.StartsWith("CutThrough") || pose.Clip == "ChargedFists") && pose.Clip != "Atk_Launcher")) { attacking = surging = wavePending = false; surgeShot = 0; next = null; NewIdleWait(); }
+        if (attacking && !hurt && !IsDown && (dashRequested || leftFloor && velocity.y > 0.5f && (pose.Clip.StartsWith("Attack_") || pose.Clip.StartsWith("CutThrough") || pose.Clip == "ChargedFists"))) { attacking = surging = wavePending = false; surgeShot = 0; next = null; NewIdleWait(); }
         if (IsDown && pose.Clip == "Knockdown") pose.Speed = !grounded && pose.ClipTime >= FallHangs ? 0f : 1f;
         if (attacking && surging && !hurt && !IsDown) Surge();
         else if (attacking && leftAir && pose.Clip.Contains("_Air"))
@@ -412,7 +441,9 @@ public class SparkAnimator : MonoBehaviour
         else if (attacking && pose.Clip != null)
         {
             // Touching down ends an air attack, and a hit that carries him up ends the launcher clip before it lands.
-            if (grounded && leftAir && pose.Clip.StartsWith("AirAtk") || !grounded && pose.Clip == "Atk_Launcher" && pose.ClipTime > LauncherInAir) { attacking = false; next = null; Current = State.Airborne; carriedUp = !grounded; }
+            if (grounded && leftAir && pose.Clip.StartsWith("Air_")) { attacking = false; next = null; Current = State.Airborne; }
+            // carried up by the launcher: he sinks into the pose the first air hit starts from
+            else if (!grounded && Launches(pose.Clip) && pose.ClipTime > LauncherInAir) { attacking = false; next = null; carriedUp = true; Go(State.Airborne, "Launcher_Rise"); }
             else if (next != null && (IsDown ? pose.Done : clock >= attackLength - 1e-4f)) Follow(next, nextTime);
         }
         if (attacking)
@@ -434,29 +465,65 @@ public class SparkAnimator : MonoBehaviour
 
         string now = pose.Clip;
         bool ends = pose.Done, cut = Current == State.Attack;      // coming out of an attack
-        bool dashing = Current == State.Dash && clock < dashTime - 1e-4f;
-        bool dashes = dashRequested && grounded && !dashing; dashRequested = false;
+        bool leaps = leftFloor && velocity.y > 0.5f;                 // a jump ends the hop and either dash at once
+        bool dashing = (Current == State.Dash || Current == State.DashBack || Current == State.DashAir) && clock < dashTime - 1e-4f && !leaps;
+        bool inAir = dashRequested && !grounded && !dashing && pose.Has("Dash_Air"), dashes = dashRequested && grounded && !dashing, backwards = dashes && dashBack; dashRequested = dashBack = false;
         if (grounded) carriedUp = false;
+        // air hits 1 to 3: as long as your code holds him up he hangs there and waits for the next press
+        bool hangs = cut && !grounded && !inAir && Mathf.Abs(velocity.y) < 1f && pose.Has(now + "_Hang");
+        if (hangs) carriedUp = true;
         bool low = grounded && IsLandingHard;                       // the first moment of the hero landing belongs to the landing
-        bool turns = press != 0 && press != Facing && !dashing && !carriedUp && !low;
+
+        if (Current == State.Hop)
+        {
+            if (press != 0) hopPress = press;
+            // He slides behind his sword for as long as your code still carries him the old way. Pressing the old direction again lets him run on at once.
+            bool slides = now.StartsWith("Turn_Slide"), flies = slides ? press != Facing && (clock < SlideShort - 1e-4f || velocity.x * Facing > 0.05f) : clock < HopTime - 1e-4f;
+            if (flies && grounded && !dashes) return;               // he finishes the slide he is in
+            if (!backwards)
+            {
+                string mirror = now.EndsWith("_Mirror") ? "_Mirror" : ""; bool round = hopPress != Facing;
+                if (round) Facing = -Facing;
+                if (!dashes && grounded)
+                {
+                    string way = slides ? "Turn_Slide" : "Turn_Hop";
+                    if (press != 0) Go(State.HopEnd, way + (round ? "_ToRun" : "_Continue") + mirror);
+                    else if (slides) { NewIdleWait(); if (round) Go(State.HopEnd, "Turn_Slide_End" + mirror); else Go(State.RunStop, "Run_Stop" + mirror); }
+                    else Go(State.HopEnd, (round ? "Turn_Hop_End" : "Dash_Back_End") + mirror);
+                    return;
+                }
+                if (!dashes && !inAir && !leaps) { Go(State.Airborne, "Jump_Apex", 0f, 0.28f); return; }        // he slid off a ledge
+            }
+        }
+        // landed to stand still, and the first direction is pressed before he came round: he runs on instead
+        if (Current == State.HopEnd && now.StartsWith("Turn_Hop_End") && pose.ClipTime < 0.1f && press != 0 && press != Facing && grounded && !dashes) { Facing = press; Go(State.HopEnd, now.EndsWith("_Mirror") ? "Turn_Hop_Continue_Mirror" : "Turn_Hop_Continue", pose.ClipTime); return; }
+        if (Current == State.HopEnd && now.StartsWith("Turn_Slide_End") && pose.ClipTime < 0.1f && press != 0 && press != Facing && grounded && !dashes) { Facing = press; Go(State.HopEnd, now.EndsWith("_Mirror") ? "Turn_Slide_Continue_Mirror" : "Turn_Slide_Continue", pose.ClipTime); return; }
+        bool comesRound = Current != State.Hop && IsChangingDirection && !dashes && !inAir;     // landed, and not round yet: that comes first
+        bool turns = press != 0 && press != Facing && !dashing && (!carriedUp || inAir) && !low && !backwards && !comesRound;
+        bool fast = (Mathf.Abs(before) > HopSpeed ? before : velocity.x) * Facing > HopSpeed;
+        if (turns && grounded && !dashes && !InAir && Current != State.DashBack && !cut && fast)
+        {
+            hopPress = press; Go(State.Hop, pose.Variant(pose.Has("Turn_Slide") ? "Turn_Slide" : "Turn_Hop")); return;
+        }
         if (turns) Facing = press;
 
-        if (dashes) Go(State.Dash, "Dash");
+        if (backwards) { Facing = dashBackFacing; bool air = now.StartsWith("Turn_Hop"); Go(State.DashBack, pose.Variant("Dash_Back"), air ? 1.5f * Frame : 0f); }
+        else if (dashes) Go(State.Dash, pose.Variant("Dash"));
+        else if (inAir) { carriedUp = false; Go(State.DashAir, "Dash_Air"); }
         else if (dashing) { }
+        else if (hangs) Go(State.Airborne, now + "_Hang");
+        else if (Current == State.DashAir && !grounded && velocity.y < 0.5f) Go(State.Airborne, "Dash_Air_End", 0f, turns ? 0.24f : 0.07f);
         else if (!grounded) Air(now, ends, turns, leftFloor, velocity.y);
         else if (low) { }
         else if (InAir) { if (velocity.y <= 0.1f) { bool hero = fell > heroFallHeight && pose.Has("Land_Hero"); fell = 0f; if (hero) Go(State.Land, "Land_Hero"); else if (press != 0 && speed > 2f) Go(State.Land, "Land_ToRun"); else Go(State.Land, "Land"); } }
-        else if (turns)
-        {
-            if (speed > 2f || now.StartsWith("Run")) Go(State.Turn, Facing > 0 ? "Turn_LeftToRight" : "Turn_RightToLeft");
-            else Go(State.RunStart, "Run_Start", 0f, 0.18f);
-        }
-        else if (Current == State.Dash) Go(State.DashEnd, press != 0 ? "Dash_ToRun" : "Dash_End");
+        else if (Current == State.DashBack) { string mirror = now.EndsWith("_Mirror") ? "_Mirror" : ""; Go(State.DashBackEnd, (turns ? "Dash_Back_Turn" : press != 0 ? "Dash_Back_ToRun" : "Dash_Back_End") + mirror); }
+        else if (turns) Go(State.Turn, "Turn_Quick");
+        else if (Current == State.Dash) Go(State.DashEnd, (press != 0 ? "Dash_ToRun" : "Dash_End") + (now.EndsWith("_Mirror") ? "_Mirror" : ""));
         else if (press != 0) Running(now, ends, cut, speed);
         else Standing(now, ends, cut);
     }
 
-    bool InAir => Current == State.Takeoff || Current == State.Airborne;
+    bool InAir => Current == State.Takeoff || Current == State.Airborne || Current == State.DashAir;
 
     // ------------------------------------------------------------------ states
 
@@ -464,10 +531,14 @@ public class SparkAnimator : MonoBehaviour
     {
         float fast = 0.33f * jumpSpeed;
         string clip = velocityY > fast ? "Jump_Rise" : velocityY > -fast ? "Jump_Apex" : "Jump_Fall";
+        // rising from the launcher, or held up between two air hits: he stays in that pose until he really falls
+        if (InAir && !turns && (now == "Launcher_Rise" ? velocityY > -fast && !ends : now.EndsWith("_Hang") && Mathf.Abs(velocityY) < 1f)) return;
+        if (InAir && now == "Dash_Air_End" && !turns && !ends && velocityY < 0.5f) return;       // his legs swing back under him, then he falls
+        if (InAir && now.EndsWith("_Hang")) carriedUp = false;       // he falls: now he may turn round again
         if (!InAir)
         {
             if (velocityY > 0.5f && (leftFloor || Current != State.Attack)) Go(State.Takeoff, pose.Variant("Jump_Takeoff"));
-            else if (Current == State.Attack || Current == State.Dash || airTime > 0.06f) Go(State.Airborne, clip);       // out of an air attack, or ran off a ledge
+            else if (Current == State.Attack || Current == State.Dash || Current == State.DashBack || airTime > 0.06f) Go(State.Airborne, clip);       // out of an air attack, or ran off a ledge
         }
         else if (turns) Go(State.Airborne, clip, 0f, 0.18f);
         else if (Current == State.Takeoff && !ends && velocityY > fast) { }
@@ -477,30 +548,30 @@ public class SparkAnimator : MonoBehaviour
     /// <summary>Every way into the run ends on a known frame of it, so the legs never lose the beat.</summary>
     void Running(string now, bool ends, bool cut, float speed)
     {
-        if (cut)
-        {
-            Go(State.RunStart, "Run_Start");
-        }
+        if (cut) Go(State.RunStart, "Run_Start");
+        else if ((now.StartsWith("Run_Stop") || now.StartsWith("Dash_End")) && pose.ClipTime < 0.22f) Go(State.Run, "Run", pose.StepInto("Run"));       // he had only just begun to stop: on he runs, on the leg that fits
         else if (now == "Land_Hero" && clock < HeroKneels) Go(State.Land, "Land_Hero_ToRun");
         else if (now == "Land_Hero_ToRun") { if (ends) Go(State.Run, "Run", 28f * Frame); }
-        else if (now == "Run_Start") { if (ends) Go(State.Run, "Run", 21f * Frame); }
-        else if (now.StartsWith("Turn")) { if (ends) Go(State.Run, "Run", 27f * Frame); }
-        else if (now == "Land_ToRun") { if (ends) Go(State.Run, "Run", 22f * Frame); }
-        else if (now == "Dash_ToRun") { if (ends) Go(State.Run, "Run", 48f * Frame); }
+        else if (pose.RunFrame() >= 0f && now != "Run") { if (ends) Go(State.Run, "Run", pose.RunFrame() * Frame); }
         else if (now != "Run") Go(State.RunStart, "Run_Start");
-        if (pose.Clip == "Run") pose.Speed = Mathf.Clamp(speed / RunClipSpeed, 0.5f, 1.6f);
+        // Run and the older clips into it are made for 4.9 m/s, the slide and the backward dash for his full speed
+        if (pose.Clip == "Run") pose.Speed = Mathf.Clamp(speed / RunClipSpeed, 0.5f, 1.65f);
+        else if (!pose.FullSpeed) pose.Speed = Mathf.Clamp(speed / RunClipSpeed, 1f, 1.65f);
     }
 
     void Standing(string now, bool ends, bool cut)
     {
-        bool running = now == "Run" || now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Turn");
-        if (running)
+        float f = pose.RunFrame();
+        if (f >= 0f && pose.ClipTime < 0.09f && (now == "Turn_Quick" || now.StartsWith("Turn_Hop_ToRun") || now.StartsWith("Turn_Slide_ToRun") || now.StartsWith("Dash_Back_Turn")))
+        {
+            string way = now.StartsWith("Turn_Slide") ? "Turn_Slide_End" : "Turn_Hop_End";
+            NewIdleWait(); Go(State.HopEnd, now.EndsWith("_Mirror") ? way + "_Mirror" : way, pose.ClipTime, 0.16f);        // let go halfway round: he finishes the turn and stands
+        }
+        else if (f >= 0f)
         {
             // There are two stops, one for each foot. Pick the one that fits the leg he has in front.
             NewIdleWait();
-            float t = now == "Run_Start" ? pose.ClipTime - Frame : now == "Dash_ToRun" ? pose.ClipTime + 26f * Frame : now == "Land_Hero_ToRun" ? pose.ClipTime - 5f * Frame : pose.ClipTime;
-            float f = Mathf.Repeat(t / Frame, 54f);
-            Go(State.RunStop, f > 24f && f < 51f ? "Run_Stop" : "Run_Stop_Mirror");
+            Go(State.RunStop, f > 31f || f < 5f ? "Run_Stop" : "Run_Stop_Mirror");
         }
         else if (cut || (now != "Idle" && ends)) { NewIdleWait(); Go(State.Idle, "Idle"); }
         else if (Current == State.Idle && clock > idleWait)
@@ -539,6 +610,7 @@ public class SparkAnimator : MonoBehaviour
     {
         if (!Ready()) return;
         float dt = Time.deltaTime;
+        if (paused > 0f) { paused -= Time.unscaledDeltaTime; dt = 0f; }
         clock += dt; if (surging) surgeHeld += dt;
         if (IsStanding)
         {
@@ -578,6 +650,7 @@ public class SparkAnimator : MonoBehaviour
             public Vector3 ball, oldBall;       // ball of the foot in the model's space: on screen now, and one frame ago
             public Vector3 off, offSpeed;       // distance from the new clip's foot, fading out
             public bool follow, hold, steer; public float time, hop;
+            public float ground, tilt; public Vector3 last;      // slopes: height of the ground under this foot and how it leans, and where the foot was
             public float drift, step = -1f, stepFrom, lift;      // attacks: how far the standing foot is from the clip's, because the game moved him
         }
 
@@ -626,41 +699,142 @@ public class SparkAnimator : MonoBehaviour
         /// Other values work too: then he shuffles his feet once.</summary>
         static readonly Dictionary<string, Vector2> Travel = new Dictionary<string, Vector2>
         {
-            { "Atk_L", new Vector2(0.42f, 0.15f) }, { "Atk_L_Run", new Vector2(0.42f, 0.15f) }, { "Atk_LL", new Vector2(0.45f, 0.15f) }, { "Atk_LLL", new Vector2(0.42f, 0.15f) },
-            { "Atk_LLLL", new Vector2(0.8f, 0.52f) }, { "Atk_H", new Vector2(0.65f, 0.26f) }, { "Atk_HH", new Vector2(0.45f, 0.26f) }, { "Atk_LH", new Vector2(0.6f, 0.26f) },
-            { "Atk_LLH", new Vector2(0.65f, 0.26f) }, { "Atk_HHL", new Vector2(0.45f, 0.15f) }, { "Atk_HHLL", new Vector2(0.45f, 0.15f) }, { "Atk_LLHL", new Vector2(0.5f, 0.34f) },
-            { "Atk_LHL", new Vector2(0.5f, 0.34f) }, { "Atk_LHLL", new Vector2(0.7f, 0.54f) }, { "Atk_HHLLL", new Vector2(0.55f, 0.54f) }, { "Atk_LLLH", new Vector2(0.6f, 0.42f) },
-            { "Atk_LHH", new Vector2(0.45f, 0.42f) }, { "Atk_Launcher", new Vector2(0.25f, 0.26f) }
+            { "Attack_1", new Vector2(0.5f, 0.24f) }, { "Attack_1_Run", new Vector2(0.5f, 0.24f) }, { "Attack_1_Run_Mirror", new Vector2(0.5f, 0.24f) },
+            { "Attack_1_After_4", new Vector2(0.5f, 0.24f) }, { "Attack_1_Dash", new Vector2(0.5f, 0.24f) }, { "Attack_2", new Vector2(0.42f, 0.22f) },
+            { "Attack_3", new Vector2(0.36f, 0.24f) }, { "Attack_4", new Vector2(0.8f, 0.5f) }, { "Attack_4_Late", new Vector2(0.8f, 0.5f) },
+            { "Attack_2_Late", new Vector2(0.42f, 0.22f) }, { "Attack_3_Late", new Vector2(0.36f, 0.24f) }, { "Launcher", new Vector2(0.25f, 0.26f) },
+            { "Launcher_Run", new Vector2(0.25f, 0.26f) }, { "Launcher_Run_Mirror", new Vector2(0.25f, 0.26f) }, { "Launcher_After_1", new Vector2(0.25f, 0.26f) },
+            { "Launcher_After_2", new Vector2(0.25f, 0.26f) }, { "Launcher_After_3", new Vector2(0.25f, 0.26f) }, { "Launcher_Dash", new Vector2(0.25f, 0.26f) },
+            { "Attack_1_Turn", new Vector2(0.5f, 0.24f) }, { "Launcher_Turn", new Vector2(0.25f, 0.26f) }, { "Attack_1_Turn_Mirror", new Vector2(0.5f, 0.24f) },
+            { "Launcher_Turn_Mirror", new Vector2(0.25f, 0.26f) }
         };
         // the end of the blade in the sword bone: the point, and the corner of the cutting edge
         static readonly Vector3[] Blade = { new Vector3(0.0475f, 1.198f, 0f), new Vector3(-0.0475f, 1.108f, 0f) };
         const float TipTouches = 0.02f;         // a clip whose blade is this close to the floor means it to lie on it
         const float WristGives = 50f;           // degrees
 
-        /// <summary>He is dragging the sword behind him, so a jump or a light attack can start from there.</summary>
-        public bool Drags { get { return Clip == "Run" || Clip == "Dash" || Clip == "Dash_ToRun" || Clip == "Land_ToRun" || (Clip == "Run_Start" || Clip == "Land_Hero_ToRun") && ClipTime > 0.2f || Clip != null && Clip.StartsWith("Turn"); } }
-        /// <summary>The clip that fits where the sword is now: out of the run, the drag is the wind-up.</summary>
-        public string Variant(string clip)
+        /// <summary>The clips that take him into the run: which frame of Run they begin on, and how many of its frames they go through in one. The newer ones are made for his real speed, 7.9 m/s; Run itself for 4.9.</summary>
+        static readonly Dictionary<string, Vector2> Leads = new Dictionary<string, Vector2>
         {
-            if (EmptyHand > 0.5f || !Drags || clip != "Atk_L" && clip != "Jump_Takeoff") return clip;
-            return clips.ContainsKey(clip + "_Run") ? clip + "_Run" : clip;
+            { "Run_Start", new Vector2(53f, 1f) }, { "Land_ToRun", new Vector2(0f, 1f) }, { "Dash_ToRun", new Vector2(26f, 1f) },
+            { "Dash_ToRun_Mirror", new Vector2(53f, 1f) }, { "Land_Hero_ToRun", new Vector2(49f, 1f) }, { "Turn_Hop_ToRun", new Vector2(27f, 1.6122f) },
+            { "Turn_Hop_ToRun_Mirror", new Vector2(0f, 1.6122f) }, { "Turn_Hop_Continue", new Vector2(49.1633f, 1.6122f) }, { "Turn_Hop_Continue_Mirror", new Vector2(22.1633f, 1.6122f) },
+            { "Dash_Back_ToRun", new Vector2(30.0367f, 1.6122f) }, { "Dash_Back_ToRun_Mirror", new Vector2(3.0367f, 1.6122f) }, { "Dash_Back_Turn", new Vector2(27f, 1.6122f) },
+            { "Dash_Back_Turn_Mirror", new Vector2(0f, 1.6122f) }, { "Turn_Quick", new Vector2(33.5837f, 1.6122f) },
+            { "Turn_Slide_ToRun", new Vector2(27f, 1.6122f) }, { "Turn_Slide_ToRun_Mirror", new Vector2(0f, 1.6122f) }, { "Turn_Slide_Continue", new Vector2(1f, 1.6122f) },
+            { "Turn_Slide_Continue_Mirror", new Vector2(28f, 1.6122f) }
+        };
+        /// <summary>Frame of Run that fits his legs now. The left foot lands at 0, the right one at 27. -1 = he is not running.</summary>
+        public float RunFrame()
+        {
+            if (Clip == "Run") return Mathf.Repeat(ClipTime / Frame, 54f);
+            Vector2 a; return Clip != null && Leads.TryGetValue(Clip, out a) ? Mathf.Repeat(a.x + a.y * ClipTime / Frame, 54f) : -1f;
         }
+        /// <summary>A clip that ends in the run and is made for full speed.</summary>
+        public bool FullSpeed { get { Vector2 a; return Clip != null && Leads.TryGetValue(Clip, out a) && a.y > 1.2f; } }
+
+        /// <summary>He is dragging the sword behind him, so a jump can start from there.</summary>
+        public bool Drags { get { return Clip == "Run" || Dashes(Clip) || Clip == "Dash_ToRun" || Clip == "Land_ToRun" || RunFrame() >= 0f && ClipTime > 0.2f; } }
+        /// <summary>Hit 2, 3 or 4, or the launcher, right after the hit before it: the two clips are made to run into each other. Later he has already gone back to his stance.</summary>
+        bool Follows(string before) { float next; return Clip != null && Clip.StartsWith(before) && !Clip.EndsWith("_Late") | Clip == before + "_Late" && NextAfter(Clip, out next) && ClipTime < clips[Clip].length - Recovery(Clip) + next + 0.13f; }
+        static float Recovery(string clip) { return clip.StartsWith("Attack_1") ? 0.43f : clip.StartsWith("Attack_2") ? 0.43f : clip.StartsWith("Attack_3") ? 0.5f : 0.85f; }
+
+        /// <summary>The version of a clip that fits the pose he is in. turned = he faces the other way from this moment on.</summary>
+        public string Variant(string clip, bool turned = false)
+        {
+            string v = clip, mirror = Clip != null && Clip.EndsWith("_Mirror") ? "_Mirror" : "";
+            bool strides = RunFrame() >= 0f, comesRound = turned && (Hops || strides && !TurnsUntil(0.22f) || Clip == "Idle" || Dashes(Clip)) || !turned && TurnsUntil(Halfway);          // his body still faces the old way
+            if (clip == "Jump_Takeoff") v = EmptyHand <= 0.5f && Drags && !comesRound ? clip + "_Run" : clip;
+            else if (clip == "Attack_1" || clip == "Launcher")
+            {
+                if (comesRound) v = (strides || Dashes(Clip)) && !TurnsUntil(Halfway) ? Closest(clip + "_Turn", clip + "_Turn_Mirror", true) : clip + "_Turn" + mirror;
+                else if (Clip == "Dash" || Clip == "Dash_ToRun" && ClipTime < 0.06f) v = clip + "_Dash";
+                else if (turned && Clip == "Turn_Quick" && ClipTime < 0.12f) v = clip;
+                else if (strides || Clip == "Dash_Mirror" || (Clip.StartsWith("Run_Stop") || Clip.StartsWith("Dash_End")) && ClipTime < 0.18f) v = Closest(clip + "_Run", clip + "_Run_Mirror");
+                else if (clip == "Attack_1" && Follows("Attack_4")) v = "Attack_1_After_4";
+                else if (clip == "Launcher") for (int i = 1; i <= 3; i++) if (Follows("Attack_" + i)) v = "Launcher_After_" + i;
+            }
+            else if (clip == "Attack_2" || clip == "Attack_3" || clip == "Attack_4") v = Follows("Attack_" + (clip[7] - '1')) && !(turned && clip == "Attack_4") ? clip : clip + "_Late";
+            else if (clip == "Dash") v = Closest("Dash", "Dash_Mirror");
+            else if (clip == "Turn_Hop" || clip == "Turn_Slide") v = Closest(clip, clip + "_Mirror");
+            else if (clip == "Dash_Back") v = Hops || TurnsUntil(Halfway) ? clip + mirror : Closest("Dash_Back", "Dash_Back_Mirror");
+            return clips.ContainsKey(v) ? v : clip;
+        }
+        static bool Dashes(string clip) { return clip == "Dash" || clip == "Dash_Mirror"; }
+        /// <summary>He stops to change direction: the slide, or the older hop.</summary>
+        bool Hops { get { return Clip == "Turn_Hop" || Clip == "Turn_Hop_Mirror" || Slides(Clip); } }
+        static bool Slides(string clip) { return clip == "Turn_Slide" || clip == "Turn_Slide_Mirror"; }
+        /// <summary>Up to this second of a turn an attack or a dash still starts from his back.</summary>
+        float Halfway { get { return Clip != null && Clip.StartsWith("Turn_Slide") ? 0.15f : 0.10f; } }
+        /// <summary>He has stopped and is coming round, up to this second.</summary>
+        bool TurnsUntil(float second) { return Clip != null && ClipTime < second && (Clip.StartsWith("Turn_Hop_ToRun") || Clip.StartsWith("Turn_Hop_End") || Clip.StartsWith("Turn_Slide_ToRun") || Clip.StartsWith("Turn_Slide_End") || Clip.StartsWith("Dash_Back_Turn") || Clip == "Turn_Quick"); }
+
+        /// <summary>Which of two clips starts with the feet closest to where they are now.</summary>
+        string Closest(string a, string b, bool turned = false)
+        {
+            if (!clips.ContainsKey(a) || !clips.ContainsKey(b)) return a;
+            float costA = Away(a, turned), costB = Away(b, turned); Restore();
+            return costB < costA ? b : a;
+        }
+        float Away(string clip, bool turned)
+        {
+            float cost = 0f; Evaluate(clip, 0f);
+            foreach (Leg l in legs) { Vector3 off = Ball(l) - (turned ? new Vector3(-l.ball.x, l.ball.y, -l.ball.z) : l.ball); off.y *= 1.5f; cost += off.sqrMagnitude; }
+            return cost;
+        }
+        /// <summary>Where in the run the feet are closest to where they are now.</summary>
+        public float StepInto(string clip)
+        {
+            float best = float.MaxValue, at = 0f;
+            for (float t = 0f; t < clips[clip].length - 0.01f; t += 2f * Frame)
+            {
+                Evaluate(clip, t); float cost = 0f; var low = new[] { Low(legs[0]), Low(legs[1]) };
+                foreach (Leg l in legs) { Vector3 off = Ball(l) - l.ball; off.y *= 1.5f; cost += off.sqrMagnitude; }
+                Evaluate(clip, t + 0.05f); for (int j = 0; j < 2; j++) if (low[j] > 0.008f && Low(legs[j]) < low[j] && legs[j].ball.y < 0.06f) cost += 0.06f;      // a foot that stands now may lift, but it cannot be on its way down
+                if (cost < best) { best = cost; at = t; }
+            }
+            Restore(); return at;
+        }
+        void Restore() { for (int i = 0; i < bones.Length; i++) { bones[i].localRotation = poseQ[i]; bones[i].localPosition = poseP[i]; } }
+
         /// <summary>When the next attack may start: seconds into the recovery. Attacks that are not in this list end the combo.</summary>
         static readonly Dictionary<string, float> NextFrom = new Dictionary<string, float>
         {
-            { "Atk_L", 0.1f }, { "Atk_L_Run", 0.1f }, { "Atk_LL", 0.1f }, { "Atk_LLL", 0.1f }, { "Atk_H", 0.18f }, { "Atk_HH", 0.18f },
-            { "Atk_LH", 0.18f }, { "Atk_LLH", 0.18f }, { "Atk_HHL", 0.1f }, { "Atk_HHLL", 0.1f }, { "Atk_LHL", 0.2f }, { "AirAtk_L", 0.1f },
-            { "AirAtk_LL", 0.1f }, { "AirAtk_LLL", 0.1f }
+            { "Attack_1", 0.1f }, { "Attack_1_After_4", 0.1f }, { "Attack_1_Dash", 0.1f }, { "Attack_1_Run", 0.1f }, { "Attack_1_Run_Mirror", 0.1f },
+            { "Attack_2", 0.1f }, { "Attack_3", 0.12f }, { "Attack_4", 0.42f }, { "Attack_4_Late", 0.42f }, { "Attack_2_Late", 0.1f },
+            { "Attack_3_Late", 0.12f }, { "Air_1", 0.1f }, { "Air_2", 0.1f }, { "Air_3", 0.1f }, { "Attack_1_Turn", 0.1f },
+            { "Attack_1_Turn_Mirror", 0.1f }
         };
         public static bool NextAfter(string clip, out float recovery) { return NextFrom.TryGetValue(clip, out recovery); }
         /// <summary>Clips that play once up to this second and then repeat only what comes after it: in the air he winds up tighter and tighter, then he holds it.</summary>
         static float LoopFrom(string clip) { return clip == "PowerSurge_Air_Hold" ? 1.05f : -1f; }
-        static readonly string[] Grounded = { "Atk_", "PowerSurge", "SpikeThrow", "SpikeCatch", "CutThrough", "ChargedFists", "Hit_" };
+        static readonly string[] Grounded = { "Attack_", "Launcher", "PowerSurge", "SpikeThrow", "SpikeCatch", "CutThrough", "ChargedFists", "Hit_" };
 
-        static bool Aloft(string clip) { return clip.StartsWith("Air") || clip.Contains("_Air"); }
+        static bool Aloft(string clip) { return clip.StartsWith("Air") || clip.Contains("_Air") || clip == "Launcher_Rise"; }
         /// <summary>Moves that plant his feet.</summary>
         static bool Plants(string clip) { if (Aloft(clip)) return false; foreach (string g in Grounded) if (clip.StartsWith(g)) return true; return false; }
-        static float Moved(string clip, float time) { Vector2 t; return Travel.TryGetValue(clip, out t) ? t.x * Mathf.Clamp01(time / t.y) : 0f; }
+        static float Moved(string clip, float time)
+        {
+            Vector2 t; if (Travel.TryGetValue(clip, out t)) return t.x * Mathf.Clamp01(time / t.y);
+            if (!Strides(clip)) return 0f;
+            const float V = 4.9f, A = 40f;                  // the run and the older clips around it
+            if (clip == "Run_Start") return time < V / A ? 0.5f * A * time * time : V * (time - 0.5f * V / A);
+            if (clip.StartsWith("Run_Stop")) { float s = Mathf.Min(time, V / A); return V * s - 0.5f * A * s * s; }
+            if (clip == "Run" || clip == "Land_ToRun" || clip.StartsWith("Dash_ToRun")) return V * time;
+            if (clip.StartsWith("Turn_Hop_End") || clip.StartsWith("Turn_Slide_End") || Slides(clip)) return 0f;
+            if (clip == "Turn_Hop" || clip == "Turn_Hop_Mirror") return Reversing(time);
+            if (clip.StartsWith("Turn_Hop") || clip.StartsWith("Turn_Slide_Continue") || clip.StartsWith("Dash_Back_Turn")) return Full * time;
+            if (clip == "Turn_Quick" || clip.StartsWith("Turn_Slide_ToRun")) return time < Full / Gas ? 0.5f * Gas * time * time : Full * (time - 0.5f * Full / Gas);
+            if (clip.StartsWith("Dash_Back_ToRun")) return -Reversing(time);
+            if (clip.StartsWith("Dash_Back_End")) { float s = Mathf.Min(time, Full / Stop); return -(Full * s - 0.5f * Stop * s * s); }
+            return -DashBackSpeed * time;
+        }
+        // How the game moves him, as the hop and the backward dash expect it: his full speed, and how fast he brakes, turns round, starts and stops (m/s, m/s2).
+        // Other values work too: a standing foot then stays where it is on the floor, and only the poses fit a little less well.
+        const float Full = 7.9f, Brake = 176f, Gas = 110f, Stop = 120f, DashBackSpeed = 20f;
+        static float Reversing(float t) { float a = Full / Brake, b = Full / Gas; return t < a ? Full * t - 0.5f * Brake * t * t : t < a + b ? 0.5f * Full * a - 0.5f * Gas * (t - a) * (t - a) : 0.5f * Full * (a - b) - Full * (t - a - b); }
+        /// <summary>The hop, the quick turn and the backward dash: their feet count on the speed of the game.</summary>
+        static bool Strides(string clip) { return clip.StartsWith("Turn_") || clip.StartsWith("Dash_Back") || clip == "Run" || clip.StartsWith("Run_St") || clip == "Land_ToRun" || clip.StartsWith("Dash_ToRun"); }
         public float Length(string clip) { return clips[clip].length; }
         public bool Has(string clip) { return clips.ContainsKey(clip); }
         public bool Loops(string clip) { return clips[clip].isLooping || LoopFrom(clip) >= 0f; }
@@ -670,13 +844,19 @@ public class SparkAnimator : MonoBehaviour
         public float BlendInto(string clip)
         {
             if (clip.StartsWith("Idle")) return 0.22f;
-            if (clip == "AirSlam_LLLH_Land") return 0.22f;               // the drill may stop at any point of its turn
-            if (clip.StartsWith("AirSlam")) return clip.EndsWith("_Land") ? 0.04f : 0.06f;
+            if (clip.StartsWith("Turn_Slide")) return Slides(clip) ? 0.09f : 0.07f;
+            if (clip.StartsWith("Turn_Hop") || clip.StartsWith("Dash_Back")) return clip == "Turn_Hop" || clip == "Turn_Hop_Mirror" ? 0.09f : clip == "Dash_Back" || clip == "Dash_Back_Mirror" ? 0.08f : 0.07f;
+            if (clip.Contains("_Turn")) return 0.12f;
+            if (clip.EndsWith("_Hang")) return 0.14f;
+            if (clip.EndsWith("_Late")) return 0.14f;
             switch (clip)
             {
+                case "Turn_Quick": return 0.12f;
+                case "Launcher_Rise": return 0.12f;
                 case "AirDash": return 0.05f;
+                case "Dash_Air": case "Dash_Air_End": return 0.07f;
                 case "WallJump": return 0.06f;
-                case "Dash": case "Jump_Takeoff": case "Jump_Takeoff_Run": return 0.07f;
+                case "Dash": case "Dash_Mirror": case "Jump_Takeoff": case "Jump_Takeoff_Run": return 0.07f;
                 case "Hit_Light": case "Hit_Heavy": case "Hit_Light_Back": case "Hit_Heavy_Back": case "Knockdown": return 0.08f;
                 case "Land_Hero": return 0.08f;
                 case "Land_Hero_ToRun": return 0.12f;
@@ -687,7 +867,7 @@ public class SparkAnimator : MonoBehaviour
                 case "Land": case "Land_ToRun": case "Run": return 0.12f;
                 case "Jump_Apex": case "Jump_Fall": return 0.18f;
             }
-            if (Plants(clip) || Aloft(clip)) return Clip != null && (Plants(Clip) || Aloft(Clip)) ? 0.10f : 0.14f;      // out of the move before it the poses match already
+            if (Plants(clip) || Aloft(clip)) return Clip != null && (Plants(Clip) || Aloft(Clip)) ? 0.11f : 0.14f;      // out of the move before it the poses match already
             return 0.16f;
         }
 
@@ -738,7 +918,15 @@ public class SparkAnimator : MonoBehaviour
                 for (int i = 0; i < bones.Length; i++) { poseQ[i] = oldQ[i] = bones[i].localRotation; poseP[i] = oldP[i] = bones[i].localPosition; }
                 return;
             }
-            int count = bones.Length; float T = Mathf.Max(0.001f, blend), TL = Mathf.Max(T, Limbs), g = Frame / Mathf.Max(lastDt, 1e-4f);
+            // He does not spin round in an instant. Clips that hold the turn themselves need no help; anything else that turns him, or stops him halfway round, gets the time for it.
+            bool round = clip.StartsWith("Turn") || clip.Contains("_Turn") || clip.StartsWith("Dash_Back");
+            if (!round && turn) blend = Mathf.Max(blend, clip == "Dash_Air" ? 0.18f : 0.28f);
+            else if (!round && TurnsUntil(0.22f) && clip != "Run") blend = Mathf.Max(blend, 0.24f);
+            else if (Dashes(Clip) && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.20f);
+            else if (Clip == "Dash_Air" && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.16f);
+            else if (Dashes(clip) && Plants(Clip)) blend = Mathf.Max(blend, 0.13f);
+            else if (!round && (Hops || Clip == "Dash_Back" || Clip == "Dash_Back_Mirror") && !clip.StartsWith("Run")) blend = Mathf.Max(blend, 0.18f);
+            int count = bones.Length; float T = Mathf.Max(0.001f, blend), TL = Mathf.Max(T, Dashes(clip) ? 0.13f : Limbs), g = Frame / Mathf.Max(lastDt, 1e-4f);
             float TS = Moves(clip) && !Moves(Clip) || Clip == "PowerSurge_To3" && clip != "PowerSurge_Hold3" ? Mathf.Max(TL, SwordOut) : TL;            // cut out of an attack: the heavy sword takes longer to come round than he does
             for (int i = 0; i < count; i++) { bones[i].localRotation = poseQ[i]; bones[i].localPosition = poseP[i]; }
             float[] stoodAt = { Low(legs[0]), Low(legs[1]) };
@@ -797,9 +985,13 @@ public class SparkAnimator : MonoBehaviour
                     else if (stood && down && far < 0.45f) { l.drift = l.off.z; l.off.y = l.off.z = 0f; l.offSpeed = Vector3.zero; }
                     else if (far > 0.04f) l.hop = Mathf.Min(0.08f, 0.012f + far * 0.3f);
                 }
-                else if (clip == "Dash") l.hop = stood ? 0.06f : 0f;                     // he shoots off: both feet leave the ground
+                else if ((clip == "Turn_Hop" || clip == "Turn_Hop_Mirror" || Slides(clip)) && onGround && later[j, 1] < 0.006f)       // the foot he throws himself back from comes down where it is
+                {
+                    l.follow = true; l.drift = Mathf.Clamp(l.off.z, -0.35f, 0.3f); l.off.z -= l.drift; l.offSpeed = Vector3.zero;
+                }
+                else if (Dashes(clip)) l.hop = Mathf.Clamp(far * 0.14f, stood ? 0.06f : 0f, 0.13f);                     // he shoots off: both feet leave the ground
                 else if (stood && down && lifts && far < 0.26f) { l.follow = l.hold = true; l.offSpeed = Vector3.zero; l.off.y = 0f; }
-                else if (far <= 0.04f || (landing && down))                         // already in the right place: follow the clip's foot exactly
+                else if (far <= 0.04f || landing && down && far < 0.12f)                         // already in the right place: follow the clip's foot exactly
                 {
                     l.follow = true;
                     if (down || later[j, 1] < 0.01f) l.offSpeed = Vector3.zero;
@@ -807,6 +999,7 @@ public class SparkAnimator : MonoBehaviour
                 }
                 else l.hop = Mathf.Min(0.11f, 0.012f + far * 0.4f);                 // too far away: a small step
             }
+            for (int i = 0; i < count; i++) { bones[i].localRotation = nowQ[i]; bones[i].localPosition = nowP[i]; }          // on screen nothing has changed yet; that matters while time stands still
             Clip = clip; ClipTime = time; blendTime = 0f; blendLength = T; limbLength = TL; swordLength = TS;
         }
 
@@ -818,7 +1011,7 @@ public class SparkAnimator : MonoBehaviour
             size = model.lossyScale.y; float moved = Vector3.Dot(model.position - lastPosition, model.forward) / size; lastPosition = model.position;
             if (Mathf.Abs(moved) > 1f) moved = 0f;                      // teleported
             floor = (floorY - model.position.y) / size; bool onGround = Mathf.Abs(floor) < 0.01f;
-            float expected = Clip == "PowerSurge_Fire3" ? moved : Moved(Clip, ClipTime + dt * Speed) - Moved(Clip, ClipTime);        // the third shot throws him back: there his feet plough over the floor with him
+            float expected = Clip == "PowerSurge_Fire3" || Slides(Clip) ? moved : Moved(Clip, ClipTime + dt * Speed) - Moved(Clip, ClipTime);        // the third shot throws him back, and he slides to change direction: there his feet plough over the floor with him
             ClipTime += dt * Speed; blendTime += dt; lastDt = dt;
             if (fresh)          // he was running: his weight carries on for a moment over the planted feet
             {
@@ -828,7 +1021,7 @@ public class SparkAnimator : MonoBehaviour
             lastPace = moved / dt; carryTime += dt;
             float carry = carryTime < Carry ? carrySpeed * carryTime * Mathf.Pow(1f - carryTime / Carry, 3f) : 0f;
             Evaluate(Clip, ClipTime); clipTip = BladeLow() / size;
-            bool act = Plants(Clip), stand = act && onGround;
+            bool act = Plants(Clip), strides = Strides(Clip), stand = (act || strides) && onGround;
             still = Mathf.Abs(moved) < 0.1f * dt ? still + dt : 0f;
             for (int j = 0; j < 2; j++)
             {
@@ -841,10 +1034,10 @@ public class SparkAnimator : MonoBehaviour
                     l.drift = l.stepFrom * (1f - m * m * (3f - 2f * m)); l.lift = 0.05f * s * s;
                     if (part >= 1f) l.step = -1f;
                 }
-                else if (low < 0.006f)
+                else if (low < (strides ? 0.016f : 0.006f))
                 {
-                    l.drift = Mathf.Clamp(l.drift - (moved - expected), -0.6f, 0.6f);
-                    if ((still > 0.04f && Mathf.Abs(l.drift) > 0.06f || Mathf.Abs(l.drift) > 0.32f) && legs[1 - j].step < 0f) { l.step = 0f; l.stepFrom = l.drift; }
+                    l.drift = Mathf.Clamp(l.drift - (moved - expected), strides ? -0.35f : -0.6f, strides ? 0.35f : 0.6f);
+                    if (!strides && (still > 0.04f && Mathf.Abs(l.drift) > 0.06f || Mathf.Abs(l.drift) > 0.32f) && legs[1 - j].step < 0f) { l.step = 0f; l.stepFrom = l.drift; }
                 }
                 else l.drift *= Mathf.Max(0f, 1f - dt / 0.05f);
                 if (l.hold && low > 0.008f) l.hold = false;
@@ -866,20 +1059,23 @@ public class SparkAnimator : MonoBehaviour
             if (carry != 0f) hips.position += model.forward * (carry * size);
             float k = Mathf.Min(1f, blendTime / (act ? limbLength : blendLength)), arc = k < 1f ? Mathf.Sin(Mathf.PI * Mathf.Pow(k, 0.75f)) : 0f; arc *= arc;
             bool even = Mathf.Abs(model.lossyScale.x - size) < 0.02f * size;                    // squashed flat (the placeholder for being down): leave the legs alone
+            float flying = Dashes(Clip) || Clip == "Dash_Back" || Clip == "Dash_Back_Mirror" ? Mathf.Min(0.03f, ClipTime * 1.5f) * Mathf.Clamp01((0.20f - ClipTime) / 0.03f) : 0f;          // no foot drags on the floor while he shoots off
             if (even) foreach (Leg l in legs)
             {
                 if (l.steer) Move(l, model.TransformPoint(l.ball) - l.pointBone[1].TransformPoint(l.point[1]));
-                float low = Low(l) - floor, want = Mathf.Max(l.hop * arc, l.lift), up = Mathf.Max(low < want ? want - Mathf.Max(low, 0f) : 0f, low < 0f ? -low : 0f);
+                float low = Low(l) - floor, want = Mathf.Max(Mathf.Max(l.hop * arc, l.lift), flying), up = Mathf.Max(low < want ? want - Mathf.Max(low, 0f) : 0f, low < 0f ? -low : 0f);
                 if (up > 1e-5f) Move(l, Vector3.up * (up * size), l.step >= 0f || act && l.hop > 0f ? StepFold : MinFold);
             }
             float under = Mathf.Min(Low(legs[0]), Low(legs[1])) - floor;
-            if (under < 0f) hips.position += Vector3.up * (-under * size);       // a leg that cannot fold further lifts the body instead
+            if (under < flying) hips.position += Vector3.up * ((flying - under) * size);       // a leg that cannot fold further lifts the body instead
 
             TipToGround(dt, onGround, floorY);
             for (int i = 0; i < bones.Length; i++) { poseQ[i] = bones[i].localRotation; poseP[i] = bones[i].localPosition; }
             foreach (Leg l in legs) l.ball = Ball(l);
+            // after the pose is remembered: the next move starts from the level pose
+            if (even && Slope(onGround && Ground != null && !Lies(Clip, ClipTime), dt, floorY)) { float keep = wristTurn; TipToGround(0f, onGround, floorY); wristTurn = keep; }
             // lying down he lets his head fall towards the camera (it looks along +Z), whichever way he faces: that is where his eye goes out
-            bool lies = Clip == "Downed_Loop" || Clip == "Knockdown" && ClipTime > 0.7f || Clip == "Death" && ClipTime > 1.9f || Clip == "GetUp" && ClipTime < 0.2f;
+            bool lies = Lies(Clip, ClipTime);
             aside = Mathf.MoveTowards(aside, lies ? 1f : 0f, dt / 0.7f);
             if (aside > 0f)
             {
@@ -888,6 +1084,50 @@ public class SparkAnimator : MonoBehaviour
             }
             fingersOpen = Mathf.MoveTowards(fingersOpen, !Clip.StartsWith("SpikeThrow") && !Clip.StartsWith("SpikeCatch") && !Moves(Clip) ? EmptyHand : 0f, dt / 0.15f);
             if (fingersOpen > 0f) for (int i = 0; i < fingers.Length; i++) fingers[i].localRotation = Quaternion.Slerp(fingers[i].localRotation, openHand[i], 0.6f * fingersOpen);
+        }
+
+        static bool Lies(string clip, float t) { return clip == "Downed_Loop" || clip == "Knockdown" && t > 0.7f || clip == "Death" && t > 1.9f || clip == "GetUp" && t < 0.2f; }
+
+        /// <summary>Puts each foot on the ground that is really under it and lays its sole along the slope. His body sinks a little, so the lower foot still gets there. Returns false on level ground.</summary>
+        bool Slope(bool walks, float dt, float floorY)
+        {
+            float want = 0f; Vector3 ahead = model.forward * (0.13f * size);
+            if (Vector3.Dot(model.forward, leanedTo) < 0f) foreach (Leg l in legs) l.tilt = -l.tilt;        // he turned round: what leaned forward now leans back
+            leanedTo = model.forward;
+            foreach (Leg l in legs)
+            {
+                float y = 0f, tilt = 0f; Vector3 here = l.pointBone[1].TransformPoint(l.point[1]);
+                if (walks)
+                {
+                    y = (FootAt(here, floorY) - floorY) / size;
+                    float a = FootAt(here + ahead, floorY), b = FootAt(here - ahead, floorY); tilt = Mathf.Abs(a - b) > 0.26f * size ? 0f : Mathf.Atan2(a - b, 0.26f * size) * 180f / Mathf.PI;       // a step is not a slope
+                }
+                float quick = (here - l.last).magnitude / size / dt, rate = quick > 60f ? 1000f : 1.5f + 0.9f * quick; l.last = here;
+                l.ground = Mathf.MoveTowards(l.ground, y, rate * dt); l.tilt = Mathf.MoveTowards(l.tilt, tilt, 360f * dt); want = Mathf.Min(want, l.ground);
+            }
+            sink = Mathf.MoveTowards(sink, want, (0.8f + 0.5f * Mathf.Abs(lastPace)) * dt);
+            if (sink > -1e-4f && Mathf.Abs(legs[0].ground) < 1e-4f && Mathf.Abs(legs[1].ground) < 1e-4f && Mathf.Abs(legs[0].tilt) + Mathf.Abs(legs[1].tilt) < 0.05f) return false;
+            var spot = new Vector3[2]; var down = new float[2];
+            for (int j = 0; j < 2; j++) { Leg l = legs[j]; down[j] = 1f - Mathf.Clamp01((Low(l) - floor) / 0.14f); spot[j] = l.pointBone[1].TransformPoint(l.point[1]) + Vector3.up * (l.ground * size); }
+            hips.position += Vector3.up * (sink * size);
+            for (int pass = 0; pass < 3; pass++)
+            {
+                float up = 0f;
+                for (int j = 0; j < 2; j++)
+                {
+                    Leg l = legs[j]; if (pass == 0) l.foot.rotation = Quaternion.AngleAxis(-l.tilt * down[j], model.right) * l.foot.rotation;
+                    Move(l, spot[j] - l.pointBone[1].TransformPoint(l.point[1]), StepFold); up = Mathf.Max(up, spot[j].y - l.pointBone[1].TransformPoint(l.point[1]).y);
+                }
+                if (up < 0.002f * size) break;
+                hips.position += Vector3.up * up;           // uphill a knee cannot fold any further: his body gives way upward
+            }
+            return true;
+        }
+        float sink; Vector3 leanedTo;
+        float FootAt(Vector3 point, float floorY)
+        {
+            float y = Ground(point);
+            return float.IsNaN(y) || Mathf.Abs(y - floorY) > 0.45f * size ? floorY : y;             // over a ledge: he holds the foot level
         }
 
         /// <summary>The blade never goes through the ground, and where a clip lays its tip on the floor it stays on the floor: during blends, up and down slopes. His wrist gives.</summary>
@@ -939,14 +1179,16 @@ public class SparkAnimator : MonoBehaviour
         /// <summary>How much a movement clip is running (0 to 1) and which second of Run it matches.</summary>
         float RunPart(string clip, float time, out float at)
         {
-            float t = Mathf.Clamp01(time / clips[clip].length); at = time;
-            if (clip == "Run_Start") { at = time - Frame; return t; }
+            float t = Mathf.Clamp01(time / clips[clip].length); at = time; Vector2 a;
             if (clip == "Run_Stop") { at = time + 51f * Frame; return Mathf.Clamp01(1f - 1.6f * t); }
             if (clip == "Run_Stop_Mirror") { at = time + 24f * Frame; return Mathf.Clamp01(1f - 1.6f * t); }
-            if (clip == "Dash_ToRun") { at = time + 26f * Frame; return t; }
-            if (clip == "Land_Hero_ToRun") { at = time - 5f * Frame; return t; }
-            if (clip == "Land_ToRun") return t;
-            return clip == "Run" || clip.StartsWith("Turn") ? 1f : 0f;
+            if (Leads.TryGetValue(clip, out a)) { at = (a.x + a.y * time / Frame) * Frame; return clip.StartsWith("Turn") ? 1f : t; }
+            if (clip == "Turn_Hop" || clip == "Turn_Hop_Mirror") { at = (clip == "Turn_Hop" ? 2f : 29f) * Frame; return 1f; }
+            if (Slides(clip)) { at = (clip == "Turn_Slide" ? 2f : 29f) * Frame; return 1f; }
+            if (clip.StartsWith("Turn_Slide_End")) { at = (clip == "Turn_Slide_End" ? 27f : 0f) * Frame; return 1f - t; }
+            if (clip.StartsWith("Turn_Hop_End")) { at = (clip == "Turn_Hop_End" ? 27f : 0f) * Frame; return 1f - t; }
+            if (clip.StartsWith("Dash_Back")) { at = 2f * Frame; return clip.StartsWith("Dash_Back_End") ? 0f : 1f - t; }
+            return clip == "Run" ? 1f : 0f;
         }
 
         /// <summary>Other moves without the sword: how far his left arm hangs as in Idle_Empty, or holds on to the wall itself.</summary>
@@ -1036,8 +1278,7 @@ public class SparkAnimator : MonoBehaviour
             Vector3 h = l.upper.position, k = l.mid.position, t = l.lower.position, t2 = t + by;
             float a = Vector3.Distance(k, h), b = Vector3.Distance(t, k), d = Vector3.Distance(t2, h), d2 = Mathf.Min(Mathf.Max(d, fold * size), (a + b) * 0.999f);
             t2 = h + (t2 - h) * (d2 / d);
-            Vector3 axis = (t2 - h) / d2, n = Vector3.Cross(t - h, k - h), hinge = l.mid.right * l.kneeSide;
-            if (Vector3.Dot(n, hinge) <= 1e-3f) n = hinge;
+            Vector3 axis = (t2 - h) / d2, n = l.mid.right * l.kneeSide;            // the knee bends about its own hinge, so it can never flip over
             Vector3 side = Vector3.Cross(n, axis).normalized;
             float x = (a * a - b * b + d2 * d2) / (2f * d2);
             Vector3 k2 = h + axis * x + side * Mathf.Sqrt(Mathf.Max(a * a - x * x, 0f));

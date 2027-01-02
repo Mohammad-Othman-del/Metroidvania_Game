@@ -58,7 +58,8 @@ namespace Metroidvania.Player
         /// <summary>Loops whose steps kick up dust: how long one cycle is.</summary>
         static readonly Dictionary<string, float> cycles = new()
         {
-            { "Run", 58f / 60f }, { "HeavyThrow_Walk", 1.2f }, { "FurnaceCharge_Loop", 0.54f },
+            { "Run", 58f / 60f }, { "HeavyThrow_Walk", 1.2f }, { "FurnaceCharge_Loop", 0.40f },
+            { "ShieldBrace_Walk", 0.90f }, { "ShieldBrace_Walk_Back", 0.73f },
         };
 
         readonly Dictionary<string, Transform> bones = new();
@@ -234,60 +235,51 @@ namespace Metroidvania.Player
             // Movement
             Add("Idle", Steam(VentL, 0.5f, Forever, 1.6f, 1), Steam(VentR, 1.3f, Forever, 1.6f, 1)); // thin smoke, very little
             Add("Run", Dust(FootL, 0f, 4), Dust(FootR, 0.48f, 4), Steam(VentL, 0.2f, Forever, 0.8f, 1), Steam(VentR, 0.6f, Forever, 0.8f, 1));
-            Add("Run_Start", Dust(FootL, 0.25f, 6));
-            Add("Run_Stop", Puffs(FootL, 0.05f, 0.35f, 0.1f));
-            Add("Run_Stop_Mirror", Puffs(FootR, 0.05f, 0.35f, 0.1f));
-            foreach (string turn in new[] { "Turn_LeftToRight", "Turn_RightToLeft" })
-                Add(turn, Puffs(FootL, 0.05f, 0.25f, 0.1f), Dust(FootR, 0.20f, 5));
+            Add("Run_Start", Dust(FootL, 0.15f, 6));
+            Add("Run_Stop", Puffs(FootL, 0.05f, 0.15f, 0.05f));
+            Add("Run_Stop_Mirror", Puffs(FootR, 0.05f, 0.15f, 0.05f));
+            // Turning round he slides on one foot, then on both, and pushes off with the first.
+            foreach ((string turn, string first, string second) in new[] { ("Turn_RightToLeft", FootL, FootR), ("Turn_LeftToRight", FootR, FootL) })
+                Add(turn, Puffs(first, 0.05f, 0.30f, 0.05f), Puffs(second, 0.17f, 0.30f, 0.05f), Sparks(first, 0.05f, 0.30f, 0.08f, 2), Dust(first, 0.32f, 6));
             Add("Jump_Takeoff", Dust(null, 0.05f, 10));
-            Add("Land", Dust(null, 0.03f, 14));
-            Add("Land_ToRun", Dust(null, 0.03f, 14));
-            Add("Dash", Puffs(FootL, 0f, Forever, 0.05f), Puffs(FootR, 0.02f, Forever, 0.05f), Sparks(FootL, 0.02f, 5));
-            Add("Dash_End", Puffs(FootL, 0f, 0.2f, 0.06f), Puffs(FootR, 0.03f, 0.2f, 0.06f));
+            Add("Land", Dust(null, 0.03f, 6), Dust(null, 0.12f, 14));
+            Add("Land_ToRun", Dust(null, 0.03f, 6), Dust(null, 0.12f, 14));
+            Add("Dash", Dust(FootL, 0.03f, 10), Trail("Pad_R", 0.08f, 0.22f));
+            Add("Dash_End", Dust(FootR, 0f, 16), Puffs(FootR, 0.02f, 0.12f, 0.05f)); // the front foot lands as the dash ends
+            Add("Dash_ToRun", Dust(FootR, 0f, 16));
+            Add("Dash_Air", Trail("Pad_R", 0.03f, 0.20f));
+            foreach ((string version, string front) in new[] { ("Dash_Back", FootL), ("Dash_Back_Mirror", FootR) })
+                Add(version, Dust(front, 0f, 18), Sparks(front, 0f, 8), Puffs(front, 0.05f, 0.15f, 0.05f, 2));
+            Add("Dash_Back_End", Dust(FootR, 0f), Dust(FootL, 0.07f), Puffs(FootR, 0.02f, 0.18f, 0.05f), Puffs(FootL, 0.08f, 0.18f, 0.05f),
+                Jet(VentL, 0.15f), Jet(VentR, 0.15f));
+            Add("Dash_Back_ToRun", Puffs(FootL, 0f, 0.29f, 0.05f), Puffs(FootR, 0f, 0.29f, 0.05f), Dust(FootL, 0.45f, 8));
+            Add("Dash_Back_Turn", Puffs(FootR, 0f, 0.12f, 0.05f));
+            Add("Dash_Back_Turn_Mirror", Puffs(FootR, 0f, 0.12f, 0.05f));
             Add("Land_Hero", Dust(FistR, 0.10f, 26), Sparks(FistR, 0.10f, 10), Shake(0.10f, 4));
 
-            // Ground combos: steam at the elbow as the swing starts, a streak behind the fist, bursts for finishers
-            foreach (string version in new[] { "", "_Run", "_Run_Mirror" }) // the versions out of the run
+            // Attacks: steam at the elbow of the arm that hits as the swing starts, a streak behind the fist, bursts for the finishers
+            foreach (string version in new[] { "", "_Run", "_Run_Mirror" }) // the versions out of the run have the same times
             {
-                Add("Atk_L" + version, Jet(ElbowL, 0.20f), Trail(FistL, 0.20f, 0.35f), Dust(FootL, 0.19f, 5));
-                Add("Atk_H" + version, Jet(ElbowR, 0.34f), Jet(VentL, 0.05f), Jet(VentR, 0.05f), Trail(FistR, 0.36f, 0.53f));
+                Add("Attack_1" + version, Dust(FootL, 0.23f, 5), Jet(ElbowR, 0.27f), Trail(FistR, 0.27f, 0.42f));
+                Add("Launcher" + version, Sparks(FistL, 0.28f, 0.38f, 0.04f, 3), Sparks(FistR, 0.28f, 0.38f, 0.04f, 3),
+                    Jet(ElbowL, 0.34f), Jet(ElbowR, 0.34f), Jet(VentL, 0.34f), Jet(VentR, 0.34f), Trail(FistL, 0.38f, 0.56f), Trail(FistR, 0.38f, 0.56f));
             }
-            Add("Atk_LL", Jet(ElbowR, 0.20f), Trail(FistR, 0.20f, 0.35f));
-            Add("Atk_LLL", Jet(ElbowL, 0.20f), Trail(FistL, 0.20f, 0.35f));
-            Add("Atk_LLLL", Dust(FootL, 0.45f), Trail(FistL, 0.42f, 0.62f), Trail(FistR, 0.42f, 0.62f), Sparks(FistR, 0.62f, 18));
-            Add("Atk_LLLH", Jet(ElbowR, 0.25f), Jet(ElbowR, 0.50f), Trail(FistR, 0.56f, 0.74f), Sparks(FistR, 0.74f, 24),
-                Puffs(FootL, 0.77f, 1f, 0.08f), Puffs(FootR, 0.77f, 1f, 0.08f));
-            Add("Atk_LLH", Jet(ElbowR, 0.34f), Trail(FistR, 0.36f, 0.53f));
-            Add("Atk_LLHL", Trail(FistL, 0.45f, 0.66f), Sparks(FistL, 0.66f, 18));
-            Add("Atk_LH", Jet(ElbowR, 0.34f), Trail(FistR, 0.36f, 0.53f));
-            Add("Atk_LHL", Steam("Palm_L", 0.63f, 10), Sparks("Palm_R", 0.63f, 10));
-            Add("Atk_LHLL", Dust(FootL, 0.25f), Trail(FistR, 0.62f, 0.80f), Sparks(FistR, 0.80f, 18));
-            Add("Atk_LHH", Trail(FistL, 0.50f, 1.02f), Trail(FistR, 0.50f, 1.02f), Puffs(FootL, 0.55f, 0.90f, 0.1f), Puffs(FootR, 0.55f, 0.90f, 0.1f));
-            Add("Atk_HH", Jet(ElbowL, 0.34f), Trail(FistL, 0.36f, 0.53f));
-            Add("Atk_HHH", Trail(FistL, 0.60f, 0.80f), Trail(FistR, 0.60f, 0.80f), Dust(FistR, 0.82f, 24), Sparks(FistL, 0.82f, 10));
-            Add("Atk_HHL", Jet(ElbowR, 0.20f), Trail(FistR, 0.20f, 0.35f));
-            Add("Atk_HHLL", Jet(ElbowL, 0.20f), Trail(FistL, 0.20f, 0.35f));
-            Add("Atk_HHLLL", Dust(FootL, 0.24f), Dust(null, 0.65f, 16), Sparks(FistL, 0.75f), Sparks(FistR, 0.75f));
-            Add("Atk_HHLLH", Trail(FistR, 0.35f, 0.86f), Sparks(FistR, 0.88f, 18), Dust(FistR, 0.88f, 24));
-            foreach (string finisher in new[] { "LLLL", "LLLH", "LLHL", "LHLL", "LHH", "HHH", "HHLLL", "HHLLH" })
-                Add("Atk_" + finisher, Jet(VentL, 0.05f, 10), Jet(VentR, 0.05f, 10));
-
-            // Launcher and air
-            Add("Atk_Launcher", Sparks(FistL, 0.28f, 6), Sparks(FistR, 0.33f, 6), Trail(FistL, 0.38f, 0.56f), Trail(FistR, 0.38f, 0.56f));
-            Add("AirAtk_L", Trail(FistL, 0.20f, 0.35f));
-            Add("AirAtk_LL", Trail(FistR, 0.26f, 0.41f));
-            Add("AirAtk_LLL", Trail(FistL, 0.30f, 0.45f), Trail(FistR, 0.30f, 0.45f));
-            Add("AirAtk_LLLL", Trail(FistL, 0.33f, 0.70f), Trail(FistR, 0.33f, 0.70f), Sparks(FistL, 0.80f), Sparks(FistR, 0.80f));
-            Add("AirSlam_H_Loop", Trail(FistR, 0f, Forever));
-            Add("AirSlam_LH_Loop", Trail(FootL, 0f, Forever), Trail(FootR, 0f, Forever));
-            Add("AirSlam_LLH_Loop", Trail("Pad_R", 0f, Forever));
-            Add("AirSlam_LLLH_Loop", Trail(FistL, 0f, Forever), Trail(FistR, 0f, Forever));
-            Add("AirSlam_H_Land", Sparks(FistR, 0.03f), Dust(FistR, 0.03f, 18));
-            Add("AirSlam_LLH_Land", Sparks("Pad_R", 0.03f), Dust("Pad_R", 0.03f, 18));
-            Add("AirSlam_LH_Land", Dust(null, 0f, 18), Dust(FistL, 0.15f, 8), Dust(FistR, 0.15f, 8));
-            Add("AirSlam_LLLH_Land", Sparks(FistL, 0.15f), Sparks(FistR, 0.15f), Dust(FistR, 0.15f, 26));
+            Add("Attack_2", Jet(ElbowL, 0.27f), Trail(FistL, 0.27f, 0.43f));
+            Add("Attack_3", Steam(VentL, 0.25f, 0.45f, 0.06f, 2), Steam(VentR, 0.28f, 0.45f, 0.06f, 2), Dust(FootL, 0.48f),
+                Trail(FistL, 0.48f, 0.66f), Trail(FistR, 0.48f, 0.66f), Jet(ElbowL, 0.54f), Jet(ElbowR, 0.54f), Jet(VentL, 0.54f, 10), Jet(VentR, 0.54f, 10),
+                Dust(FistR, 0.66f, 26), Dust(FistL, 0.70f, 14));
+            Add("Launcher_Rise", Trail(FistL, 0f, 0.15f), Trail(FistR, 0f, 0.15f));
+            Add("Air_1", Jet(ElbowR, 0.27f), Trail(FistR, 0.27f, 0.42f));
+            Add("Air_2", Jet(ElbowL, 0.27f), Trail(FistL, 0.27f, 0.43f));
+            foreach (string hang in new[] { "Air_1_Hang", "Air_2_Hang" }) // held in the air: now and then
+                Add(hang, Steam(VentL, 0.15f, Forever, 0.7f, 2), Steam(VentR, 0.45f, Forever, 0.7f, 2),
+                    Puffs(FootL, 0.25f, Forever, 0.8f, 1), Puffs(FootR, 0.60f, Forever, 0.8f, 1));
+            Add("Air_3", Trail(FistL, 0.38f, 0.52f), Trail(FistR, 0.38f, 0.52f), Jet(ElbowL, 0.43f), Jet(ElbowR, 0.43f),
+                Sparks(FistL, 0.52f), Sparks(FistR, 0.52f), Steam(FistR, 0.52f, 12));
 
             // Abilities (the slam's shockwave, shake and dust are in GroundSlamAbility; blocked hits spark in CombatFeedback)
+            Add("ShieldBrace_Walk", Dust(FootL, 0f, 5), Dust(FootR, 0.45f, 5));
+            Add("ShieldBrace_Walk_Back", Dust(FootR, 0f, 5), Dust(FootL, 0.35f, 5));
             Add("ShieldBrace_Block", Puffs(FootL, 0f, 0.15f, 0.06f), Puffs(FootR, 0f, 0.15f, 0.06f));
             Add("GroundSlam_Air_Start", Jet(VentL, 0.05f), Jet(VentR, 0.05f));
             Add("GroundSlam_Air_Loop", Trail(FistL, 0f, Forever), Trail(FistR, 0f, Forever));
@@ -295,11 +287,11 @@ namespace Metroidvania.Player
             Add("HeavyThrow_Lift", Dust(FistR, 0.55f));
             Add("HeavyThrow_Walk", Dust(FootL, 0f, 8), Dust(FootR, 0.60f, 8));
             Add("HeavyThrow_LaunchPartner", Dust(null, 1.05f, 20));
-            Add("FurnaceCharge_Start", Steam(VentL, 0.10f, 0.53f, 0.06f, 2), Steam(VentR, 0.13f, 0.53f, 0.06f, 2), Dust(FootR, 0.18f));
+            Add("FurnaceCharge_Start", Steam(VentL, 0.10f, 0.53f, 0.06f, 2), Steam(VentR, 0.13f, 0.53f, 0.06f, 2), Dust(FootR, 0.18f), Dust(FootR, 0.45f));
             Add("FurnaceCharge_Loop", Steam(VentL, 0f, Forever, 0.04f, 4), Steam(VentR, 0.02f, Forever, 0.04f, 4),
-                Dust(FootL, 0f, 8), Dust(FootR, 0.27f, 8), Puffs("Pad_R", 0f, Forever, 0.08f));
-            Add("FurnaceCharge_Smash", Dust("Pad_R", 0f, 26), Shake(0f, 4));
-            Add("FurnaceCharge_Stop", Puffs(FootL, 0.10f, 0.60f, 0.08f), Puffs(FootR, 0.14f, 0.60f, 0.08f), Jet(VentL, 0.40f), Jet(VentR, 0.40f));
+                Dust(FootL, 0f, 8), Dust(FootR, 0.20f, 8), Puffs("LowerArm_L", 0f, Forever, 0.1f), Puffs("LowerArm_R", 0.05f, Forever, 0.1f));
+            Add("FurnaceCharge_Smash", Dust("LowerArm_L", 0f, 14), Dust("LowerArm_R", 0f, 14), Shake(0f, 4), Jet(VentL, 0.18f), Jet(VentR, 0.18f));
+            Add("FurnaceCharge_Stop", Puffs(FootL, 0.03f, 0.15f, 0.05f), Puffs(FootR, 0.03f, 0.15f, 0.05f), Jet(VentL, 0.40f), Jet(VentR, 0.40f));
             foreach (string heat in new[] { "HeatShield_Loop", "HeatShield_Walk" })
                 Add(heat, Steam("Chest", 0f, Forever, 0.3f, 1), Steam("Pad_L", 0.1f, Forever, 0.3f, 1), Steam("Pad_R", 0.2f, Forever, 0.3f, 1));
             Add("HeatShield_End", Jet(VentL, 0.20f, 14), Jet(VentR, 0.20f, 14));

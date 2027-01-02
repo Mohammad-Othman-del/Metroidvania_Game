@@ -72,7 +72,7 @@ namespace Metroidvania.Abilities
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null)
             {
-                feedback.Freeze(impactHitStop);
+                feedback.PauseBody(gameObject, impactHitStop); // Forge lands heavily; the enemies hit pause with their own hits
                 feedback.ShakeCamera(impactShake);
                 feedback.PlayImpact(transform.position + Vector3.up * 0.1f, Vector2.up, dustColor, 18);
                 feedback.PlaySfx(impactClip, 1f, 0.75f);

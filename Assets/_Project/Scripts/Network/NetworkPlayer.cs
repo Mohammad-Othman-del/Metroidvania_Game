@@ -22,6 +22,7 @@ namespace Metroidvania.Network
         // Owner writes, everyone reads. Sent only when the value changes.
         readonly NetworkVariable<sbyte> facing = new(1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<byte> state = new(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<bool> dodgingBack = new(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
         PlayerController controller;
         HumanInputProvider humanInput;
@@ -76,8 +77,6 @@ namespace Metroidvania.Network
             }
             if (local && controller.ComboRunner != null)
                 controller.ComboRunner.StepStarted += OnComboStepStarted;
-            if (local && combat != null)
-                combat.SlamLanded += OnSlamLanded;
             if (IsServer && !local && combat != null && combat.HasCombos)
                 validator = new ComboValidator(combat.Combo, combat.Tuning);
             if (!local)
@@ -109,8 +108,6 @@ namespace Metroidvania.Network
             }
             if (controller.ComboRunner != null)
                 controller.ComboRunner.StepStarted -= OnComboStepStarted;
-            if (combat != null)
-                combat.SlamLanded -= OnSlamLanded;
             validator = null;
         }
 
@@ -130,15 +127,6 @@ namespace Metroidvania.Network
                 validator.OnStepStarted(index, serial, Time.timeAsDouble);
             if (combat != null)
                 combat.PlayRemoteStep(index);
-        }
-
-        void OnSlamLanded() => SlamLandedRpc();
-
-        [Rpc(SendTo.NotMe)]
-        void SlamLandedRpc()
-        {
-            if (combat != null)
-                combat.PlayRemoteSlamLanding();
         }
 
         /// <summary>
@@ -216,10 +204,12 @@ namespace Metroidvania.Network
             {
                 facing.Value = (sbyte)controller.Facing;
                 state.Value = (byte)controller.State;
+                dodgingBack.Value = controller.IsDodgingBack;
             }
             else
             {
                 controller.ShowFacing(facing.Value);
+                controller.IsDodgingBack = dodgingBack.Value; // before the state: the animation link reads it when the dodge starts
                 controller.ShowRemoteState(State); // e.g. lets the host judge a remote Forge's Shield Brace
                 controller.SetCollapsed(State == PlayerStateId.Dead);
             }

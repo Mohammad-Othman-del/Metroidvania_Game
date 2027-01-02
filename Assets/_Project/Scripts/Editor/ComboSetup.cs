@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Metroidvania.Combat;
 using Metroidvania.Player;
 using UnityEditor;
@@ -10,10 +11,13 @@ using Object = UnityEngine.Object;
 namespace Metroidvania.EditorTools
 {
     /// <summary>
-    /// Tools > Metroidvania > Combat > Create Combo Assets: one attack per combo step for each character, both
-    /// characters' combo trees (9 ground combos + launcher, 5 air combos) and the shared SO_CombatTuning,
-    /// then plugs them into Forge and Spark. Assets that already exist are kept as they are, so tuning
-    /// done in the Inspector is never overwritten. Delete an asset and run it again to get the default back.
+    /// Tools > Metroidvania > Combat > Create Combo Assets: each character's combo as three lists (ground hits, the
+    /// launcher, air hits) with one attack asset per hit, named by what it is (SO_Attack_Forge_Ground1,
+    /// SO_Attack_Forge_Launcher, SO_Attack_Forge_Air3...), and the shared SO_CombatTuning; then plugs them into Forge and
+    /// Spark. An attack that already plays its clip keeps its tuning. One that still plays another clip (the animations were
+    /// replaced) is filled with the values below once, since its timing and reach belong to the old clip. Every attack the
+    /// combos no longer use is deleted afterwards. The timings, steps and hitboxes come from Forge_timing_table.md and
+    /// Spark_timing_table.md.
     /// </summary>
     public static class ComboSetup
     {
@@ -23,235 +27,107 @@ namespace Metroidvania.EditorTools
         const string ForgePrefabPath = "Assets/_Project/Prefabs/Player/Forge.prefab";
         const string SparkPrefabPath = "Assets/_Project/Prefabs/Player/Spark.prefab";
 
+        internal const string ForgeComboPath = CombatDir + "/SO_Combo_Forge.asset";
+        internal const string SparkComboPath = CombatDir + "/SO_Combo_Spark.asset";
+
         // ------------------------------------------------------------------ starting values
 
-        /// <summary>One attack's starting numbers (the table from the combo spec; feel values are proposals).</summary>
+        const float LastAirKnockbackUp = 1.5f; // both last air hits strike straight forward: mostly sideways
+
+        /// <summary>One hit's starting numbers, made for its clip.</summary>
         sealed class AttackSpec
         {
-            public string Name;
+            public string Role, Clip;           // "Ground1", "Launcher", "Air3"; the clip it plays
             public float Startup, Active, Recovery;
             public int Damage;
-            public float Knockback, KnockbackUp, Step, GroundMove, AirMove = 0.8f;
+            public float Knockback, KnockbackUp, Step, Shake = -1f;
             public Vector2 Center, Size;
             public AttackKind Kind;
-            public float HitStop = -1f, Shake = -1f;
-            public float NextAfter = -1f;               // seconds into recovery; -1 = the shared share
-            public bool DodgeAnytime, JumpOutsideSwing; // Spark's cancels
+            public float NextAfter;             // seconds into recovery when the next attack may start
+            public bool IsLast;                 // the ground or air finisher
         }
 
-        /// <summary>
-        /// Forge: one attack per combo step, named after his clips, with the timings, forward steps and reach from
-        /// Forge_timing_table.md. He never moves while he swings (ground or air move 0): only the forward step moves him.
-        /// </summary>
-        static List<AttackSpec> ForgeAttacks()
+        sealed class CharacterSpec
         {
-            var list = new List<AttackSpec>();
-
-            // Kinds of hit, for damage, knockback and feel.
-            void Light(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float knock = 4f) =>
-                list.Add(Spec(clip, s, a, r, step, 2, knock, ForgeBox(reach, h0, h1), -1f, -1f));
-            void Heavy(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
-                list.Add(Spec(clip, s, a, r, step, 4, 7f, ForgeBox(reach, h0, h1), 0.09f, 0.28f));
-            void LightFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
-                list.Add(Spec(clip, s, a, r, step, 3, 10f, ForgeBox(reach, h0, h1), 0.11f, 0.38f));
-            void HeavyFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float back = 0f) =>
-                list.Add(Spec(clip, s, a, r, step, 6, 13f, ForgeBox(reach, h0, h1, back), 0.14f, 0.55f));
-
-            //            clip          startup active recovery step  reach  height (Forge_timing_table.md)
-            Light("Atk_L",              0.20f, 0.15f, 0.44f, 0.32f, 1.70f, 0.70f, 1.35f);
-            Light("Atk_LL",             0.20f, 0.15f, 0.44f, 0.20f, 1.85f, 0.70f, 1.40f);
-            Light("Atk_LLL",            0.20f, 0.15f, 0.44f, 0.32f, 1.50f, 0.95f, 1.05f);
-            LightFinisher("Atk_LLLL",   0.42f, 0.23f, 0.82f, 0.50f, 1.65f, 0.70f, 1.40f);
-            HeavyFinisher("Atk_LLLH",   0.54f, 0.25f, 0.95f, 0.46f, 1.85f, 0.55f, 1.45f);
-            Heavy("Atk_LLH",            0.34f, 0.19f, 0.60f, 0.34f, 1.70f, 0.45f, 2.35f);
-            LightFinisher("Atk_LLHL",   0.42f, 0.23f, 0.82f, 0.36f, 1.15f, 1.15f, 2.80f);
-            Heavy("Atk_LH",             0.34f, 0.19f, 0.60f, 0.36f, 1.50f, 0.85f, 0.95f);
-            Light("Atk_LHL",            0.42f, 0.23f, 0.82f, 0.30f, 1.35f, 1.65f, 1.75f, knock: 2.5f); // light knockback: L H L L must connect
-            LightFinisher("Atk_LHLL",   0.56f, 0.23f, 0.90f, 0.72f, 2.00f, 0.50f, 2.40f);
-            HeavyFinisher("Atk_LHH",    0.66f, 0.35f, 0.95f, 0.30f, 1.80f, 1.45f, 1.55f, back: 1.60f); // all the way round
-            Heavy("Atk_H",              0.34f, 0.19f, 0.60f, 0.36f, 1.65f, 1.25f, 1.60f);
-            Heavy("Atk_HH",             0.34f, 0.19f, 0.60f, 0.34f, 1.55f, 1.40f, 1.90f);
-            HeavyFinisher("Atk_HHH",    0.56f, 0.25f, 0.95f, 0.34f, 1.30f, 0.35f, 2.35f);
-            Light("Atk_HHL",            0.20f, 0.15f, 0.44f, 0.24f, 1.80f, 0.50f, 0.80f);
-            Light("Atk_HHLL",           0.20f, 0.15f, 0.44f, 0.24f, 1.45f, 0.95f, 2.00f);
-            LightFinisher("Atk_HHLLL",  0.54f, 0.23f, 0.88f, 0.55f, 1.50f, 0.90f, 2.40f);
-            HeavyFinisher("Atk_HHLLH",  0.62f, 0.25f, 0.95f, 0.40f, 1.80f, 0.35f, 2.50f);
-
-            list.Add(Spec("Atk_Launcher", 0.34f, 0.19f, 0.60f, 0.30f, 3, 0f, ForgeBox(1.20f, 0.65f, 2.65f), 0.09f, 0.28f, AttackKind.Launcher));
-
-            void AirLight(string clip, float s, float a, float r, float reach, float h0, float h1) =>
-                list.Add(Spec(clip, s, a, r, 0f, 2, 1f, ForgeBox(reach, h0, h1), -1f, -1f, AttackKind.AirHold));
-            AirLight("AirAtk_L",   0.20f, 0.15f, 0.38f, 1.90f, 0.85f, 1.45f);
-            AirLight("AirAtk_LL",  0.24f, 0.17f, 0.38f, 1.70f, 1.40f, 1.60f);
-            AirLight("AirAtk_LLL", 0.26f, 0.17f, 0.38f, 1.25f, 0.70f, 2.75f);
-            AttackSpec airFinisher = Spec("AirAtk_LLLL", 0.60f, 0.23f, 0.82f, 0f, 3, 12f, ForgeBox(1.85f, 1.45f, 1.85f), 0.11f, 0.38f, AttackKind.AirKnockAway);
-            airFinisher.KnockbackUp = 4f;
-            list.Add(airFinisher);
-
-            // The four slams: startup, then a dive until landing (active is only a safety limit), then the landing recovery.
-            void Slam(string clip, float s, float land, float front, float back) =>
-                list.Add(Spec(clip, s, 1.5f, land, 0f, 5, 0f, HitBox(front + 0.2f, 0f, 1.1f, back + 0.2f), 0.15f, 0.6f, AttackKind.AirSlam));
-            Slam("AirSlam_H",    0.34f, 0.70f, 0.95f, 0.4f);
-            Slam("AirSlam_LH",   0.40f, 0.70f, 1.00f, 0.4f);
-            Slam("AirSlam_LLH",  0.42f, 0.86f, 1.20f, 1.0f); // the whole body
-            Slam("AirSlam_LLLH", 0.59f, 0.80f, 1.30f, 0.4f);
-
-            // When the next attack may start comes from the clips (light 0.14 into the recovery, heavy 0.24, L H L 0.26;
-            // finishers wait for the whole clip). He can dash out of any attack at any moment, and jump outside the swing.
-            foreach (AttackSpec spec in list)
-            {
-                spec.NextAfter = ForgeAnimator.NextAttackAt(spec.Name, spec.Startup, spec.Active, spec.Recovery) - spec.Startup - spec.Active;
-                spec.DodgeAnytime = true;
-                spec.JumpOutsideSwing = true;
-            }
-            return list;
+            public string Name;
+            public int ChargePerHit;
+            public List<AttackSpec> Ground = new(), Air = new();
+            public AttackSpec Launcher;
+            public IEnumerable<AttackSpec> All => Ground.Append(Launcher).Concat(Air);
         }
 
-        /// <summary>
-        /// Forge's reach table gives the front of the fist; his gauntlets are thick, so the box is 0.20 m bigger all round. It
-        /// always reaches down to 0.90 m, so a high punch still catches a small enemy (the Walker is 1.6 m tall).
-        /// </summary>
-        static (Vector2 center, Vector2 size) ForgeBox(float reach, float h0, float h1, float back = 0f) =>
-            HitBox(reach + 0.2f, Mathf.Min(h0, 1.1f), h1, back > 0f ? back + 0.2f : 0f); // HitBox adds the 0.20 up and down
-
-        /// <summary>
-        /// Spark: one attack per combo step, named after his clips (Spark_v3), with the timings, forward steps and reach
-        /// from Spark_timing_table.md. He never moves while he swings (ground or air move 0): only the forward step moves him.
-        /// </summary>
-        static List<AttackSpec> SparkAttacks()
+        static AttackSpec Hit(string role, string clip, float startup, float active, float recovery, int damage, float knockback,
+            float step, Vector2 center, Vector2 size, float nextAfter, float shake = -1f) => new()
         {
-            var list = new List<AttackSpec>();
-
-            // Kinds of hit, for damage, knockback and feel (the same split as before).
-            void Light(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float knock = 3.5f) =>
-                list.Add(Spec(clip, s, a, r, step, 1, knock, HitBox(reach, h0, h1), -1f, -1f));
-            void Heavy(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
-                list.Add(Spec(clip, s, a, r, step, 2, 6f, HitBox(reach, h0, h1), 0.07f, 0.2f));
-            void LightFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1) =>
-                list.Add(Spec(clip, s, a, r, step, 2, 9f, HitBox(reach, h0, h1), 0.09f, 0.3f));
-            void HeavyFinisher(string clip, float s, float a, float r, float step, float reach, float h0, float h1, float back = 0f) =>
-                list.Add(Spec(clip, s, a, r, step, 3, 11f, HitBox(reach, h0, h1, back), 0.12f, 0.42f));
-
-            //            clip          startup active recovery step  reach  height (Spark_timing_table.md, with the sword)
-            Light("Atk_L",              0.15f, 0.13f, 0.36f, 0.42f, 1.65f, 0.00f, 2.70f);
-            Light("Atk_LL",             0.15f, 0.13f, 0.36f, 0.45f, 1.95f, 0.00f, 3.05f);
-            Light("Atk_LLL",            0.15f, 0.13f, 0.36f, 0.42f, 1.90f, 0.90f, 1.70f);
-            LightFinisher("Atk_LLLL",   0.52f, 0.20f, 0.70f, 0.80f, 2.40f, 0.90f, 1.15f);
-            HeavyFinisher("Atk_LLLH",   0.42f, 0.22f, 0.80f, 0.60f, 1.20f, 0.40f, 2.35f);
-            Heavy("Atk_LLH",            0.26f, 0.16f, 0.50f, 0.65f, 1.05f, 1.20f, 1.45f);
-            LightFinisher("Atk_LLHL",   0.34f, 0.20f, 0.70f, 0.50f, 1.90f, 0.10f, 3.15f);
-            Heavy("Atk_LH",             0.26f, 0.16f, 0.50f, 0.60f, 0.95f, 0.50f, 2.40f);
-            Light("Atk_LHL",            0.34f, 0.20f, 0.70f, 0.50f, 1.85f, 0.00f, 2.85f, knock: 2f); // light knockback: L H L L must connect
-            LightFinisher("Atk_LHLL",   0.54f, 0.22f, 0.70f, 0.70f, 2.40f, 1.05f, 1.95f);
-            HeavyFinisher("Atk_LHH",    0.42f, 0.22f, 0.80f, 0.45f, 1.50f, 0.80f, 1.85f);
-            Heavy("Atk_H",              0.26f, 0.16f, 0.50f, 0.65f, 1.05f, 1.00f, 1.75f);
-            Heavy("Atk_HH",             0.26f, 0.16f, 0.50f, 0.45f, 0.95f, 1.15f, 1.85f);
-            HeavyFinisher("Atk_HHH",    0.52f, 0.28f, 0.80f, 0.00f, 1.30f, 0.00f, 0.55f, back: 1.15f); // a low ring, front and back
-            Light("Atk_HHL",            0.15f, 0.13f, 0.36f, 0.45f, 1.95f, 0.50f, 0.75f);
-            Light("Atk_HHLL",           0.15f, 0.13f, 0.36f, 0.45f, 1.70f, 0.45f, 2.60f);
-            LightFinisher("Atk_HHLLL",  0.54f, 0.20f, 0.70f, 0.55f, 1.05f, 0.00f, 2.85f);
-            HeavyFinisher("Atk_HHLLH",  0.62f, 0.22f, 0.80f, 0.00f, 1.40f, 0.45f, 2.15f);
-
-            list.Add(Spec("Atk_Launcher", 0.26f, 0.16f, 0.50f, 0.25f, 2, 0f, HitBox(1.05f, 0.45f, 2.75f), 0.07f, 0.2f, AttackKind.Launcher));
-
-            void AirLight(string clip, float s, float a, float r, float reach, float h0, float h1, float back = 0f) =>
-                list.Add(Spec(clip, s, a, r, 0f, 1, 1f, HitBox(reach, h0, h1, back), -1f, -1f, AttackKind.AirHold));
-            AirLight("AirAtk_L",   0.15f, 0.13f, 0.32f, 2.25f, 1.10f, 1.85f);
-            AirLight("AirAtk_LL",  0.23f, 0.17f, 0.32f, 2.05f, 1.55f, 1.70f, back: 2.05f); // a full ring: both sides
-            AirLight("AirAtk_LLL", 0.25f, 0.15f, 0.32f, 1.60f, 0.30f, 3.25f);
-            AttackSpec airFinisher = Spec("AirAtk_LLLL", 0.48f, 0.20f, 0.70f, 0f, 2, 10f, HitBox(2.10f, 0.35f, 2.85f), 0.09f, 0.3f, AttackKind.AirKnockAway);
-            airFinisher.KnockbackUp = 4f;
-            list.Add(airFinisher);
-
-            // The four slams: startup, then a dive until landing (active is only a safety limit), then the landing recovery.
-            var slamBox = (new Vector2(0.2f, 0.45f), new Vector2(1.5f, 1.2f));
-            list.Add(Spec("AirSlam_H",    0.28f, 1.5f, 0.55f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
-            list.Add(Spec("AirSlam_LH",   0.38f, 1.5f, 0.55f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
-            list.Add(Spec("AirSlam_LLH",  0.36f, 1.5f, 0.60f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
-            list.Add(Spec("AirSlam_LLLH", 0.42f, 1.5f, 0.65f, 0f, 3, 0f, slamBox, 0.13f, 0.5f, AttackKind.AirSlam));
-
-            // Spark's clips decide when the next attack may start (light 0.10 into the recovery, heavy 0.18, L H L 0.20;
-            // finishers wait for the whole clip), and he can dash out of any attack at any moment and jump out of it
-            // outside the swing.
-            foreach (AttackSpec spec in list)
-            {
-                spec.NextAfter = SparkAnimator.NextAttackAt(spec.Name, spec.Startup, spec.Active, spec.Recovery) - spec.Startup - spec.Active;
-                spec.DodgeAnytime = true;
-                spec.JumpOutsideSwing = true;
-            }
-            return list;
-        }
-
-        static AttackSpec Spec(string name, float startup, float active, float recovery, float step, int damage, float knockback,
-            (Vector2 center, Vector2 size) box, float hitStop, float shake, AttackKind kind = AttackKind.Normal) => new()
-        {
-            Name = name, Startup = startup, Active = active, Recovery = recovery, Step = step, Damage = damage, Knockback = knockback,
-            Center = box.center, Size = box.size, HitStop = hitStop, Shake = shake, Kind = kind, GroundMove = 0f, AirMove = 0f,
+            Role = role, Clip = clip, Startup = startup, Active = active, Recovery = recovery, Damage = damage, Knockback = knockback,
+            Step = step, Center = center, Size = size, NextAfter = nextAfter, Shake = shake,
         };
 
-        /// <summary>
-        /// A hitbox from the reach table: forward reach and the height band of the live hit, in metres from Spark's feet.
-        /// It starts just in front of his body (or behind him for moves that hit both sides) and is padded a little up and
-        /// down, so a band of a few centimetres still catches an enemy.
-        /// </summary>
-        static (Vector2 center, Vector2 size) HitBox(float reach, float h0, float h1, float back = 0f)
+        /// <summary>Marks the last hit of a list: the finisher.</summary>
+        static AttackSpec Last(AttackSpec spec)
         {
-            float x0 = back > 0f ? -back : 0.25f, x1 = reach;
-            float y0 = Mathf.Max(0f, h0 - 0.2f), y1 = h1 + 0.2f;
-            if (y1 - y0 < 0.6f)
-            {
-                float mid = (y0 + y1) * 0.5f;
-                y0 = Mathf.Max(0f, mid - 0.3f);
-                y1 = y0 + 0.6f;
-            }
-            return (new Vector2((x0 + x1) * 0.5f, (y0 + y1) * 0.5f), new Vector2(x1 - x0, y1 - y0));
+            spec.IsLast = true;
+            return spec;
         }
 
-        // ------------------------------------------------------------------ combo trees
+        // The clip names are the plain ones: ForgeAnimator and SparkAnimator pick the running, turning and late versions.
+        // Order: role, clip, wind-up, swing, recovery, damage, knockback, step, hitbox centre, hitbox size, next attack (seconds
+        // into the recovery), camera shake.
 
-        /// <summary>Ground steps: (id, kind of attack, next on Light, next on Heavy, ends combo). "" = not part of the combo.</summary>
-        static readonly (string id, string attack, string light, string heavy, bool ends)[] GroundTree =
+        static CharacterSpec Forge()
         {
-            ("L", "Light1", "LL", "LH", false),
-            ("LL", "Light2", "LLL", "LLH", false),
-            ("LLL", "Light3", "LLLL", "LLLH", false),
-            ("LLLL", "LightFinisher", "", "", true),
-            ("LLLH", "HeavyFinisher", "", "", true),
-            ("LLH", "Heavy1", "LLHL", "", false),
-            ("LLHL", "LightFinisher", "", "", true),
-            ("LH", "Heavy1", "LHL", "LHH", false),
-            ("LHL", "Light3", "LHLL", "", false), // also a completed combo (see below)
-            ("LHLL", "LightFinisher", "", "", true),
-            ("LHH", "HeavyFinisher", "", "", true),
-            ("H", "Heavy1", "", "HH", false),
-            ("HH", "Heavy2", "HHL", "HHH", false),
-            ("HHH", "HeavyFinisher", "", "", true),
-            ("HHL", "Light1", "HHLL", "", false),
-            ("HHLL", "Light2", "HHLLL", "HHLLH", false),
-            ("HHLLL", "LightFinisher", "", "", true),
-            ("HHLLH", "HeavyFinisher", "", "", true),
-            ("W+H", "Launcher", "", "", false), // a hit switches to the air tree
-        };
+            var forge = new CharacterSpec { Name = "Forge", ChargePerHit = 8 }; // 3 hits x 8 = 24 for a full combo
+            forge.Ground.Add(Hit("Ground1", "Attack_1", 0.27f, 0.15f, 0.45f, 2, 4f, 0.32f, new(1.02f, 1.58f), new(1.55f, 1.75f), 0.15f));
+            forge.Ground.Add(Hit("Ground2", "Attack_2", 0.27f, 0.16f, 0.45f, 2, 4f, 0.22f, new(0.90f, 1.63f), new(1.30f, 2.35f), 0.15f));
+            forge.Ground.Add(Last(Hit("Ground3", "Attack_3", 0.54f, 0.18f, 0.96f, 6, 12f, 0.55f, new(0.92f, 1.18f), new(1.35f, 1.85f), 0.48f, 0.28f)));
+            forge.Launcher = Hit("Launcher", "Launcher", 0.34f, 0.19f, 0.60f, 3, 0f, 0.30f, new(0.82f, 1.65f), new(1.15f, 2.40f), 0.60f, 0.28f);
+            forge.Air.Add(Hit("Air1", "Air_1", 0.27f, 0.15f, 0.38f, 2, 1f, 0f, new(1.12f, 1.80f), new(1.75f, 1.80f), 0.14f));
+            forge.Air.Add(Hit("Air2", "Air_2", 0.27f, 0.16f, 0.38f, 2, 1f, 0f, new(0.92f, 1.80f), new(1.35f, 2.30f), 0.14f));
+            AttackSpec airLast = Last(Hit("Air3", "Air_3", 0.43f, 0.18f, 0.46f, 3, 12f, 0f, new(1.18f, 1.98f), new(1.85f, 1.75f), 0.23f, 0.38f));
+            airLast.KnockbackUp = LastAirKnockbackUp;
+            forge.Air.Add(airLast);
+            return forge;
+        }
 
-        static readonly (string id, string attack, string light, string heavy, bool ends)[] AirTree =
+        static CharacterSpec Spark()
         {
-            ("Air L", "AirLight1", "Air LL", "Air LH", false),
-            ("Air LL", "AirLight2", "Air LLL", "Air LLH", false),
-            ("Air LLL", "AirLight3", "Air LLLL", "Air LLLH", false),
-            ("Air LLLL", "AirFinisher", "", "", true),
-            ("Air LLLH", "AirSlam", "", "", true),
-            ("Air LLH", "AirSlam", "", "", true),
-            ("Air LH", "AirSlam", "", "", true),
-            ("Air H", "AirSlam", "", "", true),
-        };
+            var spark = new CharacterSpec { Name = "Spark", ChargePerHit = 6 }; // 4 hits x 6 = 24 for a full combo
+            spark.Ground.Add(Hit("Ground1", "Attack_1", 0.24f, 0.15f, 0.43f, 1, 3.5f, 0.50f, new(1.18f, 1.62f), new(2.05f, 2.95f), 0.10f));
+            spark.Ground.Add(Hit("Ground2", "Attack_2", 0.22f, 0.15f, 0.43f, 1, 3.5f, 0.42f, new(1.05f, 1.57f), new(1.80f, 1.10f), 0.10f));
+            spark.Ground.Add(Hit("Ground3", "Attack_3", 0.24f, 0.16f, 0.50f, 1, 3.5f, 0.36f, new(1.07f, 1.80f), new(1.85f, 3.00f), 0.12f));
+            spark.Ground.Add(Last(Hit("Ground4", "Attack_4", 0.50f, 0.20f, 0.85f, 3, 11f, 0.80f, new(1.27f, 1.50f), new(2.25f, 3.00f), 0.42f, 0.42f)));
+            spark.Launcher = Hit("Launcher", "Launcher", 0.26f, 0.16f, 0.50f, 2, 0f, 0.25f, new(0.65f, 1.58f), new(1.00f, 2.55f), 0.50f, 0.2f);
+            spark.Air.Add(Hit("Air1", "Air_1", 0.20f, 0.14f, 0.34f, 1, 1f, 0f, new(1.25f, 1.45f), new(2.20f, 1.10f), 0.10f));
+            spark.Air.Add(Hit("Air2", "Air_2", 0.24f, 0.17f, 0.34f, 1, 1f, 0f, new(0f, 1.65f), new(4.30f, 1.10f), 0.10f));
+            spark.Air.Add(Hit("Air3", "Air_3", 0.25f, 0.16f, 0.34f, 1, 1f, 0f, new(0.93f, 1.90f), new(1.55f, 3.00f), 0.10f));
+            AttackSpec airLast = Last(Hit("Air4", "Air_4", 0.48f, 0.18f, 0.60f, 2, 10f, 0f, new(1.40f, 1.52f), new(2.50f, 1.10f), 0.30f, 0.3f));
+            airLast.KnockbackUp = LastAirKnockbackUp;
+            spark.Air.Add(airLast);
+            return spark;
+        }
+
+        static CharacterSpec ForCharacter(string character) => character == "Forge" ? Forge() : Spark();
+
+        /// <summary>The kind each list gives its hits: ground hits are normal, air hits hold, the last air hit knocks away.</summary>
+        static void SetKinds(CharacterSpec character)
+        {
+            foreach (AttackSpec hit in character.Ground)
+                hit.Kind = AttackKind.Normal;
+            character.Launcher.Kind = AttackKind.Launcher;
+            foreach (AttackSpec hit in character.Air)
+                hit.Kind = hit.IsLast ? AttackKind.AirKnockAway : AttackKind.AirHold;
+        }
 
         // ------------------------------------------------------------------ menu
 
+        const float OldHostHoldExtra = 0.2f, HostHoldExtra = 0.35f;
+
         static bool overwrite;
+        static readonly List<string> refilled = new(); // attacks that got the values of a new clip in this run
 
         /// <summary>
-        /// Tools > Metroidvania > Combat > Reset Combo Assets to Defaults: puts every attack, both combo trees and
-        /// SO_CombatTuning back to the starting values in this file (asks first; tuning done in the Inspector is lost).
+        /// Tools > Metroidvania > Combat > Reset Combo Assets to Defaults: puts every attack, both combos and SO_CombatTuning
+        /// back to the starting values in this file (asks first; tuning done in the Inspector is lost).
         /// </summary>
         [MenuItem("Tools/Metroidvania/Combat/Reset Combo Assets to Defaults")]
         static void ResetAll()
@@ -274,33 +150,203 @@ namespace Metroidvania.EditorTools
         [MenuItem("Tools/Metroidvania/Combat/Create Combo Assets")]
         static void CreateAll()
         {
+            refilled.Clear();
             CombatTuning tuning = GetOrCreate<CombatTuning>(TuningPath, _ => { });
-            ComboDefinition forge = CreateCharacter("Forge", ForgeAttacks());
-            ComboDefinition spark = CreateCharacter("Spark", SparkAttacks());
+            ComboDefinition forge = CreateCharacter(Forge());
+            ComboDefinition spark = CreateCharacter(Spark());
+
+            // The slower air hits need the longer hold on the host. Only together with the new attacks, so later tuning stays.
+            if (refilled.Count > 0 && Mathf.Approximately(tuning.hostHoldExtra, OldHostHoldExtra))
+            {
+                tuning.hostHoldExtra = HostHoldExtra;
+                EditorUtility.SetDirty(tuning);
+            }
 
             Assign(ForgePrefabPath, forge, tuning);
             Assign(SparkPrefabPath, spark, tuning);
-
+            CombatSetup.ApplyHitStopDefaults();
             AssetDatabase.SaveAssets();
+
+            // Only now that both combos use the new attacks: remove the ones nothing uses any more.
+            int deleted = DeleteUnusedAttacks("Forge", forge) + DeleteUnusedAttacks("Spark", spark);
+
             foreach (ComboDefinition combo in new[] { forge, spark })
                 foreach (string problem in combo.Validate())
                     Debug.LogWarning($"[ComboSetup] {combo.name}: {problem}", combo);
-            Debug.Log($"[ComboSetup] Combo assets ready: one attack per step in {AttackDir}/Forge and /Spark, " +
-                      $"SO_Combo_Forge and SO_Combo_Spark in {CombatDir}, shared {TuningPath}. Assigned to Forge and Spark.");
+            Debug.Log($"[ComboSetup] Combos ready: Forge {forge.groundHits.Count} ground hits + launcher + {forge.airHits.Count} air hits, " +
+                      $"Spark {spark.groundHits.Count} + launcher + {spark.airHits.Count}, in {AttackDir}/Forge and /Spark. " +
+                      $"{refilled.Count} attack(s) got the values of their new clip{(refilled.Count > 0 ? $" ({string.Join(", ", refilled)})" : "")}, " +
+                      $"{deleted} unused attack asset(s) deleted. Assigned to Forge and Spark.");
+        }
+
+        // ------------------------------------------------------------------ building
+
+        static string AttackPath(string character, string name) => $"{AttackDir}/{character}/SO_Attack_{character}_{name}.asset";
+
+        static ComboDefinition CreateCharacter(CharacterSpec character)
+        {
+            SetKinds(character);
+            var attacks = new Dictionary<AttackSpec, AttackDefinition>();
+            foreach (AttackSpec spec in character.All)
+                attacks[spec] = GetOrRefillAttack(character.Name, spec);
+
+            string comboPath = $"{CombatDir}/SO_Combo_{character.Name}.asset";
+            ComboDefinition combo = GetOrCreate<ComboDefinition>(comboPath, c => FillCombo(c, character, attacks));
+            // The lists are the combo's shape, not tuning: always point them at these attacks. The charge per hit is tuning,
+            // so it is only set when the combo is new or still had the old tree (no lists yet).
+            bool converting = combo.groundHits.Count == 0;
+            int charge = combo.chargePerHit;
+            FillCombo(combo, character, attacks);
+            if (!converting && !overwrite)
+                combo.chargePerHit = charge;
+            EditorUtility.SetDirty(combo);
+            return combo;
+        }
+
+        static void FillCombo(ComboDefinition combo, CharacterSpec character, Dictionary<AttackSpec, AttackDefinition> attacks)
+        {
+            combo.groundHits = character.Ground.Select(spec => attacks[spec]).ToList();
+            combo.launcher = attacks[character.Launcher];
+            combo.airHits = character.Air.Select(spec => attacks[spec]).ToList();
+            combo.chargePerHit = character.ChargePerHit;
+            combo.RefreshSteps();
         }
 
         /// <summary>
-        /// Gives every step of Forge's combos its own attack, made for his clips (part of Art > Apply Forge Model). His combo asset
-        /// is only rebuilt while it still uses the old shared attacks, so tuning done afterwards is kept. Spark isn't touched.
+        /// The attack for this hit. An existing one that plays another clip than this hit's gets the starting values once (its
+        /// sounds stay); one that already plays it is left alone, so tuning done in the Inspector stays.
         /// </summary>
-        internal static void UseForgeClipAttacks()
+        static AttackDefinition GetOrRefillAttack(string character, AttackSpec spec)
         {
-            ComboDefinition combo = CreateCharacter("Forge", ForgeAttacks(), out Dictionary<string, AttackDefinition> attacks);
-            if (combo.groundSteps.Exists(step => step.id == "L" && step.attack != null && step.attack.animationClip == "Atk_L"))
+            string path = AttackPath(character, spec.Role);
+            var attack = AssetDatabase.LoadAssetAtPath<AttackDefinition>(path);
+            if (attack == null || attack.animationClip == spec.Clip || overwrite)
+                return GetOrCreate<AttackDefinition>(path, a => Fill(a, spec));
+            Fill(attack, spec);
+            EditorUtility.SetDirty(attack);
+            refilled.Add($"{character} {spec.Role}");
+            return attack;
+        }
+
+        static void Fill(AttackDefinition a, AttackSpec spec)
+        {
+            a.startup = spec.Startup;
+            a.active = spec.Active;
+            a.recovery = spec.Recovery;
+            a.damage = spec.Damage;
+            a.knockback = spec.Knockback;
+            a.knockbackUp = spec.KnockbackUp;
+            a.hitboxCenter = spec.Center;
+            a.hitboxSize = spec.Size;
+            a.groundMoveMultiplier = 0f; // planted while swinging: only the forward step moves him
+            a.airMoveMultiplier = 0f;
+            a.forwardStep = spec.Step;
+            a.cameraShake = spec.Shake;
+            a.dodgeCancelsRecovery = true;
+            a.jumpCancelsRecovery = true;
+            a.dodgeCancelsAnytime = true;
+            a.jumpCancelsOutsideSwing = true;
+            a.nextAttackAfter = spec.NextAfter;
+            a.kind = spec.Kind;
+            a.animationClip = spec.Clip;
+            a.hitStop = -1f; // SO_HitFeedback decides: short for normal hits, longer for the last one
+        }
+
+        /// <summary>
+        /// Deletes the character's attack assets the combo doesn't use (the old per-clip and generic ones), with their .meta
+        /// files. One that something else still points at is kept and reported instead.
+        /// </summary>
+        static int DeleteUnusedAttacks(string character, ComboDefinition combo)
+        {
+            var used = new HashSet<string>(combo.groundHits.Append(combo.launcher).Concat(combo.airHits)
+                .Where(a => a != null).Select(AssetDatabase.GetAssetPath));
+            string folder = $"{AttackDir}/{character}";
+            var unused = AssetDatabase.FindAssets("t:AttackDefinition", new[] { folder })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path => !used.Contains(path) && Path.GetFileName(path).StartsWith($"SO_Attack_{character}_"))
+                .ToList();
+            if (unused.Count == 0)
+                return 0;
+
+            HashSet<string> stillUsed = ReferencedElsewhere(unused);
+            int deleted = 0;
+            foreach (string path in unused)
+            {
+                if (stillUsed.Contains(path))
+                {
+                    Debug.LogWarning($"[ComboSetup] Kept {path}: something else still uses it.");
+                    continue;
+                }
+                if (AssetDatabase.DeleteAsset(path))
+                    deleted++;
+            }
+            return deleted;
+        }
+
+        /// <summary>Which of these assets a prefab, scene or other ScriptableObject in the project still points at.</summary>
+        static HashSet<string> ReferencedElsewhere(List<string> paths)
+        {
+            var wanted = new HashSet<string>(paths);
+            var found = new HashSet<string>();
+            foreach (string guid in AssetDatabase.FindAssets("t:Prefab t:Scene t:ScriptableObject", new[] { "Assets/_Project" }))
+            {
+                string owner = AssetDatabase.GUIDToAssetPath(guid);
+                if (wanted.Contains(owner) || owner == ForgeComboPath || owner == SparkComboPath)
+                    continue; // the combos were just pointed at the new attacks (their saved dependencies may lag behind)
+                foreach (string dependency in AssetDatabase.GetDependencies(owner, false))
+                    if (wanted.Contains(dependency))
+                        found.Add(dependency);
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// The default combo for "Forge" or "Spark", built in memory (not saved): the same lists and starting values as the
+        /// menu item. Used by the tests, so they check the rules, not someone's tuning.
+        /// </summary>
+        internal static ComboDefinition BuildInMemory(string character, out CombatTuning tuning)
+        {
+            tuning = ScriptableObject.CreateInstance<CombatTuning>();
+            CharacterSpec spec = ForCharacter(character);
+            SetKinds(spec);
+            var attacks = new Dictionary<AttackSpec, AttackDefinition>();
+            foreach (AttackSpec hit in spec.All)
+            {
+                var attack = ScriptableObject.CreateInstance<AttackDefinition>();
+                attack.name = $"{character}_{hit.Role}";
+                Fill(attack, hit);
+                attacks[hit] = attack;
+            }
+            var combo = ScriptableObject.CreateInstance<ComboDefinition>();
+            FillCombo(combo, spec, attacks);
+            return combo;
+        }
+
+        static void Assign(string prefabPath, ComboDefinition combo, CombatTuning tuning)
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) == null)
+            {
+                Debug.LogWarning($"[ComboSetup] {prefabPath} not found; skipped.");
                 return;
-            FillTrees(combo, attacks);
-            EditorUtility.SetDirty(combo);
-            Debug.Log("[ComboSetup] SO_Combo_Forge now plays one attack per step, timed for his clips.");
+            }
+            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                if (!root.TryGetComponent(out PlayerCombat combat))
+                {
+                    Debug.LogWarning($"[ComboSetup] {prefabPath} has no PlayerCombat; run Combat > Setup Player Attacks first.");
+                    return;
+                }
+                var so = new SerializedObject(combat);
+                so.FindProperty("combo").objectReferenceValue = combo;
+                so.FindProperty("tuning").objectReferenceValue = tuning;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
 
         // ------------------------------------------------------------------ launchable enemies
@@ -341,7 +387,7 @@ namespace Metroidvania.EditorTools
                 }))
                 done++;
             AssetDatabase.SaveAssets();
-            Debug.Log($"[ComboSetup] {done} enemy prefab(s) can now be launched, held and slammed (Walker, TrainingDummy).");
+            Debug.Log($"[ComboSetup] {done} enemy prefab(s) can now be launched and held (Walker, TrainingDummy).");
         }
 
         static void AddAirborneBody(GameObject root, CombatTuning tuning)
@@ -390,131 +436,6 @@ namespace Metroidvania.EditorTools
                 edit(root);
                 PrefabUtility.SaveAsPrefabAsset(root, path);
                 return true;
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(root);
-            }
-        }
-
-        static ComboDefinition CreateCharacter(string character, List<AttackSpec> specs) => CreateCharacter(character, specs, out _);
-
-        static ComboDefinition CreateCharacter(string character, List<AttackSpec> specs, out Dictionary<string, AttackDefinition> made)
-        {
-            var attacks = made = new Dictionary<string, AttackDefinition>();
-            foreach (AttackSpec spec in specs)
-                attacks[spec.Name] = GetOrCreate<AttackDefinition>($"{AttackDir}/{character}/SO_Attack_{character}_{spec.Name}.asset",
-                    a => Fill(a, spec));
-
-            return GetOrCreate<ComboDefinition>($"{CombatDir}/SO_Combo_{character}.asset", combo => FillTrees(combo, attacks));
-        }
-
-        /// <summary>
-        /// Which attack a step plays: every step has its own, named after its clip. "LLH" plays Atk_LLH, "W+H" Atk_Launcher,
-        /// "Air LL" AirAtk_LL, "Air LH" AirSlam_LH. (The attack in the tree tables only says what kind of step it is.)
-        /// </summary>
-        static string AttackFor(string stepId, string kind)
-        {
-            if (stepId == "W+H")
-                return "Atk_Launcher";
-            if (stepId.StartsWith("Air "))
-                return (kind == "AirSlam" ? "AirSlam_" : "AirAtk_") + stepId.Substring(4);
-            return "Atk_" + stepId;
-        }
-
-        static void FillTrees(ComboDefinition combo, Dictionary<string, AttackDefinition> attacks)
-        {
-            combo.groundSteps = BuildSteps(GroundTree, attacks);
-            combo.airSteps = BuildSteps(AirTree, attacks);
-            foreach (ComboStep step in combo.groundSteps)
-                if (step.id == "LHL")
-                    step.completesCombo = true; // L H L is a full combo that can still go on to L H L L
-        }
-
-        /// <summary>
-        /// The default combo for "Forge" or "Spark", built in memory (not saved): the same trees and starting
-        /// values as the menu item. Used by the tests, so they check the rules, not someone's tuning.
-        /// </summary>
-        internal static ComboDefinition BuildInMemory(string character, out CombatTuning tuning)
-        {
-            tuning = ScriptableObject.CreateInstance<CombatTuning>();
-            var attacks = new Dictionary<string, AttackDefinition>();
-            foreach (AttackSpec spec in character == "Forge" ? ForgeAttacks() : SparkAttacks())
-            {
-                var attack = ScriptableObject.CreateInstance<AttackDefinition>();
-                attack.name = $"{character}_{spec.Name}";
-                Fill(attack, spec);
-                attacks[spec.Name] = attack;
-            }
-            var combo = ScriptableObject.CreateInstance<ComboDefinition>();
-            FillTrees(combo, attacks);
-            return combo;
-        }
-
-        internal const string ForgeComboPath = CombatDir + "/SO_Combo_Forge.asset";
-        internal const string SparkComboPath = CombatDir + "/SO_Combo_Spark.asset";
-
-        static List<ComboStep> BuildSteps((string id, string attack, string light, string heavy, bool ends)[] tree,
-            Dictionary<string, AttackDefinition> attacks)
-        {
-            var steps = new List<ComboStep>();
-            foreach (var row in tree)
-                steps.Add(new ComboStep
-                {
-                    id = row.id,
-                    attack = attacks[AttackFor(row.id, row.attack)],
-                    nextOnLight = row.light,
-                    nextOnHeavy = row.heavy,
-                    endsCombo = row.ends,
-                    completesCombo = row.ends,
-                });
-            return steps;
-        }
-
-        static void Fill(AttackDefinition a, AttackSpec spec)
-        {
-            a.startup = spec.Startup;
-            a.active = spec.Active;
-            a.recovery = spec.Recovery;
-            a.damage = spec.Damage;
-            a.knockback = spec.Knockback;
-            a.knockbackUp = spec.KnockbackUp;
-            a.hitboxCenter = spec.Center;
-            a.hitboxSize = spec.Size;
-            a.groundMoveMultiplier = spec.GroundMove;
-            a.airMoveMultiplier = spec.AirMove;
-            a.kind = spec.Kind;
-            a.forwardStep = spec.Step;
-            a.hitStop = spec.HitStop;
-            a.cameraShake = spec.Shake;
-            a.animationClip = spec.Name;
-            a.dodgeCancelsRecovery = true;
-            a.jumpCancelsRecovery = true;
-            a.dodgeCancelsAnytime = spec.DodgeAnytime;
-            a.jumpCancelsOutsideSwing = spec.JumpOutsideSwing;
-            a.nextAttackAfter = spec.NextAfter;
-        }
-
-        static void Assign(string prefabPath, ComboDefinition combo, CombatTuning tuning)
-        {
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath) == null)
-            {
-                Debug.LogWarning($"[ComboSetup] {prefabPath} not found; skipped.");
-                return;
-            }
-            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
-            try
-            {
-                if (!root.TryGetComponent(out PlayerCombat combat))
-                {
-                    Debug.LogWarning($"[ComboSetup] {prefabPath} has no PlayerCombat; run Combat > Setup Player Attacks first.");
-                    return;
-                }
-                var so = new SerializedObject(combat);
-                so.FindProperty("combo").objectReferenceValue = combo;
-                so.FindProperty("tuning").objectReferenceValue = tuning;
-                so.ApplyModifiedPropertiesWithoutUndo();
-                PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             }
             finally
             {

@@ -161,7 +161,7 @@ namespace Metroidvania.Enemies
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, MaxStep);
-            if (dt <= 0f || state == State.Dead)
+            if (dt <= 0f || state == State.Dead || HitStop.IsPaused(gameObject)) // hit-stop: it waits with its attacker
                 return;
 
             // A combo has it (launched, held, slammed, getting up): its body moves it, its attack is cancelled.

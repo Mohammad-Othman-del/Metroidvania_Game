@@ -20,9 +20,9 @@ namespace Metroidvania.Abilities
     /// Spark's Spike Throw (GDD section 4, full game). On the Ability 2 button (R / RB):
     ///  - spike in hand: throw it straight ahead (hold up to throw it diagonally upward), up to 8 m. It sticks
     ///    only in soft metal panels, where either player can stand on it; off anything else it comes back;
-    ///  - spike away: press again to call it back. It also comes back by itself after 8 s;
+    ///  - spike away: press again, or press Attack, to call it back. It also comes back by itself after 8 s;
     ///  - in a fight it deals 1 damage and pins an enemy that can be launched for 1 s.
-    /// While the spike is away Spark has no light attacks (heavies, Power Surge, dodge and Wall Cling still work).
+    /// While the spike is away Spark has no attacks (Power Surge, dodge and Wall Cling still work), so Attack calls it back.
     /// Cut Through needs it in his hand too.
     /// With his animated model the throw plays SpikeThrow on the ground or SpikeThrow_Air in the air (the sword leaves his
     /// hand 0.38 s in; moving or jumping can end it from 0.48 s; a dodge before the release keeps it), and he plays the
@@ -104,7 +104,7 @@ namespace Metroidvania.Abilities
             if (spike != null)
                 spike.SnapToHand(); // Spark switched out or despawned: the spike comes with him
             if (Player != null)
-                Player.LightAttacksBlocked = false;
+                Player.AttacksBlocked = false;
         }
 
         void OnDestroy()
@@ -115,14 +115,16 @@ namespace Metroidvania.Abilities
 
         // ------------------------------------------------------------------ ability
 
-        public override void Tick(in PlayerInputFrame input, float dt) => Player.LightAttacksBlocked = !SpikeInHand;
+        public override void Tick(in PlayerInputFrame input, float dt) => Player.AttacksBlocked = !SpikeInHand;
 
         public override bool WantsActivation(in PlayerInputFrame input)
         {
-            if (!input.Ability2Pressed || spike == null || Player.IsDead)
+            if (spike == null || Player.IsDead)
                 return false;
             if (spike.State is ThrownSpike.SpikeState.Flying or ThrownSpike.SpikeState.Stuck)
-                return true; // call it back
+                return input.Ability2Pressed || input.AttackPressed; // call it back (no sword, no attack: Attack does it too)
+            if (!input.Ability2Pressed)
+                return false;
             return spike.State == ThrownSpike.SpikeState.Held
                    && (Player.CanStartCast(allowAir: true) || Player.State == PlayerStateId.WallCling);
         }

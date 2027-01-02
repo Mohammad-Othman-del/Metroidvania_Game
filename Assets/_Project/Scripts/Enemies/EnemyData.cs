@@ -40,7 +40,7 @@ namespace Metroidvania.Enemies
         [Header("Combos")]
         [Tooltip("Can combos launch, hold and slam it? Off for turrets, wall/ceiling and heavy enemies.")]
         [SerializeField] bool canBeLaunched = true;
-        [Tooltip("Flies by itself: no gravity once released. Air lights hold it, the slam drops it.")]
+        [Tooltip("Flies by itself: no gravity once released. Air hits hold it.")]
         [SerializeField] bool flying;
 
         [Header("Squads")]

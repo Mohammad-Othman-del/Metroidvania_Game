@@ -5,8 +5,9 @@ using UnityEngine;
 namespace Metroidvania.Player
 {
     /// <summary>
-    /// The charge meter (GDD section 5): fills when you hit enemies, and is spent on a heal now and on
-    /// abilities later. Rewards aggression, like Hollow Knight's soul.
+    /// The charge meter (GDD section 5): fills when your attacks land on enemies, and pays for healing (abilities can cost
+    /// charge too, through their chargeCost). Each swing gives charge once, however many enemies it hits; how much comes
+    /// from the character's combo (<see cref="ComboDefinition.chargePerHit"/>), so a full combo fills both characters the same.
     /// Belongs to the machine that controls the character (like movement); spending it on a heal still
     /// goes through the host, because health is host-owned.
     /// </summary>
@@ -15,7 +16,7 @@ namespace Metroidvania.Player
     public class ChargeMeter : MonoBehaviour
     {
         [SerializeField, Min(1)] int maxCharge = 99;
-        [Tooltip("Charge gained for each hit that lands on an enemy.")]
+        [Tooltip("Charge per landed swing for a character without a combo (the test capsule). With a combo, its chargePerHit is used.")]
         [SerializeField, Min(0)] int gainPerHit = 11;
 
         [Header("Heal")]
@@ -29,6 +30,7 @@ namespace Metroidvania.Player
         PlayerCombat combat;
         PlayerController controller;
         Hitbox hitbox;
+        int lastChargedSwing = -1;
 
         public int Current { get; private set; }
         public int Max => maxCharge;
@@ -59,11 +61,17 @@ namespace Metroidvania.Player
                 hitbox.Hit -= OnHitLanded;
         }
 
+        /// <summary>Charge one landed swing gives.</summary>
+        public int GainPerSwing => combat != null && combat.Combo != null ? combat.Combo.chargePerHit : gainPerHit;
+
         void OnHitLanded(Hurtbox target, DamageInfo info)
         {
             if (target.Team != Team.Enemies || controller == null || !controller.isActiveAndEnabled)
                 return; // only enemies fill it, and only on the machine that controls this character
-            Add(gainPerHit);
+            if (hitbox.SwingNumber == lastChargedSwing)
+                return; // this swing already gave its charge (it hit several enemies)
+            lastChargedSwing = hitbox.SwingNumber;
+            Add(GainPerSwing);
         }
 
         public void Add(int amount)

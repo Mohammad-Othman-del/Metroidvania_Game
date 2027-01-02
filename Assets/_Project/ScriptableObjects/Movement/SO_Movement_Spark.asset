@@ -18,6 +18,7 @@ MonoBehaviour:
   airAcceleration: 80
   airDeceleration: 40
   turnMultiplier: 1.6
+  groundTurnBrake: 0
   jumpHeight: 3.8
   timeToApex: 0.42
   fallGravityMultiplier: 1.5
@@ -34,6 +35,8 @@ MonoBehaviour:
   airDodges: 1
   dodgeInvulnerableStart: 0
   dodgeInvulnerableTime: 0.2
+  backDash: 1
+  turnTime: 0.28
   hurtStunTime: 0.2
   heavyHurtStunTime: 0.5
   wallJumpWindup: 0.2

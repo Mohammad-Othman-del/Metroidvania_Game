@@ -21,6 +21,7 @@ namespace Metroidvania.Enemies.Squads
 
         Renderer chip;
         Vector3 chipScale;
+        bool chipShown = true; // false where a 3D model replaced the placeholder: then it only shows while it blinks
         float startedAt = -1f;
 
         void Awake()
@@ -36,7 +37,14 @@ namespace Metroidvania.Enemies.Squads
         /// <summary>Blinks twice and beeps once.</summary>
         public void Play()
         {
-            startedAt = Time.time;
+            if (TryGetComponent(out EnemyModelLink model) && model.BlinkLight())
+                startedAt = -1f; // the model blinks its own light
+            else
+            {
+                if (startedAt < 0f && chip != null)
+                    chipShown = chip.enabled;
+                startedAt = Time.time;
+            }
             CombatFeedback feedback = CombatFeedback.Instance;
             if (feedback != null && AttackWarning.IsNearCamera(transform.position, 20f))
                 feedback.PlaySfx(Beep(), 0.55f);
@@ -49,7 +57,7 @@ namespace Metroidvania.Enemies.Squads
             int phase = (int)((Time.time - startedAt) / Step);
             if (phase >= 4)
             {
-                Show(true, 1f);
+                Show(chipShown, 1f);
                 startedAt = -1f;
                 return;
             }
@@ -60,7 +68,7 @@ namespace Metroidvania.Enemies.Squads
         void OnDisable()
         {
             if (startedAt >= 0f && chip != null)
-                Show(true, 1f);
+                Show(chipShown, 1f);
             startedAt = -1f;
         }
 

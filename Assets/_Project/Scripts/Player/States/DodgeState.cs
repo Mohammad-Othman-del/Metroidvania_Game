@@ -5,7 +5,8 @@ namespace Metroidvania.Player.States
 {
     /// <summary>
     /// A short horizontal dash at fixed speed with gravity switched off. Goes toward the held direction,
-    /// or the facing direction if nothing is held. On the ground it can be cancelled into a jump.
+    /// or the facing direction if nothing is held. On the ground it can be cancelled into a jump. Against the way he runs
+    /// it is the backward dash: the same move, but he keeps facing the way he ran.
     /// </summary>
     public class DodgeState : PlayerState
     {
@@ -18,7 +19,7 @@ namespace Metroidvania.Player.States
         public override void Enter()
         {
             direction = Player.HasMoveInput(Player.LastInput) ? (int)Mathf.Sign(Player.LastInput.Move.x) : Player.Facing;
-            Player.BeginDodge(direction);
+            Player.BeginDodge(direction, Player.DodgesBackwards(direction));
         }
 
         public override void Exit() => Player.EndDodge();

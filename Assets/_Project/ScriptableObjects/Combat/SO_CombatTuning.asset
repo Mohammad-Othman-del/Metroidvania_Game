@@ -20,10 +20,8 @@ MonoBehaviour:
   launchRiseTime: 0.3
   maxAirFloats: 4
   airFollowMax: 1
-  airSlamSpeed: 18
   airAttackGravityScale: 0.25
-  slamStunTime: 0.6
   enemyMaxAirTime: 4
   relaunchCooldown: 0.5
-  hostHoldExtra: 0.2
+  hostHoldExtra: 0.35
   hostTimingSlack: 0.25

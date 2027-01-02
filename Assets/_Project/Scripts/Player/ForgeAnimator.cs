@@ -8,11 +8,11 @@ using UnityEngine;
 ///
 /// Call this once per frame, in Update, after you have worked out the velocity:
 ///     forge.SetMotion(direction, velocity, grounded);
-/// on the frame a ground dash starts:
-///     forge.Dash();
+/// on the frame a dash starts, on the ground or in the air:
+///     forge.Dash();        or, when he dashes against the way he runs:  forge.DashBack(facing);
 /// and when an attack or ability starts or is cut short:
 ///     forge.PlayAttack(clipName, duration);      forge.StopAttack();
-///     forge.PlayMove("Atk_LLLL");                // the same, at the clip's own length
+///     forge.PlayMove("Attack_3");                // the same, at the clip's own length
 ///     forge.StartBrace();  forge.BraceHit();  forge.HoldUp(true);  forge.EndBrace();
 ///     forge.GroundSlam();                        // on the ground or in the air. SlamHit fires when the fists reach the floor
 ///     forge.LiftLoad();  forge.ThrowLoad();  forge.LaunchPartner();
@@ -40,15 +40,17 @@ public class ForgeAnimator : MonoBehaviour
         RunStart, Run, RunStop, Turn,
         Takeoff, Airborne, Land,
         Dash, DashEnd,
-        Attack
+        DashBack, DashBackEnd,
+        Attack,
+        DashAir
     }
     /// <summary>Abilities that last as long as your code wants.</summary>
     public enum Stance { None, Brace, HoldUp, Carry, Heat, Charge, Push }
 
     [Tooltip("Upward speed at the start of your jump, in m/s. Used to choose between the rise, apex and fall poses.")]
-    [SerializeField] float jumpSpeed = 12.6f;
-    [Tooltip("How long your ground dash lasts, in seconds. The Dash pose holds for this long.")]
-    [SerializeField] float dashTime = 0.20f;
+    [SerializeField] float jumpSpeed = 15.56f;
+    [Tooltip("How long your dash lasts, in seconds, on the ground and in the air. The dash pose holds for this long.")]
+    [SerializeField] float dashTime = 0.22f;
     [Tooltip("Seconds of standing still before Forge looks around or checks his arms.")]
     [SerializeField] float idleWaitMin = 5f;
     [SerializeField] float idleWaitMax = 10f;
@@ -68,13 +70,14 @@ public class ForgeAnimator : MonoBehaviour
     // Facts about the clips. Change these only if the clips change.
     const float Frame = 1f / 60f;
     const float RunClipSpeed = 4.2f;                             // ground speeds at which the feet do not slide
-    const float BraceWalkSpeed = 1.26f, CarryWalkSpeed = 1.1f, HeatWalkSpeed = 1.35f, PushSpeed = 0.95f, ChargeClipSpeed = 7.6f;
+    const float SkidEnds = 0.295f, SkidBrake = 22f;                                // running, he turns round: he slides until here, then he pushes off
+    const float BraceWalkSpeed = 1.95f, BraceBlowOver = 0.17f, CarryWalkSpeed = 1.1f, HeatWalkSpeed = 1.35f, PushSpeed = 0.95f, ChargeClipSpeed = 18f;
     const float HeroLow = 0.40f, HeroKneels = 0.55f;             // hero landing: he can act from here on, and until here he is low enough to push off into the run
-    const float LauncherInAir = 0.60f;                           // from here on Atk_Launcher lands again: wrong if the hit carries him up
+    const float LauncherInAir = 0.60f;                           // from here on Launcher lands again: wrong if the hit carries him up
     const float LightHitOver = 0.22f, HeavyHitOver = 0.60f, UpAgain = 2.35f;      // from here on a new press ends the hit, or GetUp
     const float FallHangs = 0.45f;                               // hit in the air: Knockdown waits here until he reaches the floor
     const float StillFalling = 1.00f, DeathLying = 2.60f;        // seconds into Knockdown, and where Death goes on from the lying pose
-    const float SlamHits = 0.85f, AirSlamHits = 0.05f, Grabs = 0.42f, LetsGo = 0.60f, PartnerLeaves = 1.12f, ChargeRuns = 0.53f, ChargeTaken = 1.10f, ShockHits = 0.78f;      // the moments of his abilities
+    const float SlamHits = 0.85f, AirHits = 0.05f, Grabs = 0.42f, LetsGo = 0.60f, PartnerLeaves = 1.12f, ChargeRuns = 0.53f, ChargeTaken = 1.10f, ShockHits = 0.78f;      // the moments of his abilities
     const float FaceRight = 90f, FaceLeft = 270f, FaceCamera = 180f;
 
     Animator animator;
@@ -92,6 +95,9 @@ public class ForgeAnimator : MonoBehaviour
     float highest = float.NaN, fell;     // highest point since he left the floor, and how far he fell from it
     string moment; float momentTime;     // the moment of the ability that is playing and has not come yet
     bool slamFalls;                      // Ground Slam from the air: he is still on his way down
+    bool dashBack; int dashBackFacing;   // the dash that was asked for goes backwards, and the way he faces in it
+    float stoodStill;                    // seconds since he last moved inside a lasting ability
+    float paused;                        // seconds of HitPause that are left
     bool dashRequested, lookedLast, attacking, mayTurn, onGround = true, failed;
     float pace;                          // forward speed of the object, m/s
 
@@ -141,7 +147,7 @@ public class ForgeAnimator : MonoBehaviour
     public bool IsLandingHard => pose != null && Current == State.Land && pose.Clip == "Land_Hero" && clock < HeroLow;
     /// <summary>Same as the setting in the Inspector.</summary>
     public float HeroFallHeight { get => heroFallHeight; set => heroFallHeight = value; }
-    /// <summary>Seconds after the start of this attack at which the next one may start, for these times. Finishers: when the clip is over.</summary>
+    /// <summary>Seconds after the start of this attack at which the next one may start, for these times. The last air hit: when the clip is over.</summary>
     public static float NextAttackAt(string clipName, float startup, float active, float recovery) { return startup + active + (PoseBlender.NextAfter(clipName, out float next) ? next : recovery); }
     /// <summary>1 when Forge faces right, -1 when he faces left.</summary>
     public int Facing { get; private set; } = 1;
@@ -182,11 +188,23 @@ public class ForgeAnimator : MonoBehaviour
         return true;
     }
 
-    /// <summary>Call on the frame a ground dash starts. It ends any attack or ability at once, at any moment of it. It is ignored in the air.</summary>
+    /// <summary>Call on the frame a dash starts, on the ground or in the air: in the air he plays Dash_Air. It ends any attack or ability at once, at any moment of it.</summary>
     public void Dash()
     {
-        dashRequested = true;
+        dashRequested = true; dashBack = false;
     }
+
+    /// <summary>Call on the frame a ground dash starts that goes AGAINST the way he runs. He keeps facing that way, stamps, and hops backwards. Your code moves him back at 12 m/s for 0.22 s.
+    /// facing = the way he faces during it (1 or -1): the way he was running. It also works in the first moment of a turn. After it he stands up, runs on, or turns round into the run by himself, from what you pass to SetMotion.</summary>
+    public void DashBack(int facing = 0)
+    {
+        dashRequested = dashBack = true; dashBackFacing = facing < 0 ? -1 : facing > 0 ? 1 : Facing;
+    }
+    /// <summary>True during the backward dash itself, not while he lands.</summary>
+    public bool IsDashingBack => Current == State.DashBack;
+
+    /// <summary>Freezes the pose for this long and then goes on from the same point. Only needed if your hit pause does NOT set Time.timeScale to 0: that freezes him by itself.</summary>
+    public void HitPause(float seconds) { paused = Mathf.Max(paused, seconds); }
 
     /// <summary>Turns Forge at once, for example when he spawns or changes room.</summary>
     public void SnapFacing(int direction)
@@ -198,7 +216,7 @@ public class ForgeAnimator : MonoBehaviour
     /// <summary>
     /// Plays an attack clip (a state with this name in the controller), sped up or slowed down so it lasts
     /// exactly <paramref name="duration"/> seconds (the attack's startup + active + recovery). A duration of 0
-    /// loops the clip at its own speed until the next call (the air slam's falling loop). While it plays,
+    /// loops the clip at its own speed until the next call. While it plays,
     /// the run, jump and fall poses don't take over. On the ground every attack plants his feet.
     /// Returns false if there is no such clip yet: the game then shows its placeholder instead.
     /// Pass the player's Facing (1 or -1) if you can: then he always faces the same way as the hitbox. Without it he goes by the last direction pressed.
@@ -245,7 +263,7 @@ public class ForgeAnimator : MonoBehaviour
 
     // ------------------------------------------------------------------ Shield Brace
 
-    /// <summary>Button down: both forearms go up in front of him. He holds them there until EndBrace and may walk slowly. It blocks from 0.20 s on.</summary>
+    /// <summary>Button down: both forearms go up in front of him. He holds them there until EndBrace and may walk slowly, forwards and backwards. He never turns round while he holds them: he faces the way you pass here. It blocks from 0.20 s on.</summary>
     public bool StartBrace(int facing = 0) { return Take(Stance.Brace, "ShieldBrace_Start", facing); }
     /// <summary>The brace has caught a blow. Your code pushes him back a little (0.20 to 0.30 m within 0.15 s): his feet plough over the floor with it.</summary>
     public bool BraceHit() { return Holding == Stance.Brace && Keep("ShieldBrace_Block"); }
@@ -279,18 +297,18 @@ public class ForgeAnimator : MonoBehaviour
     public bool ThrowLoad(int facing = 0) { if (Holding != Stance.Carry || !PlayMove("HeavyThrow_Throw", facing != 0 ? facing : Facing)) return false; Mark("throw", LetsGo); return true; }
     /// <summary>He holds his palms out for Spark, who can step on from 0.35 s, and throws Spark straight up. PartnerLaunched fires at 1.12 s.</summary>
     public bool LaunchPartner(int facing = 0) { if (IsDown || !PlayMove("HeavyThrow_LaunchPartner", facing)) return false; Mark("launch", PartnerLeaves); return true; }
-    public bool IsCarrying => Holding == Stance.Carry;
     /// <summary>Added for the game (not in the delivered script; keep it when the script is replaced): he already has the load,
     /// so he goes straight to holding it over his head, e.g. after a jump or a dash with it.</summary>
     public bool CarryLoad(int facing = 0) { return Take(Stance.Carry, "HeavyThrow_Hold", facing); }
+    public bool IsCarrying => Holding == Stance.Carry;
 
     // ------------------------------------------------------------------ Furnace Charge
 
     /// <summary>He winds up on the spot for 0.53 s, then ChargeStarted fires: from then on your code moves him. He runs until ChargeSmash, StopCharge or StopAttack.</summary>
     public bool StartCharge(int facing = 0) { if (!Take(Stance.Charge, "FurnaceCharge_Start", facing)) return false; Mark("run", ChargeRuns); return true; }
-    /// <summary>He hits a wall and goes through it. Slow him down to nothing over 0.43 s.</summary>
+    /// <summary>He hits a wall and goes through it. His feet fit a stop from 6.5 m/s in 0.11 s, as your PlayerController does it.</summary>
     public bool ChargeSmash() { return Holding == Stance.Charge && PlayMove("FurnaceCharge_Smash", Facing); }
-    /// <summary>No wall: he brakes. Slow him down to nothing over 0.63 s.</summary>
+    /// <summary>No wall: he brakes. His feet fit a stop from 6.5 m/s in 0.11 s, as your PlayerController does it.</summary>
     public bool StopCharge() { return Holding == Stance.Charge && PlayMove("FurnaceCharge_Stop", Facing); }
     /// <summary>True from the moment he runs.</summary>
     public bool IsCharging => Holding == Stance.Charge && moment == null;
@@ -321,7 +339,7 @@ public class ForgeAnimator : MonoBehaviour
         string now = pose.Clip; bool done = pose.Done; float speed = Mathf.Abs(pace); string stand = null, walk = null; float walkSpeed = 1f;
         switch (Holding)
         {
-            case Stance.Brace: stand = "ShieldBrace_Loop"; walk = "ShieldBrace_Walk"; walkSpeed = BraceWalkSpeed; break;
+            case Stance.Brace: Guard(now, done, speed); return;
             case Stance.Carry: stand = "HeavyThrow_Hold"; walk = "HeavyThrow_Walk"; walkSpeed = CarryWalkSpeed; break;
             case Stance.Heat: stand = "HeatShield_Loop"; walk = "HeatShield_Walk"; walkSpeed = HeatWalkSpeed; break;
             case Stance.Charge:
@@ -335,6 +353,23 @@ public class ForgeAnimator : MonoBehaviour
         bool walks = onGround && (speed > 0.25f || now == walk && speed > 0.1f);
         if (walks ? now != walk : now != stand) Keep(walks ? walk : stand);
         if (pose.Clip == walk) pose.Speed = Mathf.Clamp(speed / walkSpeed, 0.5f, 1.7f);
+    }
+
+    /// <summary>Behind his guard: standing, walking forwards, walking backwards. Which one follows from the way he moves and the way he faces. A change takes over the leg that fits, and the guard stays where it is.</summary>
+    void Guard(string now, bool done, float speed)
+    {
+        const string stand = "ShieldBrace_Loop", ahead = "ShieldBrace_Walk", back = "ShieldBrace_Walk_Back";
+        bool walks = now == ahead || now == back, moves = onGround && speed > (walks ? 0.1f : 0.25f);
+        stoodStill = moves ? 0f : stoodStill + Time.deltaTime;
+        // the start plays to its end, and so does a blow; but if he goes on walking he leaves it as soon as the guard is back
+        if (now != stand && !walks && !done && !(now == "ShieldBrace_Block" && moves && pose.ClipTime > BraceBlowOver)) return;
+        if (moves)
+        {
+            string want = pace < 0f ? back : ahead;
+            if (now != want) { float from = pose.GuardStep(want); Keep(want); pose.Play(want, from, pose.BlendInto(want), false); }
+            pose.Speed = Mathf.Clamp(speed / BraceWalkSpeed, 0.05f, 1.7f);
+        }
+        else if (now != stand && (!walks || stoodStill > 0.05f)) Keep(stand);       // the speed goes through zero when he changes direction: that is not standing
     }
 
     // ------------------------------------------------------------------ damage
@@ -423,14 +458,16 @@ public class ForgeAnimator : MonoBehaviour
             if (dashRequested && (over || !rises) || over && acts || clock >= attackLength - 1e-4f) { hurt = attacking = false; hurtInAir = false; NewIdleWait(); }
         }
         // A dash ends any attack, and so does a jump. Your code decides when it allows them; the poses can take it at any moment.
-        if (attacking && !hurt && !IsDown && (dashRequested && grounded || leftFloor && velocity.y > 0.5f && pose.Clip != "Atk_Launcher" && !pose.Clip.Contains("Air"))) EndAttack();
+        if (attacking && !hurt && !IsDown && (dashRequested || leftFloor && velocity.y > 0.5f && !Launches(pose.Clip) && !pose.Clip.Contains("Air"))) EndAttack();
         if (IsDown && pose.Clip == "Knockdown") pose.Speed = !grounded && pose.ClipTime >= FallHangs ? 0f : 1f;
-        if (attacking && slamFalls && grounded) { PlayMove("GroundSlam_Air_Land", Facing); Mark("slam", AirSlamHits); fell = 0f; }
+        if (attacking && slamFalls && grounded) { PlayMove("GroundSlam_Air_Land", Facing); Mark("slam", AirHits); fell = 0f; }
         else if (attacking && Holding != Stance.None && !hurt && !IsDown) Lasting();
         else if (attacking && pose.Clip != null)
         {
             // Touching down ends an air attack, and a hit that carries him up ends the launcher clip before it lands.
-            if (grounded && leftAir && pose.Clip.StartsWith("AirAtk") || !grounded && pose.Clip == "Atk_Launcher" && pose.ClipTime > LauncherInAir) { attacking = false; next = null; Current = State.Airborne; carriedUp = !grounded; }
+            if (grounded && leftAir && pose.Clip.StartsWith("Air_")) { attacking = false; next = null; Current = State.Airborne; }
+            // carried up by the launcher: he sinks into the pose he starts the first air hit from
+            else if (!grounded && Launches(pose.Clip) && pose.ClipTime > LauncherInAir) { attacking = false; next = null; carriedUp = true; Go(State.Airborne, "Launcher_Rise"); }
             else if (next != null && (IsDown ? pose.Done : clock >= attackLength - 1e-4f)) Follow(next, nextTime);
         }
         if (attacking)
@@ -443,8 +480,8 @@ public class ForgeAnimator : MonoBehaviour
                     Facing = press; float keep = pose.Speed;
                     pose.Play(pose.Clip, pose.ClipTime, pose.BlendInto(pose.Clip), WorldSideOn(), true); pose.Speed = keep;
                 }
-                // With a brace, a load or the heat shield he may turn round on the spot.
-                else if (press != 0 && press != Facing && (Holding == Stance.Brace || Holding == Stance.Carry || Holding == Stance.Heat) && pose.Clip != "HeavyThrow_Lift" && clock > 0.2f)
+                // With a load or the heat shield he may turn round on the spot. Behind his guard never: there he walks backwards.
+                else if (press != 0 && press != Facing && (Holding == Stance.Carry || Holding == Stance.Heat) && pose.Clip != "HeavyThrow_Lift" && clock > 0.2f)
                 {
                     Facing = press; float keep = pose.Speed; string clip = pose.Clip; float t = pose.ClipTime;
                     Current = State.Attack; clock = 0f; pose.Play(clip, t, 0.34f, WorldSideOn(), true); pose.Speed = keep;
@@ -457,21 +494,32 @@ public class ForgeAnimator : MonoBehaviour
 
         string now = pose.Clip;
         bool ends = pose.Done, cut = Current == State.Attack;      // coming out of an attack
-        bool dashing = Current == State.Dash && clock < dashTime - 1e-4f;
-        bool dashes = dashRequested && grounded && !dashing; dashRequested = false;
+        bool dashing = (Current == State.Dash || Current == State.DashBack || Current == State.DashAir) && clock < dashTime - 1e-4f && !(leftFloor && velocity.y > 0.5f);        // a jump ends it at once
+        bool inAir = dashRequested && !grounded && !dashing && pose.Has("Dash_Air"), dashes = dashRequested && grounded && !dashing, backwards = dashes && dashBack; dashRequested = dashBack = false;
         if (grounded) carriedUp = false;
         bool low = grounded && IsLandingHard;                       // the first moment of the hero landing belongs to the landing
-        bool turns = press != 0 && press != Facing && !dashing && !carriedUp && !low;
+        // hit 1 and hit 2 in the air: as long as your code holds him up he hangs there and waits for the next press
+        bool hangs = cut && !grounded && !inAir && Mathf.Abs(velocity.y) < 1f && pose.Has(now + "_Hang");
+        if (hangs) carriedUp = true;
+        bool turns = press != 0 && press != Facing && !dashing && (!carriedUp || inAir) && !low && !backwards;
         if (turns) Facing = press;
 
-        if (dashes) Go(State.Dash, "Dash");
+        if (backwards) { Facing = dashBackFacing; Go(State.DashBack, pose.Variant("Dash_Back")); }
+        else if (dashes) Go(State.Dash, "Dash");
+        else if (inAir) { carriedUp = false; Go(State.DashAir, "Dash_Air"); }
         else if (dashing) { }
+        else if (hangs) Go(State.Airborne, now + "_Hang", 0f, 0.20f);
+        else if (Current == State.DashAir && !grounded && velocity.y < 0.5f) Go(State.Airborne, "Dash_Air_End", 0f, turns ? 0.24f : 0.08f);
         else if (!grounded) Air(now, ends, turns, leftFloor, velocity.y);
         else if (low) { }
         else if (InAir) { if (velocity.y <= 0.1f) { bool hero = fell > heroFallHeight && pose.Has("Land_Hero"); fell = 0f; if (hero) Go(State.Land, "Land_Hero"); else if (press != 0 && speed > 2f) Go(State.Land, "Land_ToRun"); else Go(State.Land, "Land"); } }
+        // out of the backward dash he turns round into the run without losing any speed: one clip for each side, so his chest always passes the camera
+        else if (Current == State.DashBack) Go(State.DashBackEnd, turns ? Facing < 0 ? "Dash_Back_Turn" : "Dash_Back_Turn_Mirror" : press != 0 ? "Dash_Back_ToRun" : "Dash_Back_End");
         else if (turns)
         {
-            if (speed > 2f || now.StartsWith("Run")) Go(State.Turn, Facing > 0 ? "Turn_LeftToRight" : "Turn_RightToLeft");
+            // the faster he still goes the wrong way, the longer he slides
+            float slides = velocity.x * press < 0f ? speed / SkidBrake : 0f;
+            if (slides > 0.09f) Go(State.Turn, Facing > 0 ? "Turn_LeftToRight" : "Turn_RightToLeft", Mathf.Max(0f, SkidEnds - slides));
             else Go(State.RunStart, "Run_Start", 0f, 0.24f);
         }
         else if (Current == State.Dash) Go(State.DashEnd, press != 0 ? "Dash_ToRun" : "Dash_End");
@@ -479,7 +527,8 @@ public class ForgeAnimator : MonoBehaviour
         else Standing(now, ends, cut);
     }
 
-    bool InAir => Current == State.Takeoff || Current == State.Airborne;
+    static bool Launches(string clip) => clip.StartsWith("Launcher") && clip != "Launcher_Rise";
+    bool InAir => Current == State.Takeoff || Current == State.Airborne || Current == State.DashAir;
 
     // ------------------------------------------------------------------ states
 
@@ -487,10 +536,14 @@ public class ForgeAnimator : MonoBehaviour
     {
         float fast = 0.33f * jumpSpeed;
         string clip = velocityY > fast ? "Jump_Rise" : velocityY > -fast ? "Jump_Apex" : "Jump_Fall";
+        // rising from the launcher, or held up between two air hits: he stays in that pose until he really falls
+        if (InAir && !turns && (now == "Launcher_Rise" ? velocityY > -fast && !ends : now.EndsWith("_Hang") && Mathf.Abs(velocityY) < 1f)) return;
+        if (InAir && now == "Dash_Air_End" && !turns && !ends && velocityY < 0.5f) return;       // his legs swing back under him, then he falls
+        if (InAir && now.EndsWith("_Hang")) carriedUp = false;       // he falls: now he may turn round again
         if (!InAir)
         {
             if (velocityY > 0.5f && (leftFloor || Current != State.Attack)) Go(State.Takeoff, "Jump_Takeoff");
-            else if (Current == State.Attack || Current == State.Dash || airTime > 0.06f) Go(State.Airborne, clip);       // out of an air attack, or ran off a ledge
+            else if (Current == State.Attack || Current == State.Dash || Current == State.DashBack || airTime > 0.06f) Go(State.Airborne, clip);       // out of an air attack, or ran off a ledge
         }
         else if (turns) Go(State.Airborne, clip, 0f, 0.24f);
         else if (Current == State.Takeoff && !ends && velocityY > fast) { }
@@ -502,14 +555,16 @@ public class ForgeAnimator : MonoBehaviour
     {
         if (cut) Go(State.RunStart, "Run_Start");
         else if (now == "Land_Hero" && clock < HeroKneels) Go(State.Land, "Land_Hero_ToRun");
-        else if (now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Turn")) { if (ends) Go(State.Run, "Run", pose.RunFrame() * Frame); }
+        else if (now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Dash_Back_T") || now.StartsWith("Turn")) { if (ends) Go(State.Run, "Run", pose.RunFrame() * Frame); }
         else if (now != "Run") Go(State.RunStart, "Run_Start");
-        if (pose.Clip == "Run") pose.Speed = Mathf.Clamp(speed / RunClipSpeed, 0.5f, 1.5f);
+        if (pose.Clip == "Run") pose.Speed = Mathf.Clamp(speed / RunClipSpeed, 0.5f, 1.8f);
+        // He slides as long as your code brakes. If it lets him go the other way sooner, he shortens the slide and catches up.
+        if ((Current == State.Turn || now == "Dash_Back_ToRun") && pose.ClipTime < SkidEnds && pace > 0.5f) pose.Speed = 2.2f;
     }
 
     void Standing(string now, bool ends, bool cut)
     {
-        bool running = now == "Run" || now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Turn");
+        bool running = now == "Run" || now == "Run_Start" || now == "Land_ToRun" || now == "Land_Hero_ToRun" || now == "Dash_ToRun" || now.StartsWith("Dash_Back_T") || now.StartsWith("Turn");
         if (running)
         {
             // There are two stops, one for each foot. Pick the one that fits the leg he has in front.
@@ -554,6 +609,7 @@ public class ForgeAnimator : MonoBehaviour
     {
         if (!Ready()) return;
         float dt = Time.deltaTime;
+        if (paused > 0f) { paused -= Time.unscaledDeltaTime; dt = 0f; }
         clock += dt;
         if (IsStanding)
         {
@@ -637,39 +693,40 @@ public class ForgeAnimator : MonoBehaviour
         /// Other values work too: then he shuffles his feet once.</summary>
         static readonly Dictionary<string, Vector2> Travel = new Dictionary<string, Vector2>
         {
-            { "Atk_L", new Vector2(0.32f, 0.2f) }, { "Atk_LL", new Vector2(0.2f, 0.2f) }, { "Atk_LLL", new Vector2(0.32f, 0.2f) },
-            { "Atk_LLLL", new Vector2(0.5f, 0.42f) }, { "Atk_LLLH", new Vector2(0.46f, 0.54f) }, { "Atk_LLH", new Vector2(0.34f, 0.34f) },
-            { "Atk_LLHL", new Vector2(0.36f, 0.42f) }, { "Atk_LH", new Vector2(0.36f, 0.34f) }, { "Atk_LHL", new Vector2(0.3f, 0.42f) },
-            { "Atk_LHLL", new Vector2(0.72f, 0.56f) }, { "Atk_LHH", new Vector2(0.3f, 0.66f) }, { "Atk_H", new Vector2(0.36f, 0.34f) },
-            { "Atk_HH", new Vector2(0.34f, 0.34f) }, { "Atk_HHH", new Vector2(0.34f, 0.56f) }, { "Atk_HHL", new Vector2(0.24f, 0.2f) },
-            { "Atk_HHLL", new Vector2(0.24f, 0.2f) }, { "Atk_HHLLL", new Vector2(0.55f, 0.54f) }, { "Atk_HHLLH", new Vector2(0.4f, 0.62f) },
-            { "Atk_Launcher", new Vector2(0.3f, 0.34f) }, { "Atk_L_Run", new Vector2(0.42f, 0.2f) }, { "Atk_L_Run_Mirror", new Vector2(0.42f, 0.2f) },
-            { "Atk_H_Run", new Vector2(0.44f, 0.34f) }, { "Atk_H_Run_Mirror", new Vector2(0.44f, 0.34f) }, { "ChargedFists_Punch", new Vector2(0.8f, 0.6f) }
+            { "Attack_1", new Vector2(0.32f, 0.27f) }, { "Attack_2", new Vector2(0.22f, 0.27f) }, { "Attack_3", new Vector2(0.55f, 0.54f) },
+            { "Launcher", new Vector2(0.3f, 0.34f) }, { "Attack_1_Run", new Vector2(0.42f, 0.27f) }, { "Attack_1_Run_Mirror", new Vector2(0.42f, 0.27f) },
+            { "Launcher_Run", new Vector2(0.42f, 0.34f) }, { "Launcher_Run_Mirror", new Vector2(0.42f, 0.34f) }, { "ChargedFists_Punch", new Vector2(0.8f, 0.6f) }
         };
         /// <summary>He is running, so an attack can take its planting step out of the stride.</summary>
-        bool Runs { get { return Clip == "Run" || Clip == "Dash_ToRun" || Clip == "Land_ToRun" || (Clip == "Run_Start" || Clip == "Land_Hero_ToRun") && ClipTime > 0.3f || Clip != null && Clip.StartsWith("Turn") && ClipTime > 0.4f; } }
-        /// <summary>Which frame of Run a clip that leads into it is on. The left foot lands at 0, the right one at 29.</summary>
-        public float RunFrame() { float f = ClipTime / Frame; return Mathf.Repeat(Clip == "Run_Start" ? f - 3f : Clip.StartsWith("Turn") ? f + 12f : Clip == "Land_ToRun" || Clip == "Dash_ToRun" ? f + 1f : Clip == "Land_Hero_ToRun" ? f - 5f : f, 58f); }
+        bool Runs { get { return Clip == "Run" || Clip == "Dash_ToRun" || Clip == "Land_ToRun" || (Clip == "Run_Start" || Clip == "Land_Hero_ToRun") && ClipTime > 0.3f || Clip != null && (Clip.StartsWith("Turn") || Clip.StartsWith("Dash_Back_T")) && ClipTime > 0.4f; } }
+        /// <summary>Which frame of Run a clip that leads into it is on. The left foot lands at 0, the right one at 29. Those clips are made for 6.5 m/s, Run for 4.2: they go through it 1.55 times as fast.</summary>
+        public float RunFrame() { float f = ClipTime / Frame; if (Clip == "Run") return Mathf.Repeat(f, 58f); f *= 1.5476f; return Mathf.Repeat(Clip == "Run_Start" ? f - 0.9f : Clip == "Turn_RightToLeft" ? f + 1f : Clip == "Turn_LeftToRight" ? f + 30f : Clip == "Land_ToRun" ? f + 0.6f : Clip == "Dash_ToRun" ? f + 27.4f : Clip == "Dash_Back_ToRun" ? f + 26.04f : Clip == "Dash_Back_Turn" ? f + 32.94f : Clip == "Dash_Back_Turn_Mirror" ? f + 30.62f : Clip == "Land_Hero_ToRun" ? f - 5f : f, 58f); }
         /// <summary>The clip that fits his legs: out of the run, the foot that is in front or coming down is the planting step.</summary>
         public string Variant(string clip)
         {
-            if (!Runs || clip != "Atk_L" && clip != "Atk_H") return clip;
-            float f = RunFrame(); string v = clip + (f > 13f && f < 42f ? "_Run_Mirror" : "_Run");
+            float f = RunFrame(); bool right = f > 13f && f < 42f; string v;          // right = his right foot is in front
+            if (clip == "Dash_Back")
+            {
+                bool strides = Clip == "Run" || Clip != null && (Clip.EndsWith("ToRun") || Clip == "Run_Start" || Clip.StartsWith("Dash_Back_T"));
+                if (Clip != null && Clip.StartsWith("Turn")) right = ClipTime < 0.25f ? Clip == "Turn_LeftToRight" : right; else if (!strides) right = false;
+                v = right ? "Dash_Back_Mirror" : clip; return clips.ContainsKey(v) ? v : clip;
+            }
+            if (!Runs || clip != "Attack_1" && clip != "Launcher") return clip;
+            v = clip + (right ? "_Run_Mirror" : "_Run");
             return clips.ContainsKey(v) ? v : clip;
         }
         /// <summary>When the next attack may start: seconds into the recovery. Attacks that are not in this list end the combo.</summary>
         static readonly Dictionary<string, float> NextFrom = new Dictionary<string, float>
         {
-            { "Atk_L", 0.14f }, { "Atk_LL", 0.14f }, { "Atk_LLL", 0.14f }, { "Atk_LLH", 0.24f }, { "Atk_LH", 0.24f }, { "Atk_LHL", 0.26f },
-            { "Atk_H", 0.24f }, { "Atk_HH", 0.24f }, { "Atk_HHL", 0.14f }, { "Atk_HHLL", 0.14f }, { "AirAtk_L", 0.14f }, { "AirAtk_LL", 0.14f },
-            { "AirAtk_LLL", 0.14f }, { "Atk_L_Run", 0.14f }, { "Atk_H_Run", 0.24f }, { "Atk_L_Run_Mirror", 0.14f }, { "Atk_H_Run_Mirror", 0.24f }
+            { "Attack_1", 0.15f }, { "Attack_2", 0.15f }, { "Attack_3", 0.48f }, { "Air_1", 0.14f }, { "Air_2", 0.14f }, { "Attack_1_Run", 0.15f },
+            { "Attack_1_Run_Mirror", 0.15f }
         };
         public static bool NextAfter(string clip, out float recovery) { return NextFrom.TryGetValue(clip, out recovery); }
-        static readonly string[] Grounded = { "Atk_", "ShieldBrace", "GroundSlam", "HeavyThrow", "HeatShield", "ChargedFists", "FurnaceCharge_Start", "Hit_" };
+        static readonly string[] Grounded = { "Attack_", "Launcher", "ShieldBrace", "GroundSlam", "HeavyThrow", "HeatShield", "ChargedFists", "FurnaceCharge_Start", "Hit_" };
 
-        static bool Aloft(string clip) { return clip.StartsWith("Air") || clip.Contains("_Air"); }
+        static bool Aloft(string clip) { return clip.StartsWith("Air_") || clip.Contains("_Air") || clip == "Launcher_Rise"; }
         /// <summary>Moves that plant his feet.</summary>
-        static bool Plants(string clip) { if (Aloft(clip) || clip.EndsWith("_Walk")) return false; foreach (string g in Grounded) if (clip.StartsWith(g)) return true; return false; }
+        static bool Plants(string clip) { if (Aloft(clip) || clip.EndsWith("_Walk") || clip.EndsWith("_Walk_Back")) return false; foreach (string g in Grounded) if (clip.StartsWith(g)) return true; return false; }
         static float Moved(string clip, float time) { Vector2 t; return Travel.TryGetValue(clip, out t) ? t.x * Mathf.Clamp01(time / t.y) : 0f; }
         public Transform Bone(string name) { return Find(model, name); }
         public float Length(string clip) { return clips[clip].length; }
@@ -681,10 +738,16 @@ public class ForgeAnimator : MonoBehaviour
         public float BlendInto(string clip)
         {
             if (clip.StartsWith("Idle")) return 0.28f;
-            if (clip.StartsWith("AirSlam") || clip.StartsWith("GroundSlam_Air")) return clip.EndsWith("_Land") ? 0.05f : 0.08f;
+            if (clip.StartsWith("GroundSlam_Air")) return clip.EndsWith("_Land") ? 0.05f : 0.08f;
             switch (clip)
             {
-                case "Dash": return 0.08f;
+                case "Dash": return 0.11f;
+                case "Dash_Air": return 0.09f;
+                case "Dash_Air_End": return 0.08f;
+                case "Dash_Back": case "Dash_Back_Mirror": return 0.09f;
+                case "Dash_Back_End": case "Dash_Back_ToRun": case "Dash_Back_Turn": case "Dash_Back_Turn_Mirror": return 0.08f;
+                case "Launcher_Rise": return 0.14f;
+                case "Launcher": return Clip != null && Clip.StartsWith("Attack_") ? 0.22f : 0.16f;
                 case "Jump_Takeoff": return Clip != null && Plants(Clip) ? 0.15f : 0.10f;
                 case "Hit_Light": case "Hit_Heavy": case "Hit_Light_Back": case "Hit_Heavy_Back": case "Knockdown": case "ShieldBrace_Block": return 0.08f;
                 case "Land_Hero": return 0.09f;
@@ -696,7 +759,7 @@ public class ForgeAnimator : MonoBehaviour
                 case "Jump_Apex": case "Jump_Fall": return 0.20f;
                 case "ShieldBrace_HoldUp": return 0.30f;
                 case "ShieldBrace_Loop": return Clip == "ShieldBrace_HoldUp" ? 0.30f : 0.20f;
-                case "ShieldBrace_Walk": case "HeavyThrow_Walk": case "HeatShield_Walk": case "HeavyThrow_Hold": case "HeatShield_Loop": return 0.24f;
+                case "ShieldBrace_Walk": case "ShieldBrace_Walk_Back": case "HeavyThrow_Walk": case "HeatShield_Walk": case "HeavyThrow_Hold": case "HeatShield_Loop": return 0.24f;
                 case "Push": return 0.26f;
             }
             if (Plants(clip) || Aloft(clip)) return Clip != null && (Plants(Clip) || Aloft(Clip)) ? 0.12f : 0.16f;      // out of the move before it the poses match already
@@ -730,6 +793,22 @@ public class ForgeAnimator : MonoBehaviour
 
         public void Play(string clip, float time = 0f, bool turn = false) { Play(clip, time, BlendInto(clip), turn); }
 
+        /// <summary>Where a walk behind the guard has to start so that its feet are closest to where his feet are now.</summary>
+        public float GuardStep(string clip)
+        {
+            if (!clips.ContainsKey(clip)) return 0f;
+            float best = float.MaxValue, at = 0f, length = Length(clip);
+            for (float t = 0f; t < length - 0.01f; t += 2f * Frame)
+            {
+                Evaluate(clip, t); float cost = 0f;
+                var low = new[] { Low(legs[0]), Low(legs[1]) }; foreach (Leg l in legs) { Vector3 off = Ball(l) - l.ball; off.y *= 1.5f; cost += off.sqrMagnitude; }
+                Evaluate(clip, t + 0.05f); for (int j = 0; j < 2; j++) if (low[j] > 0.008f && Low(legs[j]) < low[j]) cost += 0.06f;      // a foot that stands now may lift, but it cannot be on its way down
+                if (cost < best) { best = cost; at = t; }
+            }
+            for (int i = 0; i < bones.Length; i++) { bones[i].localRotation = poseQ[i]; bones[i].localPosition = poseP[i]; }
+            return at;
+        }
+
         /// <summary>Start a clip. turn = the caller wants the model to face the other way from now on.</summary>
         public void Play(string clip, float time, float blend, bool turn) { Play(clip, time, blend, turn ? Quaternion.AngleAxis(180f, Vector3.up) * model.rotation : model.rotation, turn); }
 
@@ -744,8 +823,11 @@ public class ForgeAnimator : MonoBehaviour
                 for (int i = 0; i < bones.Length; i++) { poseQ[i] = oldQ[i] = bones[i].localRotation; poseP[i] = oldP[i] = bones[i].localPosition; }
                 return;
             }
-            if (turn && !clip.StartsWith("Turn")) blend = Mathf.Max(blend, 0.26f);          // all that weight does not spin round in an instant
+            if (turn && !clip.StartsWith("Turn") && !clip.StartsWith("Dash_Back")) blend = Mathf.Max(blend, clip == "Dash_Air" ? 0.20f : 0.26f);          // all that weight does not spin round in an instant
+                else if (!clip.StartsWith("Turn") && !clip.StartsWith("Dash_Back") && !clip.StartsWith("Run") && (Clip.StartsWith("Turn") && ClipTime < 0.35f || Clip.StartsWith("Dash_Back_Turn") && ClipTime < 0.25f)) blend = Mathf.Max(blend, 0.24f);          // the same when something stops him halfway round
                 else if (Clip == "Dash" && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.22f);
+                else if (Clip == "Dash_Air" && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.18f);
+                else if ((Clip == "Dash_Back" || Clip == "Dash_Back_Mirror") && !clip.StartsWith("Dash")) blend = Mathf.Max(blend, 0.18f);
                 int count = bones.Length; float T = Mathf.Max(0.001f, blend), TL = Mathf.Max(T, Limbs), g = Frame / Mathf.Max(lastDt, 1e-4f);
             for (int i = 0; i < count; i++) { bones[i].localRotation = poseQ[i]; bones[i].localPosition = poseP[i]; }
             float[] stoodAt = { Low(legs[0]), Low(legs[1]) };
@@ -814,6 +896,7 @@ public class ForgeAnimator : MonoBehaviour
                 }
                 else l.hop = Mathf.Min(0.11f, 0.012f + far * 0.4f);                 // too far away: a small step
             }
+            for (int i = 0; i < count; i++) { bones[i].localRotation = nowQ[i]; bones[i].localPosition = nowP[i]; }          // on screen nothing has changed yet; that matters while time stands still
             Clip = clip; ClipTime = time; blendTime = 0f; blendLength = T; limbLength = TL;
         }
 

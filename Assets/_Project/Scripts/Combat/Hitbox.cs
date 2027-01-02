@@ -35,6 +35,9 @@ namespace Metroidvania.Combat
 
         public bool IsActive => Time.time < activeUntil;
 
+        /// <summary>Counts activations: hits with the same number come from the same swing.</summary>
+        public int SwingNumber { get; private set; }
+
         /// <summary>The attack this hitbox is currently swinging (null for plain activations, e.g. enemies).</summary>
         public AttackDefinition CurrentAttack => swingAttack;
         public Team Team => team;
@@ -84,6 +87,7 @@ namespace Metroidvania.Combat
             swingDamage = Mathf.Max(1, swingDamageAmount);
             swingKnockback = Mathf.Max(0f, swingKnockbackSpeed);
             alreadyHit.Clear();
+            SwingNumber++;
             activeUntil = Time.time + duration;
             CheckHits(); // check right away so very short windows can't be missed between frames
         }
@@ -92,8 +96,15 @@ namespace Metroidvania.Combat
 
         void Update()
         {
-            if (IsActive)
-                CheckHits();
+            if (!IsActive)
+                return;
+            // Hit-stop: its attacker's swing is paused, so its window waits too (it would otherwise run out during the pause).
+            if (HitStop.IsPaused(owner))
+            {
+                activeUntil += Time.deltaTime;
+                return;
+            }
+            CheckHits();
         }
 
         void CheckHits()

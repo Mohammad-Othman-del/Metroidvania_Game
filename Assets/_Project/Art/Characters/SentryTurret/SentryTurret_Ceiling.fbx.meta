@@ -1,0 +1,52 @@
+fileFormatVersion: 2
+guid: 8725103e7f14e6ea60023284e9ff880e
+ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Turret_Body
+    second: {fileID: 2100000, guid: 8695e9d336eb7940f5b8de45d82e95b1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Turret_Eye
+    second: {fileID: 2100000, guid: c68976322c4b28c32b0b2e9d614b0989, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Turret_ChipLight
+    second: {fileID: 2100000, guid: 0486ec09920f1dee4dcb846fa233b397, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Turret_Barrel
+    second: {fileID: 2100000, guid: f2bfa5efdfea8f7552dd4aac4127756d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_Turret_MuzzleFlash
+    second: {fileID: 2100000, guid: 5327b250c1665cfe764009d741ef46a4, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  meshes:
+    globalScale: 1
+    meshCompression: 0
+    importCameras: 0
+    importLights: 0
+    useFileUnits: 1
+    useFileScale: 1
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  avatarSetup: 1
+  animationType: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

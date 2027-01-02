@@ -20,15 +20,12 @@ namespace Metroidvania.Input
         /// <summary>Dodge was pressed since the previous read.</summary>
         public bool DodgePressed;
 
-        /// <summary>Light attack was pressed since the previous read (the Attack button).</summary>
+        /// <summary>Attack was pressed since the previous read (the one attack button).</summary>
         public bool AttackPressed;
 
-        /// <summary>Heavy attack was pressed since the previous read.</summary>
-        public bool HeavyPressed;
-
         /// <summary>
-        /// Up is held (W, up arrow, stick or D-pad up), now or at the moment Heavy was pressed, so a quick
-        /// W+H is never missed. Up + Heavy on the ground is the launcher.
+        /// Up is held (W, up arrow, stick or D-pad up), now or at the moment Attack was pressed, so a quick up + attack
+        /// is never missed. Up + attack on the ground is the launcher.
         /// </summary>
         public bool UpHeld;
 
@@ -55,5 +52,23 @@ namespace Metroidvania.Input
 
         /// <summary>Interact was pressed since the previous read (pick up and throw, later benches and levers).</summary>
         public bool InteractPressed;
+
+        /// <summary>
+        /// Two reads in a row as one (e.g. input kept during hit-stop): every press from either, what is held now from the
+        /// later one. Up counts if it is held now or was held when an attack in the earlier read was pressed.
+        /// </summary>
+        public static PlayerInputFrame Combine(in PlayerInputFrame earlier, in PlayerInputFrame later)
+        {
+            PlayerInputFrame frame = later;
+            frame.JumpPressed |= earlier.JumpPressed;
+            frame.DodgePressed |= earlier.DodgePressed;
+            frame.AttackPressed |= earlier.AttackPressed;
+            frame.UpHeld |= earlier.AttackPressed && earlier.UpHeld;
+            frame.AbilityPressed |= earlier.AbilityPressed;
+            frame.Ability2Pressed |= earlier.Ability2Pressed;
+            frame.Ability3Pressed |= earlier.Ability3Pressed;
+            frame.InteractPressed |= earlier.InteractPressed;
+            return frame;
+        }
     }
 }

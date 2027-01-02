@@ -1,0 +1,32 @@
+fileFormatVersion: 2
+guid: 70d167bd3f49e6b24c52f83b8ee7ba77
+ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: M_CargoClaw_Rail
+    second: {fileID: 2100000, guid: d1feb8d2fe6d20b95de0d7c7e0e5dbc0, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  meshes:
+    globalScale: 1
+    meshCompression: 0
+    importCameras: 0
+    importLights: 0
+    useFileUnits: 1
+    useFileScale: 1
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  avatarSetup: 0
+  animationType: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

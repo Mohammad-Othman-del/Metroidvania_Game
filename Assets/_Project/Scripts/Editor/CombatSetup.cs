@@ -380,11 +380,28 @@ namespace Metroidvania.EditorTools
             Debug.Log("[CombatSetup] Hit feedback set up in this scene. Tune it on SO_HitFeedback.");
         }
 
+        /// <summary>
+        /// Hit-stop that pauses only attacker and target: 0.04 s for a normal hit (0.09 s for a combo's last hit is a new
+        /// field and starts there by itself). Only moves a value still at the old default, so tuning stays.
+        /// </summary>
+        internal static void ApplyHitStopDefaults()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<HitFeedbackSettings>(FeedbackSettingsPath);
+            if (settings == null || !Mathf.Approximately(settings.hitStop, 0.05f))
+                return;
+            settings.hitStop = 0.04f;
+            EditorUtility.SetDirty(settings);
+            Debug.Log("[CombatSetup] SO_HitFeedback: normal hit-stop 0.04 s, last hit 0.09 s.");
+        }
+
         static HitFeedbackSettings GetOrCreateFeedbackSettings()
         {
             var settings = AssetDatabase.LoadAssetAtPath<HitFeedbackSettings>(FeedbackSettingsPath);
             if (settings != null)
+            {
+                ApplyHitStopDefaults();
                 return settings;
+            }
 
             Directory.CreateDirectory(Path.GetDirectoryName(FeedbackSettingsPath));
             settings = ScriptableObject.CreateInstance<HitFeedbackSettings>();
@@ -520,7 +537,8 @@ namespace Metroidvania.EditorTools
 
         /// <summary>
         /// Tools > Metroidvania > Combat > Setup Charge Meter: adds the charge meter to Player_Base.
-        /// Spark gains 11 per hit; Forge 16, since his attacks are slower and land less often.
+        /// How much a landed swing gives comes from each character's combo (SO_Combo_*: chargePerHit, Forge 8, Spark 6,
+        /// so a full ground combo gives both 24); the meter's own value is only for characters without a combo.
         /// Existing values are kept if the meter is already there.
         /// </summary>
         [MenuItem("Tools/Metroidvania/Combat/Setup Charge Meter")]
@@ -543,24 +561,9 @@ namespace Metroidvania.EditorTools
                 PrefabUtility.UnloadPrefabContents(root);
             }
 
-            if (added && AssetDatabase.LoadAssetAtPath<GameObject>(ForgePrefabPath) != null)
-            {
-                GameObject forge = PrefabUtility.LoadPrefabContents(ForgePrefabPath);
-                try
-                {
-                    var so = new SerializedObject(forge.GetComponent<Metroidvania.Player.ChargeMeter>());
-                    so.FindProperty("gainPerHit").intValue = 16;
-                    so.ApplyModifiedPropertiesWithoutUndo();
-                    PrefabUtility.SaveAsPrefabAsset(forge, ForgePrefabPath);
-                }
-                finally
-                {
-                    PrefabUtility.UnloadPrefabContents(forge);
-                }
-            }
-
             AssetDatabase.SaveAssets();
-            Debug.Log(added ? "[CombatSetup] Charge meter added (Spark 11 per hit, Forge 16)." : "[CombatSetup] Players already have a charge meter.");
+            Debug.Log(added ? "[CombatSetup] Charge meter added (charge per hit comes from each character's combo)."
+                            : "[CombatSetup] Players already have a charge meter.");
         }
 
         // ------------------------------------------------------------------ hazard tester

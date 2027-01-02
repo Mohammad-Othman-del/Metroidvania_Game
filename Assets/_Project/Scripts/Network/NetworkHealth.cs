@@ -149,6 +149,7 @@ namespace Metroidvania.Network
                 Mathf.Clamp(knockback, 0f, MaxKnockback),
                 team,
                 attackerObject.gameObject,
+                ranged: step == RangedHit, // a projectile's shooter isn't paused by its hit-stop
                 stuns: stuns && step == RangedHit && IsElectric(attackerObject), // the enemy then decides if it is stunned
                 breaksGuard: breaksGuard && step != RangedHit && IsSlamming(attackerObject));
             ServerApply(info, attacker, raiseFeedbackHere: true, -1);
@@ -183,22 +184,23 @@ namespace Metroidvania.Network
             }
 
             health.TakeDamage(info); // the new value reaches clients through the network variable
-            ShowHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, info.Shock);
+            ShowHitRpc(info.Amount, info.Direction, info.Knockback, info.SourceTeam, attacker, step, info.Shock, info.Ranged);
 
             if (raiseFeedbackHere && hurtbox != null)
                 DamageSystem.RaiseApplied(hurtbox, info); // a client's hit: the host didn't predict it
         }
 
         [Rpc(SendTo.NotServer)]
-        void ShowHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker, short step, bool shock)
+        void ShowHitRpc(int amount, Vector2 direction, float knockback, Team team, NetworkObjectReference attacker, short step, bool shock,
+            bool ranged)
         {
             attacker.TryGet(out NetworkObject attackerObject);
             // A combo attack plays with its own feel (hit-stop, shake, sound) on every screen.
             AttackDefinition attack = null;
             if (step >= 0 && attackerObject != null && attackerObject.TryGetComponent(out PlayerCombat combat) && combat.Combo != null)
-                attack = combat.Combo.At(step)?.attack;
+                attack = combat.Combo.At(step)?.Attack;
             var info = new DamageInfo(amount, direction, knockback, team, attackerObject != null ? attackerObject.gameObject : null, attack,
-                shock: shock);
+                ranged: ranged, shock: shock);
 
             health.ShowDamageFromNetwork(info); // flash here, and knockback if this is our own character
 

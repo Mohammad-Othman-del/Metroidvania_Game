@@ -8,7 +8,7 @@ namespace Metroidvania.Network
     /// <summary>
     /// Online, the host owns an enemy's <see cref="AirborneBody"/> (GDD: the host runs all enemies). Its state is
     /// synced to everyone (the position goes through the enemy's NetworkTransform). A client's launch, hold,
-    /// knock-away or slam is predicted on that client and sent here as a request; the host checks it (the
+    /// knock-away or pin is predicted on that client and sent here as a request; the host checks it (the
     /// client's own character, close enough, and its current combo step really is that kind of attack), applies
     /// it with numbers from its own data, and answers yes or no so the client can keep or undo its prediction.
     /// </summary>
@@ -82,7 +82,7 @@ namespace Metroidvania.Network
 
         /// <summary>
         /// Host: is this request believable? The sender's own character, close enough, in the matching combo step.
-        /// The numbers that matter are replaced with the host's own (rise height and time, hang time, slam speed)
+        /// The numbers that matter are replaced with the host's own (rise height and time, hang time)
         /// or clamped (hold time, knock-away speed, sideways shift).
         /// </summary>
         bool Check(AirAction action, ref Vector4 values, NetworkObjectReference attacker, ulong sender, out IAirHolder holder)
@@ -123,12 +123,6 @@ namespace Metroidvania.Network
                         return false;
                     values.y = Mathf.Clamp(values.y, 0f, MaxKnockSpeed);
                     values.z = Mathf.Clamp(values.z, 0f, MaxKnockUp);
-                    return true;
-
-                case AirAction.Slam:
-                    if (!networkPlayer.CurrentStepIs(AttackKind.AirSlam))
-                        return false;
-                    values.x = tuning.airSlamSpeed;
                     return true;
 
                 case AirAction.Pin:

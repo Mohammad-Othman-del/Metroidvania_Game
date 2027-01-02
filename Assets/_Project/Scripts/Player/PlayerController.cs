@@ -243,6 +243,20 @@ namespace Metroidvania.Player
             velocity = Vector2.zero;
         }
 
+        // ------------------------------------------------------------------ free to start an ability
+
+        /// <summary>
+        /// An attack may be cut short by an ability now: in its wind-up or recovery, never during the swing or a launcher's
+        /// rise (the ability's own rules still apply). The single attack of the test capsule can't be.
+        /// </summary>
+        bool AttackInterruptible => State == PlayerStateId.Attack && comboRunner != null && comboRunner.CanBeInterrupted;
+
+        /// <summary>Free for an ability on the ground: idle or running, or in an interruptible attack on the ground.</summary>
+        bool FreeOnGround => State is PlayerStateId.Idle or PlayerStateId.Run || (AttackInterruptible && motor.IsGrounded);
+
+        /// <summary>Free for an ability in the air: jumping or falling, or in an interruptible air attack.</summary>
+        bool FreeInAir => State is PlayerStateId.Jump or PlayerStateId.Fall || (AttackInterruptible && !motor.IsGrounded);
+
         // ------------------------------------------------------------------ Furnace Charge
 
         float shoulderWindup;
@@ -252,9 +266,8 @@ namespace Metroidvania.Player
         internal float ShoulderWindup => shoulderWindup;
         internal float ShoulderDuration => shoulderDuration;
 
-        /// <summary>Free to start a shoulder charge: idle, running, jumping or falling.</summary>
-        public bool CanStartShoulderCharge =>
-            stateMachine != null && State is PlayerStateId.Idle or PlayerStateId.Run or PlayerStateId.Jump or PlayerStateId.Fall;
+        /// <summary>Free to start a shoulder charge: idle, running, jumping, falling, or cutting an attack short.</summary>
+        public bool CanStartShoulderCharge => stateMachine != null && (FreeOnGround || FreeInAir);
 
         /// <summary>
         /// Forge's Furnace Charge: a short wind-up (<paramref name="windup"/> s, held in place), then a level dash at
@@ -329,9 +342,8 @@ namespace Metroidvania.Player
             _ => frame.Ability3Held,
         };
 
-        /// <summary>On the ground and free to start charging (idle or running).</summary>
-        public bool CanStartChargedAction =>
-            stateMachine != null && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+        /// <summary>On the ground and free to start charging (idle, running, or cutting an attack short).</summary>
+        public bool CanStartChargedAction => stateMachine != null && motor.IsGrounded && FreeOnGround;
 
         /// <summary>
         /// Stand still and charge for <paramref name="chargeTime"/> while <paramref name="button"/> is held (letting go
@@ -465,10 +477,8 @@ namespace Metroidvania.Player
         internal float CastDuration => castDuration;
         internal float CastCancelFrom => castCancelFrom;
 
-        /// <summary>Free to start a cast: idle or running (or, if allowed, jumping or falling).</summary>
-        public bool CanStartCast(bool allowAir) =>
-            stateMachine != null && (State is PlayerStateId.Idle or PlayerStateId.Run
-                                     || allowAir && State is PlayerStateId.Jump or PlayerStateId.Fall);
+        /// <summary>Free to start a cast: idle or running (or, if allowed, jumping or falling), or cutting an attack short.</summary>
+        public bool CanStartCast(bool allowAir) => stateMachine != null && (FreeOnGround || (allowAir && FreeInAir));
 
         /// <summary>
         /// A timed move that plays out on its own (its clip has a fixed timing): no steering for
@@ -499,9 +509,8 @@ namespace Metroidvania.Player
 
         internal void EndCast() => castEvent = null;
 
-        /// <summary>Standing on the ground and free to raise a shield.</summary>
-        public bool CanStartBrace =>
-            stateMachine != null && !HandsBusy && motor.IsGrounded && (State == PlayerStateId.Idle || State == PlayerStateId.Run);
+        /// <summary>Standing on the ground and free to raise a shield (also out of an attack, to stop a combo and block).</summary>
+        public bool CanStartBrace => stateMachine != null && !HandsBusy && motor.IsGrounded && FreeOnGround;
 
         /// <summary>Starts bracing (Shield Brace), moving at <paramref name="moveShare"/> of run speed.</summary>
         public void EnterBrace(float moveShare)
@@ -537,9 +546,8 @@ namespace Metroidvania.Player
         /// <summary>The Ground Slam just hit the ground (shockwave, breaking floors).</summary>
         public event Action SlamImpact;
 
-        /// <summary>In the air and free to start a Ground Slam.</summary>
-        public bool CanStartSlam =>
-            stateMachine != null && !HandsBusy && !motor.IsGrounded && (State == PlayerStateId.Jump || State == PlayerStateId.Fall);
+        /// <summary>In the air and free to start a Ground Slam (also out of an air attack).</summary>
+        public bool CanStartSlam => stateMachine != null && !HandsBusy && !motor.IsGrounded && FreeInAir;
 
         /// <summary>Starts a Ground Slam: hang for <paramref name="windup"/>, then dive at <paramref name="speed"/>.
         /// The impact comes <paramref name="impactDelay"/> s after touching down (when the fists reach the floor).</summary>
@@ -716,10 +724,7 @@ namespace Metroidvania.Player
             }
             input = GetComponent<IInputProvider>();
             if (combat != null && combat.HasCombos)
-            {
                 comboRunner = new ComboRunner(combat.Combo, combat.Tuning);
-                comboRunner.SlamLanded += step => combat.OnAirSlamLanded(step.attack);
-            }
 
             if (settings == null)
             {
@@ -772,9 +777,20 @@ namespace Metroidvania.Player
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, MaxStep);
-            if (dt > 0f)
-                Tick(input.ReadInput(), dt);
+            if (dt <= 0f)
+                return;
+            PlayerInputFrame frame = input.ReadInput();
+            // Hit-stop: this character doesn't move or count attack time, but presses made now are kept for afterwards.
+            if (HitStop.IsPaused(gameObject))
+            {
+                pausedInput = PlayerInputFrame.Combine(pausedInput, frame);
+                return;
+            }
+            Tick(PlayerInputFrame.Combine(pausedInput, frame), dt);
+            pausedInput = default;
         }
+
+        PlayerInputFrame pausedInput;
 
         void Tick(PlayerInputFrame frame, float dt)
         {
@@ -791,7 +807,7 @@ namespace Metroidvania.Player
                 jumpBufferTimer = settings.jumpBufferTime;
             if (frame.DodgePressed)
                 dodgeBufferTimer = DodgeBufferTime;
-            if (frame.AttackPressed && !LightAttacksBlocked)
+            if (frame.AttackPressed && !AttacksBlocked)
                 attackBufferTimer = AttackBufferTime;
 
             // A hard landing (Spark's hero landing) holds him in place for a moment: presses made now don't count.
@@ -806,16 +822,16 @@ namespace Metroidvania.Player
                 // Carrying (Heavy Throw), downed or landing hard: attack presses don't count.
                 if (!HandsBusy && State != PlayerStateId.Dead && !landingHard)
                 {
-                    if (frame.AttackPressed && !LightAttacksBlocked)
-                        comboRunner.Press(ComboButton.Light, frame.UpHeld);
-                    if (frame.HeavyPressed)
-                        comboRunner.Press(ComboButton.Heavy, frame.UpHeld);
+                    if (frame.AttackPressed && !AttacksBlocked)
+                        comboRunner.Press(frame.UpHeld);
                 }
                 comboRunner.Tick(dt, motor.IsGrounded);
             }
 
             if (abilities != null && State != PlayerStateId.Dead && !landingHard)
                 abilities.Tick(frame, dt);
+            else
+                abilities?.ForgetPresses(); // down, landing hard or held: a press from before doesn't fire afterwards
 
             // Revived: once the get-up is over, back on his feet.
             if (gettingUpUntil > 0f && Time.time >= gettingUpUntil)
@@ -839,6 +855,11 @@ namespace Metroidvania.Player
                 if (State is not (PlayerStateId.Dead or PlayerStateId.Grabbed)) // held: hurt, but not knocked away; online, the hit and the death can arrive in either order
                     stateMachine.ChangeState(PlayerStateId.Hurt);
             }
+
+            turnedFor += dt;
+            sinceBackDash += dt;
+            if (frame.Move.x * backDashFacing > -MoveDeadzone)
+                keepFacing = false;
 
             bool wasGrounded = motor.IsGrounded;
             stateMachine.Tick(frame, dt);
@@ -888,8 +909,8 @@ namespace Metroidvania.Player
         /// <summary>The character's combos (null if it has none, e.g. the test capsule): which step plays, timing, floats.</summary>
         public ComboRunner ComboRunner => comboRunner;
 
-        /// <summary>Spark's spike is away (Spike Throw): light attacks don't work; heavies and everything else still do.</summary>
-        public bool LightAttacksBlocked { get; set; }
+        /// <summary>Spark's sword is away (Spike Throw): attacks don't work (Attack calls it back instead); everything else does.</summary>
+        public bool AttacksBlocked { get; set; }
 
         /// <summary>Carrying something (Heavy Throw): no attacking, bracing or slamming.</summary>
         public bool HandsBusy { get; set; }
@@ -1087,14 +1108,6 @@ namespace Metroidvania.Player
                 holdFollowing = false;
         }
 
-        /// <summary>The air slam: hangs during the wind-up, then drives straight down at <paramref name="speed"/>.</summary>
-        internal void AirSlamMovement(float dt, bool diving, float speed)
-        {
-            velocity = diving ? new Vector2(0f, -speed) : Vector2.zero;
-            isJumping = false;
-            MoveMotor(dt, velocity.y);
-        }
-
         internal void MoveMotor(float dt, float verticalBefore)
         {
             var stepVelocity = new Vector2(velocity.x, 0.5f * (verticalBefore + velocity.y));
@@ -1136,9 +1149,32 @@ namespace Metroidvania.Player
             return true;
         }
 
-        internal void BeginDodge(int direction)
+        // ------------------------------------------------------------------ backward dash
+
+        const float BackDashMinSpeed = 2f;      // m/s he must be running
+        const float BackDashAttackTime = 0.2f;  // this long after a backward dash an attack still goes the way he faced in it
+        float turnedFor = 99f;                  // seconds since he changed direction on the ground
+        bool turnedInRun;                       // he was running when he did
+        float sinceBackDash = 99f;
+        int backDashFacing = 1;
+        bool keepFacing;                        // attacking out of a backward dash, its direction still held
+
+        /// <summary>This dodge is the backward dash. The partner's copy gets it from NetworkPlayer.</summary>
+        public bool IsDodgingBack { get; internal set; }
+
+        /// <summary>The way his body faces. For a moment after changing direction that is still the old way.</summary>
+        int BodyFacing => turnedInRun && turnedFor <= settings.turnTime ? -Facing : Facing;
+
+        /// <summary>A dash this way would go backwards: on the ground, against the way he runs (or ran until just now).</summary>
+        internal bool DodgesBackwards(int direction) =>
+            settings.backDash && motor.IsGrounded && direction == -BodyFacing
+            && (BodyFacing != Facing || velocity.x * Facing > BackDashMinSpeed);
+
+        internal void BeginDodge(int direction, bool backwards = false)
         {
-            Facing = direction;
+            Facing = backwards ? -direction : direction;
+            IsDodgingBack = backwards;
+            turnedFor = 99f;
             if (!motor.IsGrounded)
                 airDodgesUsed++;
             dodgeBufferTimer = 0f;
@@ -1177,14 +1213,50 @@ namespace Metroidvania.Player
 
         internal void EndDodge()
         {
+            if (IsDodgingBack)
+            {
+                sinceBackDash = 0f;
+                backDashFacing = Facing;
+            }
+            IsDodgingBack = false;
             dodgeCooldownTimer = settings.dodgeCooldown;
             velocity.x = Mathf.Clamp(velocity.x, -settings.maxRunSpeed, settings.maxRunSpeed);
         }
 
         internal void FaceTowards(float moveX)
         {
-            if (Mathf.Abs(moveX) > MoveDeadzone)
-                Facing = moveX > 0f ? 1 : -1;
+            if (Mathf.Abs(moveX) <= MoveDeadzone)
+                return;
+            keepFacing = false;
+            int want = moveX > 0f ? 1 : -1;
+            if (want != Facing && motor.IsGrounded)
+            {
+                if (turnedInRun && turnedFor <= settings.turnTime)
+                {
+                    turnedInRun = false; // the first direction again: his body never came round
+                }
+                else
+                {
+                    turnedInRun = velocity.x * Facing > BackDashMinSpeed;
+                    turnedFor = 0f;
+                }
+            }
+            Facing = want;
+        }
+
+        /// <summary>
+        /// Between attacks he turns to where the stick points. Right after a backward dash he attacks the enemy he still faces,
+        /// and goes on doing so until the player lets go of the direction of the dash.
+        /// </summary>
+        internal void FaceForAttack(float moveX)
+        {
+            if (sinceBackDash < BackDashAttackTime)
+                keepFacing = true;
+            if (keepFacing)
+                Facing = backDashFacing;
+            else
+                FaceTowards(moveX);
+            turnedFor = 99f;
         }
 
         // ------------------------------------------------------------------ internals
@@ -1221,7 +1293,7 @@ namespace Metroidvania.Player
                 rate = grounded ? settings.groundAcceleration : settings.airAcceleration;
                 bool turning = velocity.x != 0f && Mathf.Sign(target) != Mathf.Sign(velocity.x);
                 if (turning)
-                    rate *= settings.turnMultiplier;
+                    rate = grounded && settings.groundTurnBrake > 0f ? settings.groundTurnBrake : rate * settings.turnMultiplier;
             }
 
             velocity.x = Mathf.MoveTowards(velocity.x, target, rate * dt);

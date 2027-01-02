@@ -124,7 +124,7 @@ namespace Metroidvania.Abilities
                 return false;
             if (Carrying)
                 return Player.State is PlayerStateId.Idle or PlayerStateId.Run or PlayerStateId.Jump or PlayerStateId.Fall;
-            if (!Player.IsGrounded || Player.State is not (PlayerStateId.Idle or PlayerStateId.Run))
+            if (!Player.IsGrounded || !Player.CanStartCast(allowAir: false)) // standing, running, or cutting an attack short
                 return false;
             return FindCrate() != null || FindPartner() != null;
         }

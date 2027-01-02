@@ -75,6 +75,8 @@ namespace Metroidvania.Combat
 
         void Update()
         {
+            if (HitStop.IsPaused(gameObject))
+                return; // hit-stop: it holds still with the attacker
             if (visual != null)
             {
                 recoil = Mathf.MoveTowards(recoil, 0f, recoilDistance * 2f / recoilReturnTime * Time.deltaTime);

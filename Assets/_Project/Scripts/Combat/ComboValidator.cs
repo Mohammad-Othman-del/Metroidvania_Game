@@ -15,7 +15,6 @@ namespace Metroidvania.Combat
         const int History = 4;
         const float ReachSlack = 2f;      // metres: positions differ a little between machines online
         const float VerticalSlack = 2.5f; // metres: launches and holds are a little out of step online
-        const float SlamReach = 6f;       // the slam hits on the way down
 
         struct Entry
         {
@@ -43,23 +42,25 @@ namespace Metroidvania.Combat
 
         /// <summary>
         /// A client started step <paramref name="index"/> (network id) at <paramref name="time"/>. Returns whether it
-        /// could follow the previous step: a start step (L, H, W+H, Air L, Air H) after the previous attack reached
-        /// its recovery, or the step the tree says comes next, no earlier than the opening in recovery.
+        /// could follow the previous step: a start step (first ground hit, launcher, first air hit) after the previous
+        /// attack reached its recovery, or the next hit of the list (the launcher in place of the next ground hit, the
+        /// first air hit after a launcher), no earlier than the previous attack's opening.
         /// Allows <see cref="CombatTuning.hostTimingSlack"/> for lag.
         /// </summary>
         public bool OnStepStarted(int index, byte serial, double time)
         {
             ComboStep step = combo != null ? combo.At(index) : null;
-            bool valid = step != null && step.attack != null;
+            bool valid = step != null && step.Attack != null;
 
             if (valid && count > 0 && entries[0].Step != null)
             {
                 ComboStep previous = entries[0].Step;
-                AttackDefinition a = previous.attack;
+                AttackDefinition a = previous.Attack;
                 double gap = time - entries[0].Time;
 
-                bool follows = combo.Next(previous, ComboButton.Light) == step || combo.Next(previous, ComboButton.Heavy) == step
-                               || (step == combo.Launcher && !previous.endsCombo && !combo.IsAirStep(previous));
+                bool follows = combo.Next(previous) == step
+                               || (step.Kind == ComboStepKind.Launcher && previous.Kind == ComboStepKind.Ground && !previous.IsLast)
+                               || (step == combo.FirstAir && previous.Kind == ComboStepKind.Launcher);
                 bool isStart = IsStartStep(step);
 
                 if (follows)
@@ -104,14 +105,14 @@ namespace Metroidvania.Combat
                 if (!e.Valid)
                     return false;
 
-                AttackDefinition a = e.Step.attack;
+                AttackDefinition a = e.Step.Attack;
                 double since = time - e.Time;
                 float latest = a.TotalTime + (a.kind == AttackKind.Launcher ? tuning.launchRiseTime : 0f) + Slack;
                 if (since < a.startup - Slack || since > latest)
                     return false; // before it could strike, or long after it ended
 
                 float reachX = Mathf.Abs(a.hitboxCenter.x) + a.hitboxSize.x * 0.5f + ReachSlack;
-                float reachY = a.kind == AttackKind.AirSlam ? SlamReach : Mathf.Abs(a.hitboxCenter.y) + a.hitboxSize.y * 0.5f + VerticalSlack;
+                float reachY = Mathf.Abs(a.hitboxCenter.y) + a.hitboxSize.y * 0.5f + VerticalSlack;
                 if (Mathf.Abs(offset.x) > reachX || Mathf.Abs(offset.y) > reachY)
                     return false;
 
@@ -121,19 +122,16 @@ namespace Metroidvania.Combat
             return false; // never announced (or too long ago)
         }
 
-        /// <summary>Is the most recent accepted step of this kind (for launch, hold, knock-away and slam requests)?</summary>
+        /// <summary>Is the most recent accepted step of this kind (for launch, hold and knock-away requests)?</summary>
         public bool CurrentStepIs(AttackKind kind, double time)
         {
             if (count == 0 || !entries[0].Valid || entries[0].Step == null)
                 return false;
-            AttackDefinition a = entries[0].Step.attack;
+            AttackDefinition a = entries[0].Step.Attack;
             float latest = a.TotalTime + tuning.launchRiseTime + tuning.comboResetDelay + Slack;
             return a.kind == kind && time - entries[0].Time <= latest;
         }
 
-        bool IsStartStep(ComboStep step) =>
-            step == combo.FirstStep(ComboButton.Light, false) || step == combo.FirstStep(ComboButton.Heavy, false)
-            || step == combo.Launcher
-            || step == combo.FirstStep(ComboButton.Light, true) || step == combo.FirstStep(ComboButton.Heavy, true);
+        bool IsStartStep(ComboStep step) => step == combo.FirstGround || step == combo.Launcher || step == combo.FirstAir;
     }
 }

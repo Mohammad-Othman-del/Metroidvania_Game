@@ -98,7 +98,7 @@ namespace Metroidvania.Player
 
         // ------------------------------------------------------------------ moments
 
-        // Each combo step (and each part of the air slam) plays its clip, fitted to its timing, facing like the hitbox.
+        // Each combo step plays its clip, fitted to its timing, facing like the hitbox.
         void OnAnimationRequested(string clip, float duration)
         {
             if (model != null)
@@ -161,6 +161,12 @@ namespace Metroidvania.Player
             float dt = Time.deltaTime;
             if (model == null || dt <= 0f)
                 return;
+            // Hit-stop: the model holds its pose (its animator doesn't run) and picks up where it was afterwards.
+            bool paused = HitStop.IsPaused(gameObject);
+            if (model.enabled == paused)
+                model.enabled = !paused;
+            if (paused)
+                return;
 
             bool local = controller.isActiveAndEnabled;
             PlayerStateId state = controller.ObservedState;
@@ -197,8 +203,11 @@ namespace Metroidvania.Player
                     if (Mathf.Abs(x) > InputDeadzone)
                         direction = Mathf.Sign(x);
                 }
-                else if (Mathf.Abs(velocity.x) > 0.5f)
-                    direction = facing;
+                else if (Mathf.Abs(velocity.x) > 0.5f && !(velocity.x * facing < 0f && model.Clip != null
+                         && model.Clip.StartsWith("Dash_Back", StringComparison.Ordinal)))
+                    direction = facing; // landing from the backward dash he still moves backwards: that is not running
+                else if (state == PlayerStateId.Run && model.Clip != null && model.Clip.StartsWith("Turn_", StringComparison.Ordinal))
+                    direction = facing; // sliding round, his speed passes through 0: he is turning, not stopping
             }
 
             // A clip the current state doesn't own was cut short (dodge, jump, landing, moving out of a move): back to
@@ -233,8 +242,11 @@ namespace Metroidvania.Player
 
             switch (to)
             {
-                case PlayerStateId.Dodge when grounded:
-                    model.Dash();
+                case PlayerStateId.Dodge: // in the air the model plays Dash_Air by itself
+                    if (grounded && controller.IsDodgingBack)
+                        model.DashBack(facing);
+                    else
+                        model.Dash();
                     break;
                 case PlayerStateId.Slam:
                     model.SetMotion(0f, velocity, false); // the slam always starts in the air, also where that is only a guess
